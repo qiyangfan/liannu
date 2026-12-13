@@ -1,0 +1,2490 @@
+[
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT /*+ INDEX(t idx_a) */ * FROM t WHERE a = 1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t FORCE INDEX (idx_a) WHERE a = 1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t IGNORE INDEX (idx_a) WHERE a = 1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t USE INDEX (idx_a) WHERE a = 1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t USE INDEX FOR GROUP BY (idx_a) WHERE a = 1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t WHERE a = 1 LOCK IN SHARE MODE",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t WHERE a = 1 FOR UPDATE SKIP LOCKED",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t WHERE a = 1 FOR SHARE NOWAIT",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT SQL_CALC_FOUND_ROWS * FROM t LIMIT 10",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT SQL_NO_CACHE a FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT HIGH_PRIORITY a FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT STRAIGHT_JOIN a FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT DISTINCTROW a FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t PARTITION (p0)",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t1 PARTITION (p0, p1)",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM ONLY t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b DESC) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (w) FROM t WINDOW w AS (PARTITION BY a)",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (PARTITION BY a ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE TIES) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE GROUP) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE NO OTHERS) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id GROUPS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id RANGE BETWEEN INTERVAL 1 DAY PRECEDING AND CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT SUM(a) OVER () FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-window",
+  "sql": "SELECT LAG(x, 1, 0) OVER (ORDER BY id) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT a DIV b FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT a MOD b FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT a XOR b FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT a & b, a | b FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT a << 1, a >> 1 FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT ~a FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT !a FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT a <=> NULL FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT 'abc' REGEXP '^a' FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT 'abc' RLIKE 'c$' FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT 'abc' NOT REGEXP 'x' FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT 'abc' SOUNDS LIKE 'abd' FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT a BETWEEN 1 AND 10 AND b LIKE '%x%' ESCAPE '\\\\'",
+  "official": "合法",
+  "official_code": 1054,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT a IS TRUE, b IS FALSE FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT 1 MEMBER OF ('[1,2]' JSON)",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT @@session.sql_mode FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT @a := a FROM t ORDER BY a LIMIT 1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT (@x := @x + 1) AS x",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-operator",
+  "sql": "SELECT * FROM t WHERE a = ANY(SELECT x FROM s)",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS CHAR CHARACTER SET utf8mb4) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS CHAR(10)) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS CHAR) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS SIGNED) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS UNSIGNED INTEGER) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT CONVERT(d USING utf8mb4) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT CONVERT('2020-01-01', DATE) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT BINARY a FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT b COLLATE utf8mb4_bin FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT _utf8mb4'abc' COLLATE utf8mb4_bin",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT 'a' 'b' AS c FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT \"abc\" FROM t WHERE name = \"x\"",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT DATE '2020-01-01', TIMESTAMP '2020-01-01 00:00:00', TIME '10:00:00'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-cast-collate",
+  "sql": "SELECT 0x1F, b'0101', X'1F', TRUE, FALSE",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-comment",
+  "sql": "SELECT /* mysql comment */ 1",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-comment",
+  "sql": "SELECT /*! 1 + */ 2",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-comment",
+  "sql": "SELECT /*!80000 1 + */ 2",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-comment",
+  "sql": "SELECT 1 # comment\n",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-comment",
+  "sql": "SELECT 1 -- comment\n",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-comment",
+  "sql": "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT INTERVAL(5, 1, 10, 100) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT DATE_ADD(NOW(), INTERVAL 1 DAY) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT NOW() + INTERVAL '1:30' HOUR_MINUTE FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT d + INTERVAL 1 DAY FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT d + INTERVAL 1 HOUR FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT d - INTERVAL 1 DAY FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT DATE_SUB(d, INTERVAL 1 DAY) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT GROUP_CONCAT(a SEPARATOR ',' ORDER BY b) FROM t",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT GROUP_CONCAT(a ORDER BY b SEPARATOR ',') FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT GROUP_CONCAT(a SEPARATOR ',') FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT GROUP_CONCAT(a) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT DATE_FORMAT(d, '%Y-%m-%d') FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT SUBSTRING_INDEX(s, ',', -1) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT TIMESTAMPDIFF(DAY, d1, d2) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT IF(a, b, c), IFNULL(d, 0), NULLIF(a, b) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT COALESCE(a, b, c), GREATEST(1, 2), LEAST(1, 2) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT COUNT(DISTINCT a, b) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT * FROM t WHERE MATCH(bio) AGAINST('+mysql -oracle' IN BOOLEAN MODE)",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT JSON_EXTRACT(j, '$.a[0].b'), j->>'$.x' FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT JSON_ARRAYAGG(a), JSON_OBJECTAGG(a, b) FROM t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT * FROM t, JSON_TABLE(j, '$[*]' COLUMNS (id INT PATH '$.id')) jt",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT * FROM t, JSON_TABLE(j, '$[*]' COLUMNS (id INT PATH '$.id', NESTED PATH '$.tags[*]' COLUMNS (tag VARCHAR(20) PATH '$'))) jt",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT * FROM t, LATERAL (SELECT t.a + x AS y FROM s LIMIT 1) AS d",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-func",
+  "sql": "SELECT * FROM information_schema.columns WHERE table_schema = DATABASE()",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "UPDATE t1, t2 SET t1.a = t2.b WHERE t1.id = t2.id",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "UPDATE t1 JOIN t2 ON t1.id = t2.id SET t1.a = t2.b",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "UPDATE t SET a = 1 WHERE id = 2 ORDER BY id LIMIT 10",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "DELETE a FROM t a JOIN s b ON a.id = b.id",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "DELETE t1 FROM t1 LEFT JOIN t2 ON t1.id = t2.id WHERE t2.id IS NULL",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "DELETE FROM t WHERE id IN (SELECT id FROM s) ORDER BY id LIMIT 100",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "INSERT INTO t (a, b) VALUES (1, 'x') ON DUPLICATE KEY UPDATE b = VALUES(b), c = c + 1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "INSERT INTO t (a, b) VALUES (1, 'x') AS new ON DUPLICATE KEY UPDATE b = new.b",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "INSERT INTO t SET a = 1, b = 2",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "INSERT IGNORE INTO t (a) VALUES (1)",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "INSERT INTO t VALUES ROW(1, 'a'), ROW(2, 'b')",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "REPLACE INTO t (a) VALUES (1)",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "INSERT INTO t (a) SELECT a FROM s",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t INTO OUTFILE '/tmp/x.csv' FIELDS TERMINATED BY ','",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t INTO OUTFILE '/tmp/x'",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT a INTO @va FROM t LIMIT 1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t INTO DUMPFILE '/tmp/x'",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "DO SLEEP(1)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "TABLE t",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "VALUES ROW(1, 'a'), ROW(2, 'b')",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "WITH a AS (SELECT 1 AS x) SELECT * FROM a",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 5) SELECT * FROM c",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t ORDER BY ISNULL(a), a",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t1 LEFT JOIN t2 USING (id) CROSS JOIN t3 NATURAL JOIN t4",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t WHERE a BETWEEN SYMMETRIC 10 AND 1",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t WHERE (a, b) IN ((1, 'x'), (2, 'y'))",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t WHERE a = ANY(ARRAY[1,2])",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t ORDER BY rand() LIMIT 5, 10",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_c (c)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD UNIQUE INDEX uk_d (d)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD KEY idx_c (c)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP INDEX idx_old",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME INDEX a TO b",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME INDEX idx_a TO idx_b",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER COLUMN c SET DEFAULT 1",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER COLUMN d DROP DEFAULT",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER COLUMN e SET INVISIBLE",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER INDEX idx_c INVISIBLE",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ENGINE=InnoDB",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ENGINE = InnoDB",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t AUTO_INCREMENT=100",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ROW_FORMAT=COMPRESSED",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t COMMENT='x'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t COMMENT = 'x'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t FORCE",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t DISABLE KEYS",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ENABLE KEYS",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN IF NOT EXISTS c INT",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN (c INT, d VARCHAR(10))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD CONSTRAINT fk_b FOREIGN KEY (b) REFERENCES p (id)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD CONSTRAINT pk_t PRIMARY KEY (id)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD CHECK (c > 0)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP CHECK chk",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP CONSTRAINT chk",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP FOREIGN KEY fk",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t MODIFY COLUMN c BIGINT NOT NULL",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t MODIFY COLUMN c INT NOT NULL DEFAULT 0 COMMENT 'c'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t CHANGE COLUMN a b INT",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t CHANGE a b INT AFTER c",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP COLUMN c",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP PRIMARY KEY",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME TO t2",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME AS t2",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "ERR"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME COLUMN a TO b",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t CONVERT TO CHARACTER SET utf8mb4",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD PARTITION (PARTITION p2 VALUES LESS THAN (2030))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP PARTITION p0",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT FIRST",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT AFTER name",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT GENERATED ALWAYS AS (a + 1) STORED",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT AS (a + 1) VIRTUAL",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT DEFAULT 0",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER TABLE t DROP COLUMN c",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER DATABASE db CHARACTER SET utf8mb4",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER USER 'u'@'%' IDENTIFIED BY 'p'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN IF NOT EXISTS c INT AFTER d",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ALGORITHM=INPLACE, LOCK=NONE ADD INDEX idx_c (c)",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_c (c) USING BTREE",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_c (c) COMMENT 'x'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_c (c) INVISIBLE",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_multi (a, b DESC)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD UNIQUE KEY uk_d (d)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b VARCHAR(10), KEY idx_b (b(8)))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, KEY idx_a (a) USING BTREE)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, KEY idx_a (a) COMMENT 'x')",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, KEY idx_a (a) INVISIBLE)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, KEY idx_a (a DESC))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, FULLTEXT KEY ft_a (a))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, SPATIAL KEY sp_a (a))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT COMMENT \"double quoted\")",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT) PARTITION BY HASH(id) PARTITIONS 8",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT, created DATE) PARTITION BY RANGE (YEAR(created)) (PARTITION p0 VALUES LESS THAN (2020))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT) AUTO_INCREMENT=10 ENGINE=InnoDB",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (geom POINT SRID 4326)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a SERIAL)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (b LONGBLOB)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t2 LIKE t1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t3 (id INT PRIMARY KEY) SELECT id FROM t1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b INT AS (a * 2) VIRTUAL)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (j JSON DEFAULT (JSON_OBJECT()))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT CHECK (a > 0))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (e ENUM('a','b'), s SET('x','y'))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT, pid INT, CONSTRAINT fk FOREIGN KEY (pid) REFERENCES p (id) ON DELETE SET NULL ON UPDATE CASCADE)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (`order` INT, `groups` INT)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, UNIQUE KEY uk_a (a), KEY idx_a (a), CONSTRAINT ck CHECK (a > 0))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT, PRIMARY KEY (id) USING BTREE)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT, KEY idx_id (id) KEY_BLOCK_SIZE = 8)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (ts TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT) COLLATE = utf8mb4_unicode_ci",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT) ROW_FORMAT=DYNAMIC KEY_BLOCK_SIZE=8",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b INT) ENGINE=InnoDB COMMENT='x' COMPRESSION='zlib'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b GEOMETRY NOT NULL, SPATIAL INDEX sp_b (b))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, FULLTEXT INDEX ft_a (a) WITH PARSER ngram)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b VARCHAR(64) GENERATED ALWAYS AS (concat(a, 'x')) STORED COMMENT 'gen')",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT PRIMARY KEY) ENGINE = InnoDB AUTO_INCREMENT = 5",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_ab ON t (a, b DESC)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_ab ON t (a, b DESC) USING BTREE",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE UNIQUE INDEX uk_a ON t (a)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE UNIQUE INDEX uk_a ON t (a) USING BTREE COMMENT '唯一'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE FULLTEXT INDEX ft_name ON t (name)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE FULLTEXT INDEX ft_name ON t (name) WITH PARSER ngram",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE SPATIAL INDEX sp_name ON t (geom)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t (a) ALGORITHM=INPLACE LOCK=NONE",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t ((a + 1))",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t (a ASC, b DESC)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t (a) VISIBLE",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t (a(10) DESC)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "DROP INDEX idx_a ON t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE OR REPLACE VIEW v AS SELECT 1 AS a",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE ALGORITHM = MERGE VIEW v (a) AS SELECT 1 AS a",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE DEFINER=`app`@`%` VIEW v AS SELECT 1",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE OR REPLACE SQL SECURITY INVOKER VIEW v AS SELECT 1",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE TRIGGER tr BEFORE INSERT ON t FOR EACH ROW SET NEW.c = 1",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE TRIGGER tr AFTER UPDATE ON t FOR EACH ROW INSERT INTO log VALUES (OLD.id, NEW.id)",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE FUNCTION f(a INT) RETURNS INT DETERMINISTIC RETURN a + 1",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p() SELECT 1",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p() BEGIN SELECT 1; END",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p(IN a INT) SELECT a",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p() DETERMINISTIC SELECT 1",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p() COMMENT 'x' SELECT 1",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE EVENT e ON SCHEDULE EVERY 1 DAY DO CALL p()",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW CREATE TABLE t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW CREATE PROCEDURE p",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW PROCEDURE STATUS WHERE Db = 'db'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW FULL PROCESSLIST",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW TABLES LIKE 'a%'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW INDEX FROM t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW MASTER STATUS",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW SLAVE STATUS",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW VARIABLES LIKE 'x'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SET NAMES utf8mb4",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SET SESSION sql_mode = 'STRICT_TRANS_TABLES'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SET @@session.sql_mode = ''",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SET @rank := 0",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SET @rank = 0",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "START TRANSACTION",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "START TRANSACTION READ ONLY",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "START TRANSACTION WITH CONSISTENT SNAPSHOT",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "LOCK TABLES t WRITE, s READ",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "UNLOCK TABLES",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "GRANT SELECT, INSERT ON db.* TO 'u'@'%'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE USER 'u'@'localhost' IDENTIFIED BY 'p'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CALL p(1, @x)",
+  "official": "合法",
+  "official_code": 1305,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CALL p()",
+  "official": "合法",
+  "official_code": 1305,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "EXPLAIN ANALYZE SELECT * FROM t WHERE a = 1",
+  "official": "合法",
+  "official_code": 1146,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "EXPLAIN FORMAT=JSON SELECT 1",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "EXPLAIN SELECT 1",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "DESCRIBE t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "DESC t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "KILL 1234",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "KILL QUERY 1234",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "USE db",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "FLUSH PRIVILEGES",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "ANALYZE TABLE t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "OPTIMIZE TABLE t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CHECKSUM TABLE t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "REPAIR TABLE t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "TRUNCATE TABLE t",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "DROP TABLE IF EXISTS a, b",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "DROP TEMPORARY TABLE IF EXISTS tmp",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE DATABASE IF NOT EXISTS d DEFAULT CHARACTER SET utf8mb4",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "RENAME TABLE a TO b, c TO d",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE TEMPORARY TABLE tmp (id INT)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE TABLE IF NOT EXISTS t (id INT)",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "DROP PROCEDURE IF EXISTS p",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "DROP FUNCTION IF EXISTS f",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "DROP TRIGGER IF EXISTS tr",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "DROP VIEW IF EXISTS v",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SHOW TRIGGERS",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "LOAD DATA INFILE '/tmp/x.csv' INTO TABLE t FIELDS TERMINATED BY ','",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "ANALYZE TABLE t UPDATE HISTOGRAM ON a, b",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "BINLOG 'x'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CACHE INDEX t IN default",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "CHECK TABLE t",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "CHECKSUM TABLE t QUICK",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "CREATE SERVER s OPTIONS (USER 'u')",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "FLUSH TABLES WITH READ LOCK",
+  "official": "合法",
+  "official_code": null,
+  "rust": "OK",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "HANDLER t OPEN",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "HELP 'x'",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "INSTALL PLUGIN p SONAME 'x.so'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "PREPARE s FROM 'SELECT 1'",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "EXECUTE s",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "COMMAND"
+ },
+ {
+  "group": "create-index",
+  "sql": "DEALLOCATE PREPARE s",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "PURGE BINARY LOGS BEFORE '2020-01-01'",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "RESET MASTER",
+  "official": "语法错误",
+  "official_code": 1064,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "RESIGNAL",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "SIGNAL SQLSTATE '45000'",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "XA START 'x'",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "STOP REPLICA",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "CHANGE REPLICATION SOURCE TO SOURCE_HOST='h'",
+  "official": "合法",
+  "official_code": null,
+  "rust": "ERR",
+  "gl": "ERR"
+ },
+ {
+  "group": "create-index",
+  "sql": "SAVEPOINT s1",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "ROLLBACK TO s1",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "OK"
+ },
+ {
+  "group": "create-index",
+  "sql": "RELEASE SAVEPOINT s1",
+  "official": "合法",
+  "official_code": 1295,
+  "rust": "OK",
+  "gl": "ERR"
+ }
+]

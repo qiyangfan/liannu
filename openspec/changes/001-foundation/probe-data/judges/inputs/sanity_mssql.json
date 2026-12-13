@@ -1,0 +1,67 @@
+[
+{
+"idx": 0,
+"tag": "legal",
+"sql": "SELECT TOP 10 * FROM t"
+},
+{
+"idx": 1,
+"tag": "legal",
+"sql": "SELECT a, b FROM t WHERE a = 1 AND b <> 'x' ORDER BY a DESC"
+},
+{
+"idx": 2,
+"tag": "legal",
+"sql": "SELECT a.id FROM a INNER JOIN b ON a.id = b.id"
+},
+{
+"idx": 3,
+"tag": "legal",
+"sql": "WITH x AS (SELECT 1 AS a) SELECT * FROM x"
+},
+{
+"idx": 4,
+"tag": "legal",
+"sql": "SELECT GETDATE()"
+},
+{
+"idx": 5,
+"tag": "legal",
+"sql": "SELECT * FROM t WHERE a IN (1, 2, 3)"
+},
+{
+"idx": 6,
+"tag": "legal",
+"sql": "SELECT a + 1 AS b, COUNT(*) OVER () AS c FROM t"
+},
+{
+"idx": 100,
+"tag": "illegal",
+"sql": "SELCT 1"
+},
+{
+"idx": 101,
+"tag": "illegal",
+"sql": "SELECT FROM t"
+},
+{
+"idx": 102,
+"tag": "illegal",
+"sql": "SELECT a FROM t WHERE"
+},
+{
+"idx": 103,
+"tag": "illegal",
+"sql": "SELECT * FROM t LIMIT 10"
+},
+{
+"idx": 104,
+"tag": "illegal",
+"sql": "SELECT a FROM t GROUP a"
+},
+{
+"idx": 105,
+"tag": "illegal",
+"sql": "SELECT * FORM t"
+}
+]

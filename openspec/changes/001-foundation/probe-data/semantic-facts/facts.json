@@ -1,0 +1,2044 @@
+[
+ {
+  "id": 1,
+  "feature": "分组子句写输出列别名",
+  "sql": "SELECT x + 1 AS z FROM t GROUP BY z",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "PREPARE",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "部分（有条件）",
+    "evidence": "报告值",
+    "url": "https://gavinsoorma.com.au/knowledge-base/oracle-database-23ai-group-by-enhancements",
+    "quote": "23ai: `group by owner, \"Object Type\"` 可用；此前 ORA-00904: \"Object Type\": invalid identifier",
+    "detail": "≤21c 拒绝，23ai 起接受（23ai 起官方示例与第三方知识库一致；19c 官方原文见事实 13 的 alias 条）"
+   },
+   "sqlserver": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql?view=sql-server-ver17",
+    "quote": "A GROUP BY column expression can't contain a column alias that you define in the SELECT list.",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://docs.snowflake.com/en/sql-reference/constructs/group-by",
+    "quote": "A GROUP BY clause can reference expressions in the projection clause by name or by position.",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "GROUP BY clauses may also refer to aliases. If a query contains aliases in the SELECT clause, those aliases override names in the corresponding FROM clause.",
+    "detail": "现行官方文档原文（2026-12-13 取自 query-syntax 页）"
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://stackoverflow.com/questions/29443253/hive-more-clean-way-to-select-as-and-group-by",
+    "quote": "Hive cannot recognize the alias name 'year'",
+    "detail": "2015 年帖子，对应旧版本；现行版本未取到官方原文"
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "未取到 Databricks 文档原文；同源引擎 Spark 4.3 实测为接受"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 2,
+  "feature": "分组子句写序号",
+  "sql": "SELECT x FROM t GROUP BY 1",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "PREPARE",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "部分（有条件）",
+    "evidence": "报告值",
+    "url": "https://gavinsoorma.com.au/knowledge-base/oracle-database-23ai-group-by-enhancements",
+    "quote": "ALTER SESSION SET group_by_position_enabled=TRUE;（默认 FALSE）之后 GROUP BY 1,2 才可用",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql?view=sql-server-ver17",
+    "quote": "GROUP BY 语法只有 column-expression / ROLLUP / CUBE / GROUPING SETS，无序号形式（全文无 positional 项）",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://docs.snowflake.com/en/sql-reference/constructs/group-by",
+    "quote": "A GROUP BY clause can reference expressions in the projection clause by name or by position.",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "The GROUP BY clause can refer to expression names in the SELECT list. The GROUP BY clause also allows ordinal references to expressions in the SELECT list, using integer values.",
+    "detail": "现行官方文档原文"
+   },
+   "redshift": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://docs.aws.amazon.com/redshift/latest/dg/r_GROUP_BY_clause.html",
+    "quote": "Expressions in the GROUP BY clause can also reference the select list by using ordinal numbers.",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "部分（有条件）",
+    "evidence": "报告值",
+    "url": "https://hive.apache.org/docs/latest/language/languagemanual-groupby",
+    "quote": "For Hive 0.11.0 through 2.1.x, set hive.groupby.orderby.position.alias to true (the default is false). For Hive 2.2.0 and later, set hive.groupby.position…",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为接受"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 3,
+  "feature": "分组子句写与选择列表相同的表达式",
+  "sql": "SELECT x + 1 FROM t GROUP BY x + 1",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "PREPARE",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html",
+    "quote": "If the select list and GROUP BY columns of a top-level query or of a subquery do not match, then the statement results in ORA-00979.",
+    "detail": "选择列表表达式与 GROUP BY 相同即「匹配」"
+   },
+   "sqlserver": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql?view=sql-server-ver17",
+    "quote": "允许示例：SELECT ColumnA + ColumnB FROM T GROUP BY ColumnA + ColumnB;",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为接受"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 4,
+  "feature": "分组子句写不在选择列表里的列",
+  "sql": "SELECT count(*) FROM t GROUP BY y",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "PREPARE",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "4.3.0"
+   },
+   "sqlserver": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql?view=sql-server-ver17",
+    "quote": "The column must appear in the FROM clause of the SELECT statement, but isn't required to appear in the SELECT list.",
+    "detail": ""
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为接受"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 5,
+  "feature": "选择列表里有未分组的列",
+  "sql": "SELECT x, y FROM t GROUP BY x",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR:  column \"t.y\" must appear in the GROUP BY clause or be used in an aggregate function",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1055 (42000) at line 1: Expression #2 of SELECT list is not in GROUP BY clause and contains nonaggregated column 'audit.t.y' which is not functionally dependent on columns in GROUP BY clause; th",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Binder Error: column \"y\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"y\") if the exact value of \"y\" is not important.  LINE 1: EXPLAIN",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Code: 215. DB::Exception: Column 'default.t.y' is not under aggregate function and not in GROUP BY keys. In query SELECT x, y FROM t GROUP BY x. (NOT_AN_AGGREGATE)",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"y\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(y)\" if you do no",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html",
+    "quote": "If the select list and GROUP BY columns of a top-level query or of a subquery do not match, then the statement results in ORA-00979.",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql?view=sql-server-ver17",
+    "quote": "you must include each table or view column in the GROUP BY list if you use it in any nonaggregate expression in the <select> list",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://docs.aws.amazon.com/redshift/latest/dg/r_GROUP_BY_clause.html",
+    "quote": "The list of columns or expressions must match the list of non-aggregate expressions in the select list of the query.",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为拒绝 [MISSING_AGGREGATION]"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 6,
+  "feature": "分组列是主键且选择列表有其他列（函数依赖）",
+  "sql": "SELECT pk, x FROM t GROUP BY pk",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "PREPARE",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Code: 215. DB::Exception: Column 'default.t.x' is not under aggregate function and not in GROUP BY keys. In query SELECT pk, x FROM t GROUP BY pk. (NOT_AN_AGGREGATE)",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"x\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(x)\" if you do no",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html",
+    "quote": "同事实 5：选择列表与 GROUP BY 不匹配即 ORA-00979；未见任何主键函数依赖豁免条款",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql?view=sql-server-ver17",
+    "quote": "同事实 5 的强制条款；全文无函数依赖豁免",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为拒绝"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 7,
+  "feature": "排序子句写输出列别名",
+  "sql": "SELECT x + 1 AS z FROM t ORDER BY z",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "PREPARE",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html",
+    "quote": "The alias can be used in the order_by_clause but not other clauses in the query",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-order-by-clause-transact-sql?view=sql-server-ver17",
+    "quote": "You can specify a sort column as a name or column alias, or as a non-negative integer representing the position of the column in the select list.",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://docs.teradata.com/r/Enterprise_IntelliFlex_VMware/SQL-Data-Manipulation-Language/SELECT-Statements/ORDER-BY-Clause/ORDERING-BY-Clause-Examples/Example-Ordering-By-a-Column-Alias-Name",
+    "quote": "官方示例页：Example: Ordering By a Column Alias Name",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "Column aliases from a FROM clause or SELECT list are allowed. If a query contains aliases in the SELECT clause, those aliases override names in the corresponding FROM clause.",
+    "detail": "ORDER BY 子句一节，现行官方文档原文"
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为接受"
+   }
+  }
+ },
+ {
+  "id": 8,
+  "feature": "排序子句写序号",
+  "sql": "SELECT x FROM t ORDER BY 1",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "PREPARE",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html",
+    "quote": "Specify a position to order rows by the value of the expressions in that position of the select list",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-order-by-clause-transact-sql?view=sql-server-ver17",
+    "quote": "or as a non-negative integer representing the position of the column in the select list",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://docs.aws.amazon.com/redshift/latest/dg/r_GROUP_BY_clause.html",
+    "quote": "示例：group by 1,2  order by 3, 4, 2, 1",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "部分（有条件）",
+    "evidence": "报告值",
+    "url": "https://hive.apache.org/docs/latest/language/languagemanual-sortby",
+    "quote": "For Hive 0.11.0 through 2.1.x, set hive.groupby.orderby.position.alias to true (the default is false).",
+    "detail": "位置别名受参数控制；现行版本 ORDER BY 的默认值未取到原文"
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "GROUP BY and ORDER BY can also refer to a third group: Integer literals, which refer to items in the SELECT list. The integer 1 refers to the first item in the SELECT list, 2 refers to the second item, etc.",
+    "detail": "现行官方文档原文"
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为接受"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 9,
+  "feature": "DISTINCT 后按不在选择列表里的列排序",
+  "sql": "SELECT DISTINCT x FROM t ORDER BY y",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR:  for SELECT DISTINCT, ORDER BY expressions must appear in select list",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 3065 (HY000) at line 1: Expression #1 of ORDER BY clause is not in SELECT list, references column 'audit.t.y' which is not in SELECT list; this is incompatible with DISTINCT",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ExtendedAnalysisException: [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `y` cannot be resolved. Did you mean one of the following? [`x`]. SQLSTATE: 42703; line 1 pos 34; 'Sort ['y ASC NULLS FIRST], true +- Distinct    +- Pro",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html",
+    "quote": "若 DISTINCT/UNIQUE，则 ORDER BY 表达式必须在选择列表内，否则 ORA-01791: not a SELECTed expression",
+    "detail": "ORA-01791 文本取自 Oracle 错误码文档与 SELECT 页约束的通行表述"
+   },
+   "sqlserver": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-order-by-clause-transact-sql?view=sql-server-ver17",
+    "quote": "If the SELECT statement contains one of the following clauses or operators, you must define column names and aliases specified in the ORDER BY clause in the select list: … SELECT DISTINCT",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为拒绝"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 10,
+  "feature": "没有分组子句却在 HAVING 里用聚合",
+  "sql": "SELECT x FROM t HAVING count(*) > 1",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR:  column \"t.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1140 (42000) at line 1: In aggregated query without GROUP BY, expression #1 of SELECT list contains nonaggregated column 'audit.t.x'; this is incompatible with sql_mode=only_full_group_by",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "HAVING clause on a non-aggregate query",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Code: 215. DB::Exception: Column 'default.t.x' is not under aggregate function and not in GROUP BY keys. In query SELECT x FROM t HAVING count(*) > 1. (NOT_AN_AGGREGATE)",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ExtendedAnalysisException: [MISSING_GROUP_BY] The query does not include a GROUP BY clause. Add GROUP BY or turn it into the window functions using OVER clauses. SQLSTATE: 42803; line 1 pos 0; Project [x#87] +- Filter (count(1)#92L > cast(1 as bigint))    +- Aggregat",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html",
+    "quote": "选择列表与 GROUP BY 不匹配即 ORA-00979（HAVING 使查询成为聚合查询，选择列表的非聚合列仍受限）",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql?view=sql-server-ver17",
+    "quote": "同事实 5 的强制条款（HAVING 不改变对选择列表的要求）",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为拒绝 [MISSING_GROUP_BY]"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 11,
+  "feature": "没有分组子句且 HAVING 引用非聚合列",
+  "sql": "SELECT x FROM t HAVING x > 1",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR:  column \"t.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "HAVING clause on a non-aggregate query",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or be used in an aggregate function  LINE 1: EXPLAIN SELECT x FROM t HAVING x > 1                                        ^",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ExtendedAnalysisException: [MISSING_GROUP_BY] The query does not include a GROUP BY clause. Add GROUP BY or turn it into the window functions using OVER clauses. SQLSTATE: 42803; line 1 pos 0; Filter (x#97 > 1) +- Aggregate [x#97]    +- SubqueryAlias t       +- View ",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html",
+    "quote": "同事实 5（HAVING 里的非聚合列同样要求在 GROUP BY 内）",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-group-by-transact-sql?view=sql-server-ver17",
+    "quote": "同事实 5 的强制条款",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "Aggregation doesn't have to be present in the HAVING clause itself, but aggregation must be present in at least one of the following forms",
+    "detail": "按文档推断：全句没有聚合函数即不满足；未实测"
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为拒绝 [MISSING_GROUP_BY]"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 12,
+  "feature": "WHERE 里用输出列别名（同名输入列不存在）",
+  "sql": "SELECT x + 1 AS z FROM t WHERE z > 1",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR:  column \"z\" does not exist",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1054 (42S22) at line 1: Unknown column 'z' in 'where clause'",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1054 (42S22) at line 1: Unknown column 'z' in 'where clause'",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ExtendedAnalysisException: [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `z` cannot be resolved. Did you mean one of the following? [`a`, `x`, `y`, `pk`]. SQLSTATE: 42703; line 1 pos 31; 'Project [('x + 1) AS z#101] +- 'Filte",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html",
+    "quote": "The alias can be used in the order_by_clause but not other clauses in the query",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "无明文原文；通行行为为拒绝（ORA-00904 同类错误），未取证不落结论"
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "The WHERE clause only references columns available via the FROM clause; it can't reference SELECT list aliases.",
+    "detail": "现行官方文档原文；启用可选特性 reusable column aliases 之后才可以在 WHERE 里用别名"
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为拒绝 [UNRESOLVED_COLUMN]"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 13,
+  "feature": "HAVING 里用输出列别名",
+  "sql": "SELECT x, count(*) AS n FROM t GROUP BY x HAVING n > 1",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR:  column \"n\" does not exist",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "部分（有条件）",
+    "evidence": "报告值",
+    "url": "https://dev.to/vahidusefzadeh/oracle-database-23ai-group-by-and-having-using-column-aliases-5fen",
+    "quote": "Starting with Oracle AI Database 26ai, you can use column aliases directly in the GROUP BY and HAVING clauses.（文中实测库为 23ai Free）",
+    "detail": "≤21c ORA-00904 拒绝；23ai 起可用"
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "The HAVING clause references columns available via the FROM clause, as well as SELECT list aliases.",
+    "detail": "现行官方文档原文"
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "同源引擎 Spark 4.3 实测为接受"
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 14,
+  "feature": "分组子句名字与输入列同名（两义：别名也同名）",
+  "sql": "SELECT x AS y, y AS y FROM t GROUP BY y",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "错误指向 t.x：GROUP BY y 被解析为输入列 t.y",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1052 (23000) at line 1: Column 'y' in group statement is ambiguous",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1052 (23000) at line 1: Column 'y' in group statement is ambiguous",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "错误指向 column x：按输入列 t.y 解释",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Code: 179. DB::Exception: Multiple expressions y AS y and x AS y for alias y. In scope SELECT x AS y, y AS y FROM t GROUP BY y. (MULTIPLE_EXPRESSIONS_FOR_ALIAS)",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "错误指向 x 未分组：按输入列 t.y 解释",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "拒绝",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "A SELECT list or subquery containing multiple explicit or implicit aliases of the same name is allowed, as long as the alias name isn't referenced elsewhere in the query, since the reference would be ambiguous. … The following query contains aliases that are ambiguous in the GROUP BY clause because they are duplicated in the SELECT list",
+    "detail": "官方文档里的同类示例（两个别名同名又在 GROUP BY 里引用）；未实测"
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 15,
+  "feature": "集合运算两侧列数不同",
+  "sql": "SELECT x FROM t UNION SELECT x, y FROM t",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR:  each UNION query must have the same number of columns",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1222 (21000) at line 1: The used SELECT statements have a different number of columns",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1222 (21000) at line 1: The used SELECT statements have a different number of columns",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "SELECTs to the left and right of UNION do not have the same number of result columns",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Binder Error: Set operations can only apply to expressions with the same number of result columns",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "裸 UNION 先被 ClickHouse 语法拒绝（须写 UNION ALL/DISTINCT）；补测 UNION ALL 列数不同：拒绝，UNION_ALL_RESULT_STRUCTURES_MISMATCH",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ExtendedAnalysisException: [NUM_COLUMNS_MISMATCH] UNION can only be performed on inputs with the same number of columns, but the first input has 1 columns and the second input has 2 columns. SQLSTATE: 42826; line 1 pos 0; 'Distinct +- 'Union false, false    :- Projec",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 16,
+  "feature": "连接后按一侧主键分组选该侧其他列",
+  "sql": "SELECT t.pk, t.x, u.x FROM t JOIN u ON t.pk = u.pk GROUP BY t.pk",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "t.x 可（函数依赖成立），u.x 不可",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Code: 215. DB::Exception: Column 'default.t.x' is not under aggregate function and not in GROUP BY keys. In query SELECT t.pk, t.x, u.x FROM t INNER JOIN u ON t.pk = u.pk GROUP BY t.pk. (NOT_AN_AGGREGATE)",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"x\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(x)\" if you do no",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 17,
+  "feature": "分组对象是子查询输出列且该列来自主键",
+  "sql": "SELECT s.pk, s.x FROM (SELECT pk, x FROM t) s GROUP BY s.pk",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "PG 的函数依赖不穿过派生表",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Code: 215. DB::Exception: Column 's.x' is not under aggregate function and not in GROUP BY keys. In query SELECT s.pk, s.x FROM (SELECT pk, x FROM t) AS s GROUP BY s.pk. (NOT_AN_AGGREGATE)",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"x\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(x)\" if you do no",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 18,
+  "feature": "WHERE 里的名字与同名输入列冲突",
+  "sql": "SELECT y AS x FROM t WHERE x > 1",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "按输入列 x 解释（别名不在 WHERE 作用域）",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "编译均接受；别名/输入列谁优先仅凭编译无法区分",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "The WHERE clause only references columns available via the FROM clause; it can't reference SELECT list aliases.",
+    "detail": "按文档：WHERE 里的 x 只能指输入列（别名在 WHERE 里不可见）；未实测"
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 19,
+  "feature": "分组子句名字与唯一输入列同名",
+  "sql": "SELECT x AS y FROM t GROUP BY y",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "错误指向 t.x：输入列优先（官方文档明文一致）",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "1055 指向 t.x：输入列优先",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "错误指向 column x：输入列优先",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "接受：补测 SELECT x AS y, count(*) FROM t GROUP BY y 亦接受 → 别名优先（CH 特例）",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "MISSING_AGGREGATION 指向 x：输入列优先",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "If a query contains aliases in the SELECT clause, those aliases override names in the corresponding FROM clause. … A name is not ambiguous in GROUP BY, ORDER BY or HAVING if it's both a column name and a SELECT list alias, as long as the name resolves to the same underlying object.",
+    "detail": "按文档：别名覆盖 FROM 里的同名，GROUP BY y 指的是别名（即 x）；未实测"
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 20,
+  "feature": "排序子句名字与输入列同名（两义）",
+  "sql": "SELECT y AS x FROM t ORDER BY x",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "官方文档明文：ORDER BY 把两义简单名解释为输出列名（与 GROUP BY 相反）",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "编译接受；两种解释都合法，仅凭编译无法区分谁优先",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "文档明文规则 2：标识符匹配输出列别名即按该别名排序",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "",
+    "version": "4.3.0"
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "接受",
+    "evidence": "报告值",
+    "url": "https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax",
+    "quote": "Column aliases from a FROM clause or SELECT list are allowed. If a query contains aliases in the SELECT clause, those aliases override names in the corresponding FROM clause.",
+    "detail": "按文档：ORDER BY x 指的是输出别名（即 y）；未实测"
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 21,
+  "feature": "未加引号的名字大小写",
+  "sql": "PG: SELECT PK FROM t；MySQL: SELECT x FROM T；嵌入式: SELECT x FROM T",
+  "results": {
+   "postgres": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "折叠为小写后命中 pk 列",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "lower_case_table_names=0（Linux 容器）：表名区分大小写",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1146 (42S02) at line 1: Table 'audit.T' doesn't exist lower_case_table_names=0",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "SELECT x FROM T 接受：表名不区分大小写",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "标识符不区分大小写（保留原样显示）",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Code: 60. DB::Exception: Unknown table expression identifier 'T'. Maybe you meant default.t? In scop",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "未测；Spark 标识符默认不区分大小写（spark.sql.caseSensitive=false），未实测不落结论"
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": "材料写「取决于排序规则」，未查到原文，未实测"
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ },
+ {
+  "id": 22,
+  "feature": "加引号的名字按原文",
+  "sql": "PG: SELECT \"PK\" FROM t；MySQL: SELECT X FROM `T`；嵌入式: SELECT X FROM \"T\"",
+  "results": {
+   "postgres": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "引号内大小写按原文，\"PK\" 不命中 pk",
+    "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+   },
+   "mysql_strict": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1146 (42S02) at line 1: Table 'audit.T' doesn't exist lower_case_table_names=0",
+    "version": "8.4.13"
+   },
+   "mysql_loose": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "ERROR 1146 (42S02) at line 1: Table 'audit.T' doesn't exist lower_case_table_names=0",
+    "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+   },
+   "sqlite": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "接受但须警惕 SQLite 双引号兜底：匹配不到标识符时按字符串字面量解释（行为不等于大小写不敏感），探针无法区分",
+    "version": "SQLite 3.53.2"
+   },
+   "duckdb": {
+    "verdict": "接受",
+    "evidence": "实测",
+    "detail": "引号标识符同样不区分大小写（与 PG 相反）",
+    "version": "DuckDB 2.0.1"
+   },
+   "clickhouse": {
+    "verdict": "拒绝",
+    "evidence": "实测",
+    "detail": "Code: 60. DB::Exception: Unknown table expression identifier 'T'. Maybe you meant default.t? In scop",
+    "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+   },
+   "spark": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "oracle": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "sqlserver": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "snowflake": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "bigquery": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "redshift": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "hive": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "databricks": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   },
+   "teradata": {
+    "verdict": "没查到",
+    "evidence": "报告值",
+    "detail": ""
+   }
+  }
+ }
+]

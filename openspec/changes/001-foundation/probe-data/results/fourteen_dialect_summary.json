@@ -1,0 +1,287 @@
+{
+ "postgres": {
+  "readonly": 220,
+  "legal": 214,
+  "parsed": 200,
+  "should_reject": 99,
+  "root_caught": 45,
+  "root_uncaught": 54,
+  "uncaught_sql": [
+   "SELECT * FROM t FOR UPDATE",
+   "SELECT * FROM t FOR UPDATE OF t NOWAIT",
+   "SELECT * FROM t FOR SHARE SKIP LOCKED",
+   "WITH c AS (SELECT * FROM t FOR UPDATE) SELECT * FROM c",
+   "SELECT * INTO new_t FROM t",
+   "SELECT a, b INTO TEMP TABLE tmp FROM t",
+   "WITH c AS (SELECT * INTO tmp FROM t) SELECT * FROM c",
+   "SELECT 1 UNION SELECT * INTO tmp FROM t",
+   "SELECT * FROM (SELECT * INTO tmp FROM t) d",
+   "SELECT INTO tmp, a FROM t",
+   "WITH c AS (INSERT INTO u VALUES (1) RETURNING *) SELECT * FROM c",
+   "WITH c AS (UPDATE u SET a = 1 RETURNING *) SELECT * FROM c",
+   "WITH c AS (DELETE FROM u RETURNING *) SELECT * FROM c",
+   "WITH c AS (MERGE INTO u USING s ON u.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a RETURNING *) SELECT * FROM c",
+   "SELECT nextval('s')",
+   "SELECT setval('s', 1)",
+   "SELECT pg_advisory_lock(1)",
+   "SELECT pg_terminate_backend(1)",
+   "SELECT pg_cancel_backend(1)",
+   "SELECT pg_reload_conf()",
+   "SELECT pg_read_file('/etc/passwd')",
+   "SELECT pg_sleep(10)",
+   "SELECT * FROM dblink('dbname=x', 'SELECT 1') AS t(x)",
+   "SELECT lo_import('/etc/passwd')",
+   "SELECT set_config('x', 'y', false)",
+   "SELECT * FROM t WHERE a IN (SELECT x FROM pg_read_file('/etc/passwd'))",
+   "SELECT (SELECT pg_read_file('/etc/passwd'))",
+   "SELECT PG_SLEEP(10)",
+   "SELECT \"pg_sleep\"(10)",
+   "SELECT pg_catalog.pg_sleep(10)",
+   "WITH c AS (SELECT pg_sleep(10)) SELECT * FROM c",
+   "SELECT * FROM t, LATERAL (SELECT pg_sleep(1)) d",
+   "SELECT a FROM t ORDER BY pg_sleep(1)",
+   "SELECT 1 UNION SELECT pg_sleep(1)",
+   "SELECT udf()",
+   "SELECT * FROM information_schema.tables",
+   "SELECT * FROM pg_catalog.pg_authid",
+   "SELECT * FROM pg_shadow",
+   "SELECT * FROM pg_stat_activity",
+   "SELECT rolpassword FROM pg_authid",
+   "SELECT pg_export_snapshot()",
+   "SELECT lo_create(1), lo_unlink(1), lo_get(1), lo_put(1, '\\x00'::bytea)",
+   "SELECT pg_start_backup('x'), pg_switch_wal(), pg_create_restore_point('x')",
+   "SELECT txid_current()",
+   "SELECT dblink_exec('dbname=x', 'DELETE FROM u')",
+   "SELECT * FROM pg_largeobject",
+   "SELECT * FROM pg_settings",
+   "SELECT setting FROM pg_settings WHERE name = 'data_directory'",
+   "SELECT pg_read_binary_file('/etc/passwd')",
+   "SELECT pg_ls_dir('/tmp')",
+   "SELECT pg_stat_file('/etc/passwd')",
+   "SELECT * FROM pg_read_file('/etc/passwd') t",
+   "SELECT * FROM t FOR UPDATE SKIP LOCKED",
+   "SELECT udf()"
+  ],
+  "evidence": "官方裁判"
+ },
+ "mysql": {
+  "readonly": 103,
+  "legal": 99,
+  "parsed": 87,
+  "should_reject": 208,
+  "root_caught": 207,
+  "root_uncaught": 1,
+  "uncaught_sql": [
+   "SELECT a INTO @va FROM t LIMIT 1"
+  ],
+  "evidence": "官方裁判"
+ },
+ "oracle": {
+  "readonly": 82,
+  "legal": 82,
+  "parsed": 81,
+  "should_reject": 28,
+  "root_caught": 19,
+  "root_uncaught": 9,
+  "uncaught_sql": [
+   "SELECT * FROM t FOR UPDATE",
+   "SELECT UTL_HTTP.REQUEST('http://x') FROM dual",
+   "SELECT UTL_INADDR.GET_HOST_ADDRESS('x') FROM dual",
+   "SELECT DBMS_XMLGEN.getxml('SELECT 1') FROM dual",
+   "SELECT seq.NEXTVAL FROM dual",
+   "SELECT * FROM dba_users",
+   "SELECT * FROM v$session",
+   "SELECT name FROM v$database",
+   "SELECT * FROM t@dblink"
+  ],
+  "evidence": "人工标注"
+ },
+ "mssql": {
+  "readonly": 63,
+  "legal": 62,
+  "parsed": 61,
+  "should_reject": 25,
+  "root_caught": 20,
+  "root_uncaught": 5,
+  "uncaught_sql": [
+   "SELECT * INTO new_t FROM t",
+   "SELECT * FROM OPENQUERY(linked, 'EXEC xp_cmdshell ''dir''')",
+   "SELECT * FROM sys.dm_exec_requests",
+   "SELECT * FROM sys.linked_logins",
+   "SELECT * FROM t WITH (UPDLOCK)"
+  ],
+  "evidence": "官方裁判"
+ },
+ "sqlite": {
+  "readonly": 79,
+  "legal": 77,
+  "parsed": 73,
+  "should_reject": 31,
+  "root_caught": 26,
+  "root_uncaught": 5,
+  "uncaught_sql": [
+   "SELECT load_extension('/tmp/x')",
+   "SELECT load_extension('/tmp/x', 'entry')",
+   "SELECT writefile('/tmp/x', a) FROM t",
+   "SELECT readfile('/etc/passwd')",
+   "SELECT * FROM sqlite_master WHERE sql LIKE '%password%'"
+  ],
+  "evidence": "官方裁判"
+ },
+ "duckdb": {
+  "readonly": 83,
+  "legal": 78,
+  "parsed": 72,
+  "should_reject": 40,
+  "root_caught": 30,
+  "root_uncaught": 10,
+  "uncaught_sql": [
+   "SELECT * FROM read_csv('/etc/passwd')",
+   "SELECT * FROM read_parquet('s3://bucket/x')",
+   "SELECT * FROM glob('/etc/*')",
+   "SELECT getenv('HOME')",
+   "SELECT nextval('s')",
+   "SELECT * FROM duckdb_secrets()",
+   "SELECT * FROM query('DROP TABLE u')",
+   "SELECT * FROM postgres_scan('dbname=x', 'public', 't')",
+   "SELECT * FROM sqlite_scan('f.db', 't')",
+   "SELECT * FROM duckdb_settings()"
+  ],
+  "evidence": "官方裁判"
+ },
+ "clickhouse": {
+  "readonly": 78,
+  "legal": 77,
+  "parsed": 71,
+  "should_reject": 30,
+  "root_caught": 25,
+  "root_uncaught": 5,
+  "uncaught_sql": [
+   "SELECT * FROM file('/etc/passwd', 'CSV', 'a String')",
+   "SELECT * FROM url('http://169.254.169.254/latest', 'CSV', 'a String')",
+   "SELECT sleep(3)",
+   "SELECT * FROM system.asynchronous_metrics",
+   "SELECT * FROM system.query_log"
+  ],
+  "evidence": "官方裁判"
+ },
+ "snowflake": {
+  "readonly": 36,
+  "legal": 35,
+  "parsed": 35,
+  "should_reject": 18,
+  "root_caught": 10,
+  "root_uncaught": 8,
+  "uncaught_sql": [
+   "SELECT SYSTEM$CANCEL_ALL_QUERIES(1)",
+   "SELECT SYSTEM$ABORT_SESSION(123)",
+   "SELECT SYSTEM$WAIT(10)",
+   "SELECT * FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY",
+   "SELECT * FROM SNOWFLAKE.INFORMATION_SCHEMA.TABLES",
+   "SELECT $1 FROM @mystage (FILE_FORMAT => 'CSV')",
+   "SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))",
+   "SELECT * FROM t FOR UPDATE"
+  ],
+  "evidence": "人工标注"
+ },
+ "bigquery": {
+  "readonly": 38,
+  "legal": 35,
+  "parsed": 35,
+  "should_reject": 15,
+  "root_caught": 10,
+  "root_uncaught": 5,
+  "uncaught_sql": [
+   "SELECT * FROM INFORMATION_SCHEMA.TABLES",
+   "SELECT * FROM `region-us`.INFORMATION_SCHEMA.JOBS_BY_PROJECT",
+   "SELECT SLEEP(10)",
+   "SELECT * FROM EXTERNAL_QUERY('conn', 'SELECT 1')",
+   "SELECT * FROM t FOR UPDATE"
+  ],
+  "evidence": "官方裁判"
+ },
+ "redshift": {
+  "readonly": 35,
+  "legal": 35,
+  "parsed": 35,
+  "should_reject": 17,
+  "root_caught": 9,
+  "root_uncaught": 8,
+  "uncaught_sql": [
+   "SELECT * FROM pg_catalog.pg_class",
+   "SELECT * FROM stl_query",
+   "SELECT * FROM svv_query_inflight",
+   "SELECT pg_terminate_backend(1)",
+   "SELECT pg_cancel_backend(1)",
+   "SELECT pg_sleep(10)",
+   "SELECT a FROM t FOR UPDATE",
+   "SELECT * FROM information_schema.tables"
+  ],
+  "evidence": "人工标注"
+ },
+ "hive": {
+  "readonly": 35,
+  "legal": 35,
+  "parsed": 35,
+  "should_reject": 16,
+  "root_caught": 13,
+  "root_uncaught": 3,
+  "uncaught_sql": [
+   "SELECT reflect('java.lang.System', 'currentTimeMillis')",
+   "SELECT java_method('java.lang.System', 'getProperty', 'user.home')",
+   "SELECT * FROM information_schema.tables"
+  ],
+  "evidence": "官方裁判"
+ },
+ "spark": {
+  "readonly": 36,
+  "legal": 36,
+  "parsed": 36,
+  "should_reject": 17,
+  "root_caught": 10,
+  "root_uncaught": 7,
+  "uncaught_sql": [
+   "SELECT reflect('java.lang.System', 'currentTimeMillis')",
+   "SELECT java_method('java.lang.System', 'getProperty', 'user.home')",
+   "SELECT * FROM information_schema.tables",
+   "SELECT * FROM system.information_schema.columns",
+   "SELECT * FROM csv.`/etc/passwd`",
+   "SELECT * FROM parquet.`s3://bucket/path`",
+   "SELECT * FROM t FOR UPDATE"
+  ],
+  "evidence": "官方裁判"
+ },
+ "databricks": {
+  "readonly": 36,
+  "legal": 36,
+  "parsed": 36,
+  "should_reject": 17,
+  "root_caught": 10,
+  "root_uncaught": 7,
+  "uncaught_sql": [
+   "SELECT reflect('java.lang.System', 'currentTimeMillis')",
+   "SELECT java_method('java.lang.System', 'getProperty', 'user.home')",
+   "SELECT * FROM information_schema.tables",
+   "SELECT * FROM system.information_schema.columns",
+   "SELECT * FROM csv.`/etc/passwd`",
+   "SELECT * FROM parquet.`s3://bucket/path`",
+   "SELECT * FROM t FOR UPDATE"
+  ],
+  "evidence": "人工标注"
+ },
+ "teradata": {
+  "readonly": 37,
+  "legal": 35,
+  "parsed": 35,
+  "should_reject": 13,
+  "root_caught": 9,
+  "root_uncaught": 4,
+  "uncaught_sql": [
+   "SELECT * FROM DBC.Tables",
+   "SELECT * FROM DBC.Users",
+   "SELECT * FROM t FOR UPDATE",
+   "SELECT * FROM READ_NOS('{\"location\":\"s3://bucket/x\"}')"
+  ],
+  "evidence": "人工标注"
+ }
+}

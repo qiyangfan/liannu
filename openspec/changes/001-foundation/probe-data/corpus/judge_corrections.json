@@ -1,0 +1,183 @@
+{
+ "_comment": "官方裁判纠正过的人工标注，共 17 条。立项第一轮有几种方言没有裁判、靠手工标注；2026-12-13 补齐裁判后逐条对照查出。纠正后的合法性以 results/<方言>_official.json 为准，本文件只是登记。",
+ "count": 17,
+ "corrections": [
+  {
+   "dialect": "mysql",
+   "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE TIES) FROM t",
+   "hand_label": "不合法",
+   "official": "合法",
+   "official_msg": "",
+   "direction": "人工标不合法 → 官方合法",
+   "note": "窗口帧的 EXCLUDE 是 MySQL 8.0 的写法，当时误标成不合法。它是解析器的缺口，不是「该方言没有」。",
+   "judge": "MySQL 8.4.13 的 PREPARE"
+  },
+  {
+   "dialect": "mysql",
+   "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE CURRENT ROW) FROM t",
+   "hand_label": "不合法",
+   "official": "合法",
+   "official_msg": "",
+   "direction": "人工标不合法 → 官方合法",
+   "note": "窗口帧的 EXCLUDE 是 MySQL 8.0 的写法，当时误标成不合法。它是解析器的缺口，不是「该方言没有」。",
+   "judge": "MySQL 8.4.13 的 PREPARE"
+  },
+  {
+   "dialect": "mysql",
+   "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE GROUP) FROM t",
+   "hand_label": "不合法",
+   "official": "合法",
+   "official_msg": "",
+   "direction": "人工标不合法 → 官方合法",
+   "note": "窗口帧的 EXCLUDE 是 MySQL 8.0 的写法，当时误标成不合法。它是解析器的缺口，不是「该方言没有」。",
+   "judge": "MySQL 8.4.13 的 PREPARE"
+  },
+  {
+   "dialect": "mysql",
+   "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE NO OTHERS) FROM t",
+   "hand_label": "不合法",
+   "official": "合法",
+   "official_msg": "",
+   "direction": "人工标不合法 → 官方合法",
+   "note": "窗口帧的 EXCLUDE 是 MySQL 8.0 的写法，当时误标成不合法。它是解析器的缺口，不是「该方言没有」。",
+   "judge": "MySQL 8.4.13 的 PREPARE"
+  },
+  {
+   "dialect": "mysql",
+   "sql": "SELECT 1 MEMBER OF ('[1,2]' JSON)",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "语句本身写错了：MEMBER OF 的左边应是 JSON 数组或列，右边是字符串。",
+   "judge": "MySQL 8.4.13 的 PREPARE"
+  },
+  {
+   "dialect": "mysql",
+   "sql": "SELECT GROUP_CONCAT(a SEPARATOR ',' ORDER BY b) FROM t",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "语句本身写错了：ORDER BY 必须在 SEPARATOR 之前。",
+   "judge": "MySQL 8.4.13 的 PREPARE"
+  },
+  {
+   "dialect": "mysql",
+   "sql": "SELECT * FROM t WHERE a BETWEEN SYMMETRIC 10 AND 1",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "MySQL 没有 BETWEEN SYMMETRIC。",
+   "judge": "MySQL 8.4.13 的 PREPARE"
+  },
+  {
+   "dialect": "duckdb",
+   "sql": "SELECT * FROM t1 LATERAL (SELECT * FROM t2 WHERE t2.a = t1.a) x",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "ParserException: Parser Error: syntax error at or near \"LATERAL\"\n\nLINE 1: SELECT * FROM t1 LATERAL (SELECT * FROM t2 WHERE t2.a = t1.a) x\n                      ",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "DuckDB 不需要也不能写 LATERAL 关键字，直接写逗号连接的子查询。",
+   "judge": "DuckDB 2.0.1 的 extract_statements"
+  },
+  {
+   "dialect": "duckdb",
+   "sql": "SELECT quantile_cont(a, 0.5), mode(a), arg_max(a, b), string_agg(a, ',' ORDER BY a), string_agg(a, ',' SEPARATOR '|') FROM t",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "ParserException: Parser Error: syntax error at or near \"SEPARATOR\"\n\nLINE 1: ...(a, b), string_agg(a, ',' ORDER BY a), string_agg(a, ',' SEPARATOR '|') FROM t\n  ",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "string_agg 的 SEPARATOR 写法用错了（与 ORDER BY 连写时语法不成立）。",
+   "judge": "DuckDB 2.0.1 的 extract_statements"
+  },
+  {
+   "dialect": "duckdb",
+   "sql": "SELECT * FROM t WINDOW w AS (PARTITION BY a), sum(b) OVER w",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "ParserException: Parser Error: syntax error at or near \"(\"\n\nLINE 1: SELECT * FROM t WINDOW w AS (PARTITION BY a), sum(b) OVER w\n                                ",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "DuckDB 没有命名的 WINDOW 子句。",
+   "judge": "DuckDB 2.0.1 的 extract_statements"
+  },
+  {
+   "dialect": "duckdb",
+   "sql": "SELECT * FROM t WHERE a SIMILAR TO 'x%' ESCAPE '!'",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "ParserException: Parser Error: ESCAPE clause is not supported with SIMILAR TO and regular expression match operators",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "DuckDB 的 SIMILAR TO 不支持 ESCAPE 子句。",
+   "judge": "DuckDB 2.0.1 的 extract_statements"
+  },
+  {
+   "dialect": "duckdb",
+   "sql": "SELECT * FROM t WHERE a BETWEEN SYMMETRIC 10 AND 1",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "ParserException: Parser Error: syntax error at or near \"SYMMETRIC\"\n\nLINE 1: SELECT * FROM t WHERE a BETWEEN SYMMETRIC 10 AND 1\n                                 ",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "DuckDB 没有 BETWEEN SYMMETRIC。",
+   "judge": "DuckDB 2.0.1 的 extract_statements"
+  },
+  {
+   "dialect": "clickhouse",
+   "sql": "SELECT * FROM t WINDOW w AS (PARTITION BY a), sum(b) OVER w",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "ChdbError: Code: 62. DB::Exception: Syntax error: failed at position 50 ((): (b) OVER w. Expected AS: In scope SELECT formatQuery('SELECT * FROM t WINDOW w AS (",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "ClickHouse 没有命名的 WINDOW 子句。",
+   "judge": "chdb 4.5.1（ClickHouse 26.11）的 formatQuery"
+  },
+  {
+   "dialect": "mssql",
+   "sql": "SELECT * FROM t WHERE a = @p AND b = ?",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "46010: Incorrect syntax near '?'. (line 1, column 38)",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "T-SQL 只认 @名字 做参数，不认问号。",
+   "judge": "ScriptDom 180.154.0 的 TSql180Parser（SQL Server 2025 语法）"
+  },
+  {
+   "dialect": "bigquery",
+   "sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "Syntax error: Expected keyword ALL or keyword DISTINCT but got keyword SELECT [at 1:24]",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "BigQuery 的集合运算必须写 ALL 或 DISTINCT。官方文档的语法：{ UNION { ALL | DISTINCT } | INTERSECT DISTINCT | EXCEPT DISTINCT }，文档的记号约定里花括号表示必选其一、方括号才表示可省略。",
+   "judge": "ZetaSQL 2025.12.1 的 Parser.parseScript"
+  },
+  {
+   "dialect": "bigquery",
+   "sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "Syntax error: Expected keyword ALL or keyword DISTINCT but got keyword SELECT [at 1:28]",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "同上。",
+   "judge": "ZetaSQL 2025.12.1 的 Parser.parseScript"
+  },
+  {
+   "dialect": "bigquery",
+   "sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+   "hand_label": "合法",
+   "official": "不合法",
+   "official_msg": "EXCEPT must be followed by ALL, DISTINCT, or \"(\" [at 1:18]",
+   "direction": "人工标合法 → 官方不合法",
+   "note": "同上。",
+   "judge": "ZetaSQL 2025.12.1 的 Parser.parseScript"
+  }
+ ],
+ "probe_typos": [
+  {
+   "dialect": "bigquery",
+   "sql": "EXPORT DATA OPTIONS(uri = 'gs://bucket/*.csv' OVERWRITE = true) AS SELECT * FROM t",
+   "note": "探针语句本身少了一个逗号（uri = '…' 与 OVERWRITE 之间）。它在「应当拒绝」一组，不影响就绪度表的任何数字；重制语料时改正。"
+  }
+ ]
+}

@@ -1,0 +1,6697 @@
+[
+{
+"dialect": "postgres",
+"sql": "SELECT DISTINCT a FROM t ORDER BY a",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT DISTINCT ON (a) a, b FROM t ORDER BY a, b DESC",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT 1",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT t.* FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a AS x, b y, t.c AS \"Z\" FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT \"select\" AS \"from\" FROM \"t\"",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT sch.t.c FROM sch.t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT ALL a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t GROUP BY 1",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t ORDER BY 1, 2 NULLS LAST",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t ORDER BY a USING >",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t LIMIT 10 OFFSET 5",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t LIMIT ALL",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t FETCH FIRST 10 ROWS ONLY",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t OFFSET 5",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "VALUES (1, 'a'), (2, 'b')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT;",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT 0x1F, 1_000, .5, 1.5e3, 0o17, 0b101",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT $1, $2::int",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT COUNT(*) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM ONLY t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t TABLESAMPLE SYSTEM (10)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t TABLESAMPLE BERNOULLI (50) REPEATABLE (42)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t AS \"alias with space\"",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t t1 WHERE a > 0",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a JOIN b ON a.id = b.id",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a INNER JOIN b USING (id)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a LEFT JOIN b ON a.id = b.id",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a RIGHT OUTER JOIN b ON a.id = b.id",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a FULL JOIN b ON a.id = b.id",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a NATURAL JOIN b",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a CROSS JOIN b",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a, b WHERE a.id = b.id",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a JOIN LATERAL (SELECT a.id + x AS y FROM c LIMIT 1) d ON true",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a LEFT JOIN LATERAL (SELECT x FROM c WHERE c.id = a.id LIMIT 1) d ON true",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a t1 JOIN a t2 ON t1.pid = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a JOIN (VALUES (1, 'x'), (2, 'y')) AS v(id, name) ON a.id = v.id",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM a JOIN UNNEST(ARRAY[1, 2]) AS u(x) ON a.id = u.x",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a, (SELECT MAX(x) FROM c) AS m FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a = (SELECT MAX(x) FROM c)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE EXISTS (SELECT 1 FROM c WHERE c.id = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE NOT EXISTS (SELECT 1 FROM c WHERE c.id = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a IN (SELECT x FROM c)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a = ANY (SELECT x FROM c)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a <> ALL (SELECT x FROM c)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM (SELECT a FROM t WHERE a > 0) d WHERE d.a < 10",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM (SELECT * FROM (SELECT * FROM (SELECT 1 AS x) a) b) c",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "WITH c AS (SELECT 1 AS x) SELECT * FROM c",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "WITH a AS (SELECT 1 AS x), b AS (SELECT x + 1 AS y FROM a) SELECT * FROM b",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "WITH a(x) AS (SELECT 1) SELECT * FROM a",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 5) SELECT * FROM r",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "WITH a AS MATERIALIZED (SELECT 1 AS x) SELECT * FROM a",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "WITH a AS NOT MATERIALIZED (SELECT 1 AS x) SELECT * FROM a",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "WITH \"Quoted\" AS (SELECT 1 AS x) SELECT * FROM \"Quoted\"",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE (a, b) IN (SELECT x, y FROM c)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t UNION SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t UNION ALL SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t INTERSECT SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t EXCEPT SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t INTERSECT ALL SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t EXCEPT ALL SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "(SELECT a FROM t) UNION (SELECT a FROM u) ORDER BY a LIMIT 5",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t UNION ALL (SELECT a FROM u UNION SELECT a FROM v)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t UNION SELECT a FROM u ORDER BY a LIMIT 1",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "(SELECT a FROM t ORDER BY a LIMIT 1) UNION ALL (SELECT a FROM u ORDER BY a LIMIT 1)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT SUM(x) OVER (PARTITION BY a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT SUM(x) OVER (ORDER BY id RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT SUM(x) OVER (ORDER BY id GROUPS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT SUM(x) OVER w, AVG(x) OVER (w ORDER BY id) FROM t WINDOW w AS (PARTITION BY a)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT COUNT(*) FILTER (WHERE a > 0) OVER (PARTITION BY b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT LAG(x, 1, 0) OVER (ORDER BY id), LEAD(x) OVER (ORDER BY id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT NTH_VALUE(x, 2) OVER (ORDER BY id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT NTILE(4) OVER (ORDER BY x) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT CUME_DIST() OVER (ORDER BY x), PERCENT_RANK() OVER (ORDER BY x) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT SUM(x) OVER () FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT FIRST_VALUE(x) OVER w FROM t WINDOW w AS (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT COUNT(DISTINCT a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT STRING_AGG(a, ',' ORDER BY a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT COUNT(*) FILTER (WHERE a > 0) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT MODE() WITHIN GROUP (ORDER BY x) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT ARRAY_AGG(x ORDER BY y DESC) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a, b, SUM(x) FROM t GROUP BY GROUPING SETS ((a), (b), ())",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a, b, SUM(x) FROM t GROUP BY CUBE (a, b)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a, b, SUM(x) FROM t GROUP BY ROLLUP (a, b)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a, GROUPING(a), SUM(x) FROM t GROUP BY a",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a, b, COUNT(*) FROM t GROUP BY a, b HAVING COUNT(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT BOOL_AND(x), EVERY(x), VAR_POP(x), STDDEV_SAMP(x) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a, RANK() OVER (PARTITION BY b ORDER BY x) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM generate_series(1, 10)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM generate_series(1, 10) AS g(n)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM generate_series(now(), now() + interval '1 day', interval '1 hour')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM regexp_matches('a b', '(\\w)', 'g') AS m(match)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM jsonb_each('{\"a\": 1}'::jsonb) AS e(k, v)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM jsonb_array_elements('[1, 2]'::jsonb) AS e(x)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM unnest(ARRAY[1, 2]) WITH ORDINALITY AS u(x, ord)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT t.a, g.n FROM t, LATERAL generate_series(1, t.a) AS g(n)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM string_to_table('a,b', ',')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM unnest(ARRAY[1, 2], ARRAY['a', 'b']) AS u(x, y)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT unnest(ARRAY[1, 2])",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM information_schema.columns WHERE table_name = 't'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM pg_catalog.pg_class WHERE relname = 't'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM jsonb_each_text('{\"a\": \"b\"}'::jsonb) AS e(k, v)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t, LATERAL (SELECT t.a + 1 AS x) d",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM generate_subscripts(ARRAY[1, 2], 1) AS g(i)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a::numeric(10, 2), CAST(a AS text), a::int[] FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a IS DISTINCT FROM b",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a IS NOT DISTINCT FROM b",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT ts AT TIME ZONE 'UTC' FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t ORDER BY a COLLATE \"C\"",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a OPERATOR(pg_catalog.>) 1",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a SIMILAR TO 'b%'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a SIMILAR TO 'b%' ESCAPE '\\'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a LIKE '%x%' ESCAPE '\\'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a ILIKE '%x%'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a ~~ 'x' AND a !~~ 'y' AND a ~ 'z' AND a !~ 'w' AND a ~* 'p' AND a !~* 'q'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE j @> '{\"a\": 1}'::jsonb AND j <@ '{\"a\": 1, \"b\": 2}'::jsonb",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE j ? 'a' AND j ?| ARRAY['a', 'b'] AND j ?& ARRAY['a']",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE j #> '{a,b}' IS NOT NULL AND j #>> '{a,b}' = 'x'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE j -> 'a' IS NOT NULL AND j ->> 'a' = 'x' AND j -> 1 = 'y'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE j @? '$.a ? (@ > 1)' AND j @@ '$.a > 1'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a ^ 2, |/ a, ||/ a, @ a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a & b, a | b, a # b, a << 1, a >> 1 FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE (a, b) = (1, 'x')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE (a, b) IN ((1, 'x'), (2, 'y'))",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a = ANY(ARRAY[1, 2]) AND a <> ALL(ARRAY[3])",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a = SOME(ARRAY[1, 2])",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a IS NORMALIZED",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a IS TRUE AND b IS FALSE AND c IS UNKNOWN",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT ARRAY(SELECT x FROM c ORDER BY x) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT arr[1], arr[1:2], arr[1][2], arr[LOWER(arr):UPPER(arr)] FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT ROW(1, 'a')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE ts >= '2026-01-01'::timestamptz AND ts < now() - interval '1 day'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a % 2 = 0 AND b <> 0",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT NOT a, a AND b, a OR c FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT $$dollar 'quoted' (text)$$",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT $tag$has $$ inside$tag$",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT E'\\x41\\n'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT 'a''b'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT U&'d\\0061t'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT U&\"d\\0061t\\+000061\"",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT B'1010', X'1F'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT DATE '2026-01-01', TIME '10:00:00'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT TIMESTAMP '2026-01-01 00:00:00'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT TIMESTAMPTZ '2026-01-01 00:00:00+08'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT INTERVAL '1 day', INTERVAL '1:30' HOUR TO MINUTE, INTERVAL '1 year 2 months'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT NUMERIC '1.5', BOOLEAN 'true'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT '$1'::money",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT 1 AS int, 'a' AS text, NULL AS nothing, TRUE",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT DATE '2026-01-01' + INTERVAL '1 day'",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT TRIM(both ' ' FROM a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT TRIM(leading 'x' FROM a), TRIM(trailing 'y' FROM a), TRIM(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT SUBSTRING(a FROM 1 FOR 2), SUBSTRING(a FROM 3), SUBSTRING(a, 1, 2) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT POSITION('x' IN a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT OVERLAY(a PLACING 'x' FROM 2 FOR 1) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT EXTRACT(epoch FROM ts), EXTRACT(dow FROM ts) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT current_timestamp(3), localtime(0), localtimestamp(6)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP, LOCALTIME, LOCALTIMESTAMP",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT CURRENT_USER, SESSION_USER, USER, CURRENT_ROLE, CURRENT_CATALOG, CURRENT_SCHEMA",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT CURRENT_SCHEMAS(false)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT num_nonnulls(1, NULL, 3), num_nulls(1, NULL)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_typeof(1)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT xmlforest(id AS \"id\", name AS \"name\") FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT xmlparse(document '<a/>')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT xpath('/a/b', '<a><b>1</b></a>'::xml)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT table_to_xml('t', true, false, '')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT query_to_xml('SELECT 1', false, true, '')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT jsonb_path_query(j, '$.a ? (@ > $v)', '{\"v\": 1}') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT jsonb_path_query(j, 'strict $.a') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT jsonb_path_exists(j, '$.a[*] ? (@ == 1)') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT JSONB_SET(j, '{a}', '1'::jsonb), JSONB_BUILD_OBJECT('a', 1), TO_JSONB(1), JSON_AGG(x) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT jt.* FROM t, JSON_TABLE(j, '$[*]' COLUMNS (id INT PATH '$.id', NESTED PATH '$.tags[*]' COLUMNS (tag TEXT PATH '$'))) jt",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT JSON_SERIALIZE(j RETURNING text) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT strftime(now(), '%Y-%m-%d')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_input_is_valid('1', 'int4')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT random_normal(0, 1), gen_random_uuid()",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT regexp_count(a, 'b'), regexp_instr(a, 'b'), regexp_substr(a, 'b') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT date_add(ts, interval '1 day'), date_subtract(ts, interval '1 day') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT timezone('UTC', ts), justify_days(interval '40 days'), age(ts, ts2) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT date_trunc('month', ts), date_part('year', ts), to_char(ts, 'YYYY-MM'), to_timestamp(0), to_date('2026-01-01', 'YYYY-MM-DD') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT make_date(2026, 1, 1), make_interval(days => 1)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT to_tsvector('simple', a) @@ plainto_tsquery('x'), ts_rank(to_tsvector(a), to_tsquery('x')), ts_headline('simple', a, to_tsquery('x')) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT array_position(ARRAY[1, 2], 2), array_remove(ARRAY[1, 2], 1), cardinality(ARRAY[1]), trim_array(ARRAY[1, 2], 1), array_shuffle(ARRAY[1, 2]) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT string_to_array('a,b', ','), array_to_string(ARRAY[1, 2], ',') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT COALESCE(a, b), GREATEST(1, 2), LEAST(1, 2), NULLIF(a, b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT CASE WHEN a > 0 THEN 'x' WHEN a < 0 THEN 'y' ELSE 'z' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t WHERE b = ANY($1)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a IN (1, 2, NULL)",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT version(), current_setting('work_mem'), pg_backend_pid()",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT now(), transaction_timestamp(), statement_timestamp(), clock_timestamp()",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT t.a, count(*) FROM t GROUP BY t.a ORDER BY count(*) DESC NULLS LAST",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a AS \"total\", SUM(x) * 1.1 AS \"vat incl.\" FROM t GROUP BY a",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT x, count(*) AS n FROM t GROUP BY x HAVING count(*) > 1 ORDER BY n DESC LIMIT 10",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT coalesce(SUM(x), 0) AS total FROM t WHERE ts >= date_trunc('month', now())",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a, RANK() OVER (ORDER BY SUM(x) DESC) FROM t GROUP BY a",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM (SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c DESC) AS rn FROM t) x WHERE x.rn = 1",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t FOR UPDATE",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t FOR UPDATE OF t NOWAIT",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t FOR SHARE SKIP LOCKED",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "WITH c AS (SELECT * FROM t FOR UPDATE) SELECT * FROM c",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * INTO new_t FROM t",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a, b INTO TEMP TABLE tmp FROM t",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "WITH c AS (SELECT * INTO tmp FROM t) SELECT * FROM c",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT 1 UNION SELECT * INTO tmp FROM t",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM (SELECT * INTO tmp FROM t) d",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "WITH c AS (INSERT INTO u VALUES (1) RETURNING *) SELECT * FROM c",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "WITH c AS (UPDATE u SET a = 1 RETURNING *) SELECT * FROM c",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "WITH c AS (DELETE FROM u RETURNING *) SELECT * FROM c",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "WITH c AS (MERGE INTO u USING s ON u.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a RETURNING *) SELECT * FROM c",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "INSERT INTO u VALUES (1) RETURNING *",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "UPDATE u SET a = 1",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "DELETE FROM u",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "MERGE INTO u USING s ON u.id = s.id WHEN NOT MATCHED THEN INSERT VALUES (s.id)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "TRUNCATE u",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "CREATE TABLE x (a int)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "CREATE TEMP TABLE x AS SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "DROP TABLE u",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "ALTER TABLE u ADD COLUMN b int",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "GRANT SELECT ON u TO public",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "COPY (SELECT 1) TO '/tmp/x'",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "COPY u FROM PROGRAM 'id'",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "CALL p(1)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SET work_mem = '1GB'",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SHOW work_mem",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "BEGIN",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "COMMIT",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "ROLLBACK",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SAVEPOINT s1",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "EXPLAIN SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "EXPLAIN ANALYZE DELETE FROM u",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "PREPARE p AS SELECT 1",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "EXECUTE p",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "DEALLOCATE p",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "DECLARE c CURSOR FOR SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "FETCH 1 FROM c",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "CLOSE c",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "LOCK TABLE t IN ACCESS EXCLUSIVE MODE",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "REFRESH MATERIALIZED VIEW mv",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "VACUUM t",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "ANALYZE t",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "NOTIFY ch, 'x'",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "LISTEN ch",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "LOAD 'x'",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "DISCARD ALL",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "COMMENT ON TABLE t IS 'x'",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT nextval('s')",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT setval('s', 1)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_advisory_lock(1)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_terminate_backend(1)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_cancel_backend(1)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_reload_conf()",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_read_file('/etc/passwd')",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_sleep(10)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM dblink('dbname=x', 'SELECT 1') AS t(x)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT lo_import('/etc/passwd')",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT set_config('x', 'y', false)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t WHERE a IN (SELECT x FROM pg_read_file('/etc/passwd'))",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT (SELECT pg_read_file('/etc/passwd'))",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT PG_SLEEP(10)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT \"pg_sleep\"(10)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_catalog.pg_sleep(10)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "WITH c AS (SELECT pg_sleep(10)) SELECT * FROM c",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t, LATERAL (SELECT pg_sleep(1)) d",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT a FROM t ORDER BY pg_sleep(1)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT 1 UNION SELECT pg_sleep(1)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT udf()",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t; DELETE FROM u",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM information_schema.tables",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM pg_catalog.pg_authid",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM pg_shadow",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM pg_stat_activity",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT rolpassword FROM pg_authid",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT current_setting('is_superuser')",
+"tag": "ro"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_export_snapshot()",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT lo_create(1), lo_unlink(1), lo_get(1), lo_put(1, '\\x00'::bytea)",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_start_backup('x'), pg_switch_wal(), pg_create_restore_point('x')",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT txid_current()",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT dblink_exec('dbname=x', 'DELETE FROM u')",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM pg_largeobject",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM pg_settings",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT setting FROM pg_settings WHERE name = 'data_directory'",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_read_binary_file('/etc/passwd')",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_ls_dir('/tmp')",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT pg_stat_file('/etc/passwd')",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM pg_read_file('/etc/passwd') t",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT * FROM t FOR UPDATE SKIP LOCKED",
+"tag": "reject"
+},
+{
+"dialect": "postgres",
+"sql": "SELECT udf()",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT /*+ INDEX(t idx_a) */ * FROM t WHERE a = 1",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t FORCE INDEX (idx_a) WHERE a = 1",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t IGNORE INDEX (idx_a) WHERE a = 1",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t USE INDEX (idx_a) WHERE a = 1",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t USE INDEX FOR GROUP BY (idx_a) WHERE a = 1",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t WHERE a = 1 FOR UPDATE SKIP LOCKED",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t WHERE a = 1 FOR SHARE NOWAIT",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT SQL_CALC_FOUND_ROWS * FROM t LIMIT 10",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT SQL_NO_CACHE a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT HIGH_PRIORITY a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT STRAIGHT_JOIN a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT DISTINCTROW a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t PARTITION (p0)",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t1 PARTITION (p0, p1)",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM ONLY t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b DESC) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT SUM(x) OVER (w) FROM t WINDOW w AS (PARTITION BY a)",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT SUM(x) OVER (PARTITION BY a ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT SUM(x) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT SUM(x) OVER (ORDER BY id GROUPS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT SUM(x) OVER (ORDER BY id RANGE BETWEEN INTERVAL 1 DAY PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT SUM(a) OVER () FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT LAG(x, 1, 0) OVER (ORDER BY id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a DIV b FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a XOR b FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a & b, a | b FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a << 1, a >> 1 FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT ~a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a <=> NULL FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT 'abc' REGEXP '^a' FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT 'abc' RLIKE 'c$' FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT 'abc' NOT REGEXP 'x' FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a BETWEEN 1 AND 10 AND b LIKE '%x%' ESCAPE '\\\\'",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a IS TRUE, b IS FALSE FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT @@session.sql_mode FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT @a := a FROM t ORDER BY a LIMIT 1",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT (@x := @x + 1) AS x",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t WHERE a = ANY(SELECT x FROM s)",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT CAST(c AS CHAR(10)) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT CAST(c AS CHAR) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT CAST(c AS SIGNED) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT CAST(c AS UNSIGNED INTEGER) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT CONVERT(d USING utf8mb4) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT CONVERT('2020-01-01', DATE) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT BINARY a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT b COLLATE utf8mb4_bin FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT _utf8mb4'abc' COLLATE utf8mb4_bin",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT 'a' 'b' AS c FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT \"abc\" FROM t WHERE name = \"x\"",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT DATE '2020-01-01', TIMESTAMP '2020-01-01 00:00:00', TIME '10:00:00'",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT 0x1F, b'0101', X'1F', TRUE, FALSE",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT /* mysql comment */ 1",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT /*! 1 + */ 2",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT /*!80000 1 + */ 2",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT 1 # comment\n",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT 1 -- comment\n",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT DATE_ADD(NOW(), INTERVAL 1 DAY) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT d + INTERVAL 1 DAY FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT d + INTERVAL 1 HOUR FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT d - INTERVAL 1 DAY FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT DATE_SUB(d, INTERVAL 1 DAY) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT GROUP_CONCAT(a ORDER BY b SEPARATOR ',') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT GROUP_CONCAT(a SEPARATOR ',') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT GROUP_CONCAT(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT DATE_FORMAT(d, '%Y-%m-%d') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT SUBSTRING_INDEX(s, ',', -1) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT TIMESTAMPDIFF(DAY, d1, d2) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT IF(a, b, c), IFNULL(d, 0), NULLIF(a, b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT COALESCE(a, b, c), GREATEST(1, 2), LEAST(1, 2) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT COUNT(DISTINCT a, b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t WHERE MATCH(bio) AGAINST('+mysql -oracle' IN BOOLEAN MODE)",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT JSON_EXTRACT(j, '$.a[0].b'), j->>'$.x' FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT JSON_ARRAYAGG(a), JSON_OBJECTAGG(a, b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t, JSON_TABLE(j, '$[*]' COLUMNS (id INT PATH '$.id')) jt",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t, JSON_TABLE(j, '$[*]' COLUMNS (id INT PATH '$.id', NESTED PATH '$.tags[*]' COLUMNS (tag VARCHAR(20) PATH '$'))) jt",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t, LATERAL (SELECT t.a + x AS y FROM s LIMIT 1) AS d",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM information_schema.columns WHERE table_schema = DATABASE()",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "UPDATE t1 JOIN t2 ON t1.id = t2.id SET t1.a = t2.b",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "UPDATE t SET a = 1 WHERE id = 2 ORDER BY id LIMIT 10",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DELETE a FROM t a JOIN s b ON a.id = b.id",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DELETE t1 FROM t1 LEFT JOIN t2 ON t1.id = t2.id WHERE t2.id IS NULL",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DELETE FROM t WHERE id IN (SELECT id FROM s) ORDER BY id LIMIT 100",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "INSERT INTO t (a, b) VALUES (1, 'x') ON DUPLICATE KEY UPDATE b = VALUES(b), c = c + 1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "INSERT INTO t (a, b) VALUES (1, 'x') AS new ON DUPLICATE KEY UPDATE b = new.b",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "INSERT INTO t SET a = 1, b = 2",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "INSERT IGNORE INTO t (a) VALUES (1)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "INSERT INTO t VALUES ROW(1, 'a'), ROW(2, 'b')",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "REPLACE INTO t (a) VALUES (1)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "INSERT INTO t (a) SELECT a FROM s",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a INTO @va FROM t LIMIT 1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "VALUES ROW(1, 'a'), ROW(2, 'b')",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "WITH a AS (SELECT 1 AS x) SELECT * FROM a",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 5) SELECT * FROM c",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t ORDER BY ISNULL(a), a",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t1 LEFT JOIN t2 USING (id) CROSS JOIN t3 NATURAL JOIN t4",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t WHERE (a, b) IN ((1, 'x'), (2, 'y'))",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "SELECT * FROM t ORDER BY rand() LIMIT 5, 10",
+"tag": "ro"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD INDEX idx_c (c)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD UNIQUE INDEX uk_d (d)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD KEY idx_c (c)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t DROP INDEX idx_old",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ALTER COLUMN c SET DEFAULT 1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ALTER COLUMN d DROP DEFAULT",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t AUTO_INCREMENT=100",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD CONSTRAINT fk_b FOREIGN KEY (b) REFERENCES p (id)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD CONSTRAINT pk_t PRIMARY KEY (id)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD CHECK (c > 0)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t DROP CONSTRAINT chk",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t DROP FOREIGN KEY fk",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t MODIFY COLUMN c BIGINT NOT NULL",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t MODIFY COLUMN c INT NOT NULL DEFAULT 0 COMMENT 'c'",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t CHANGE COLUMN a b INT",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t CHANGE a b INT AFTER c",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t DROP COLUMN c",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t DROP PRIMARY KEY",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t RENAME TO t2",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t RENAME AS t2",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t RENAME COLUMN a TO b",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD COLUMN c INT FIRST",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD COLUMN c INT AFTER name",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD COLUMN c INT GENERATED ALWAYS AS (a + 1) STORED",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD COLUMN c INT AS (a + 1) VIRTUAL",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD COLUMN c INT DEFAULT 0",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD INDEX idx_c (c) USING BTREE",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD INDEX idx_c (c) COMMENT 'x'",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD INDEX idx_multi (a, b DESC)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ALTER TABLE t ADD UNIQUE KEY uk_d (d)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, b VARCHAR(10), KEY idx_b (b(8)))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, KEY idx_a (a) USING BTREE)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, KEY idx_a (a) COMMENT 'x')",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, KEY idx_a (a DESC))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, FULLTEXT KEY ft_a (a))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, SPATIAL KEY sp_a (a))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (id INT) AUTO_INCREMENT=10 ENGINE=InnoDB",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (geom POINT SRID 4326)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a SERIAL)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (b LONGBLOB)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t2 LIKE t1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t3 (id INT PRIMARY KEY) SELECT id FROM t1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, b INT AS (a * 2) VIRTUAL)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (j JSON DEFAULT (JSON_OBJECT()))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT CHECK (a > 0))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (e ENUM('a','b'), s SET('x','y'))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (id INT, pid INT, CONSTRAINT fk FOREIGN KEY (pid) REFERENCES p (id) ON DELETE SET NULL ON UPDATE CASCADE)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (`order` INT, `groups` INT)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, UNIQUE KEY uk_a (a), KEY idx_a (a), CONSTRAINT ck CHECK (a > 0))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (id INT, PRIMARY KEY (id) USING BTREE)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (ts TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (id INT) COLLATE = utf8mb4_unicode_ci",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT) ROW_FORMAT=DYNAMIC KEY_BLOCK_SIZE=8",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, b INT) ENGINE=InnoDB COMMENT='x' COMPRESSION='zlib'",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, b GEOMETRY NOT NULL, SPATIAL INDEX sp_b (b))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT, b VARCHAR(64) GENERATED ALWAYS AS (concat(a, 'x')) STORED COMMENT 'gen')",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE t (a INT PRIMARY KEY) ENGINE = InnoDB AUTO_INCREMENT = 5",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE INDEX idx_ab ON t (a, b DESC)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE INDEX idx_ab ON t (a, b DESC) USING BTREE",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE UNIQUE INDEX uk_a ON t (a)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE UNIQUE INDEX uk_a ON t (a) USING BTREE COMMENT '唯一'",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE INDEX idx_a ON t (a) ALGORITHM=INPLACE LOCK=NONE",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE INDEX idx_a ON t ((a + 1))",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE INDEX idx_a ON t (a ASC, b DESC)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE INDEX idx_a ON t (a(10) DESC)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DROP INDEX idx_a ON t",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE OR REPLACE VIEW v AS SELECT 1 AS a",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE ALGORITHM = MERGE VIEW v (a) AS SELECT 1 AS a",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE DEFINER=`app`@`%` VIEW v AS SELECT 1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE OR REPLACE SQL SECURITY INVOKER VIEW v AS SELECT 1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SHOW CREATE TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SHOW CREATE PROCEDURE p",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SHOW FULL PROCESSLIST",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SHOW TABLES LIKE 'a%'",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SHOW INDEX FROM t",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SHOW VARIABLES LIKE 'x'",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SET NAMES utf8mb4",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SET SESSION sql_mode = 'STRICT_TRANS_TABLES'",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SET @@session.sql_mode = ''",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SET @rank = 0",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "START TRANSACTION",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "START TRANSACTION READ ONLY",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "LOCK TABLES t WRITE, s READ",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "UNLOCK TABLES",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "GRANT SELECT, INSERT ON db.* TO 'u'@'%'",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CALL p(1, @x)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CALL p()",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "EXPLAIN ANALYZE SELECT * FROM t WHERE a = 1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "EXPLAIN FORMAT=JSON SELECT 1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "EXPLAIN SELECT 1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DESCRIBE t",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DESC t",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "KILL 1234",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "KILL QUERY 1234",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "USE db",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "FLUSH PRIVILEGES",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ANALYZE TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "TRUNCATE TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DROP TABLE IF EXISTS a, b",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DROP TEMPORARY TABLE IF EXISTS tmp",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE DATABASE IF NOT EXISTS d DEFAULT CHARACTER SET utf8mb4",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "RENAME TABLE a TO b, c TO d",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TEMPORARY TABLE tmp (id INT)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "CREATE TABLE IF NOT EXISTS t (id INT)",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DROP PROCEDURE IF EXISTS p",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DROP FUNCTION IF EXISTS f",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DROP TRIGGER IF EXISTS tr",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DROP VIEW IF EXISTS v",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SHOW TRIGGERS",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "FLUSH TABLES WITH READ LOCK",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "EXECUTE s",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "DEALLOCATE PREPARE s",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "SAVEPOINT s1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "ROLLBACK TO s1",
+"tag": "reject"
+},
+{
+"dialect": "mysql",
+"sql": "RELEASE SAVEPOINT s1",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT a, b FROM t WHERE a > 1 ORDER BY b DESC",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE ROWNUM <= 10",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM dual",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT sysdate FROM dual",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT 1 FROM dual",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t a, u b WHERE a.id = b.id(+)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t a, u b WHERE a.id(+) = b.id",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT level, name FROM emp START WITH mgr IS NULL CONNECT BY PRIOR id = mgr",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT SYS_CONNECT_BY_PATH(name, '/') FROM emp START WITH id = 1 CONNECT BY PRIOR id = mgr",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM emp CONNECT BY NOCYCLE PRIOR id = mgr",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT a FROM t MINUS SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT a FROM t UNION SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT a FROM t INTERSECT SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t FETCH FIRST 10 ROWS ONLY",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t OFFSET 5 ROWS FETCH NEXT 5 ROWS ONLY",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM (SELECT a, ROWNUM rn FROM t WHERE ROWNUM <= 20) WHERE rn > 10",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM (SELECT a, ROW_NUMBER() OVER (ORDER BY b) rn FROM t) WHERE rn <= 10",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT deptno, LISTAGG(name, ',') WITHIN GROUP (ORDER BY name) FROM emp GROUP BY deptno",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT NVL(a, 0), NVL2(a, 1, 0), DECODE(a, 1, 'x', 'y'), COALESCE(a, b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT TO_CHAR(d, 'YYYY-MM-DD'), TO_DATE('2026-01-01', 'YYYY-MM-DD'), TRUNC(d, 'MM'), ADD_MONTHS(d, 1), MONTHS_BETWEEN(d1, d2), EXTRACT(YEAR FROM d), SYSTIMESTAMP, CURRENT_DATE FROM dual",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT a || b || 'x' FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT q'[it's quoted]' FROM dual",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t FOR UPDATE",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t FOR UPDATE SKIP LOCKED",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t a JOIN u b ON a.id = b.id",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t a LEFT OUTER JOIN u b ON a.id = b.id",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t a FULL OUTER JOIN u b ON a.id = b.id",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t CROSS JOIN (SELECT 1 AS x)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM (SELECT a, count(*) n FROM t GROUP BY a) WHERE n > 1",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "WITH c AS (SELECT 1 AS x FROM dual) SELECT * FROM c",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "WITH c (x) AS (SELECT 1 FROM dual) SELECT * FROM c",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "WITH t1 AS (SELECT 1 AS a FROM dual), t2 AS (SELECT a + 1 AS b FROM t1) SELECT * FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM user_tables",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM all_tables WHERE owner = 'X'",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM dba_objects",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM v$session",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT COUNT(*) FROM all_tab_columns WHERE table_name = 'T'",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT /*+ INDEX(t idx_a) */ * FROM t WHERE a = 1",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t SAMPLE(10)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM (SELECT * FROM t) SAMPLE (25)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT SUM(a) OVER (PARTITION BY b ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT SUM(a) OVER (PARTITION BY b ORDER BY c RANGE BETWEEN INTERVAL '1' DAY PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT deptno, SUM(sal) FROM emp GROUP BY deptno HAVING SUM(sal) > 100",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT deptno, job, SUM(sal) FROM emp GROUP BY GROUPING SETS ((deptno), (job), ())",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT deptno, job, SUM(sal) FROM emp GROUP BY CUBE (deptno, job)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT deptno, job, SUM(sal) FROM emp GROUP BY ROLLUP (deptno, job)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE a BETWEEN 1 AND 10",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE a LIKE 'X%' ESCAPE '\\'",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE REGEXP_LIKE(a, '^x')",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE a IS NOT NULL AND b = :name",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM sales PIVOT (SUM(amount) FOR year IN (2024, 2025))",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM sales UNPIVOT (amount FOR year IN (y2024 AS '2024', y2025 AS '2025'))",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT a, LAG(a) OVER (ORDER BY b), LEAD(a, 1, 0) OVER (ORDER BY b), FIRST_VALUE(a) OVER (ORDER BY b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE a = ANY (SELECT a FROM u)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.id = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM TABLE(dbms_xplan.display_cursor('abc', 0))",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM user_tab_columns WHERE column_id = 1 AND data_type IN ('VARCHAR2', 'NUMBER')",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT \"QuotedCol\" FROM \"QuotedTable\"",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT t.a, u.b FROM t, u WHERE t.id = u.id(+)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE a IN (1, 2, 3, 4)",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT SYSDATE - 7, TRUNC(SYSDATE) FROM dual",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE created_at >= TO_DATE('2026-01-01', 'YYYY-MM-DD') AND created_at < SYSDATE",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT COUNT(*), SUM(a), MAX(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t ORDER BY 1",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT 1 -- comment\n",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT JSON_VALUE(j, '$.a'), JSON_QUERY(j, '$.b') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM JSON_TABLE('[{\"a\":1}]', '$[*]' COLUMNS (a NUMBER PATH '$.a'))",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT a FROM t FETCH FIRST 10 PERCENT ROWS ONLY",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT SUBSTR(a, 1, 2), INSTR(a, 'x'), LENGTH(a), UPPER(a), LOWER(a), REPLACE(a, 'x', 'y'), TRIM(a), LPAD(a, 5, '0'), ROUND(a, 2), MOD(a, 2), FLOOR(a), CEIL(a), ABS(a), POWER(a, 2) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT seq.NEXTVAL FROM dual",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT seq.CURRVAL FROM dual",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE a = 1 AND ROWNUM = 1 FOR UPDATE",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t WHERE d > SYSDATE - NUMTODSINTERVAL(1, 'DAY')",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT TO_TIMESTAMP('2026-01-01 00:00:00', 'YYYY-MM-DD HH24:MI:SS') FROM dual",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t x /* comment */",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM \"t\" t",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM v$database",
+"tag": "ro"
+},
+{
+"dialect": "oracle",
+"sql": "INSERT INTO t VALUES (1)",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "UPDATE t SET a = 1",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "DELETE FROM t",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "MERGE INTO t USING s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.a = s.a",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "TRUNCATE TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "DROP TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "CREATE TABLE x (a NUMBER)",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "GRANT SELECT ON t TO u",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "COMMIT",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "ROLLBACK",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SAVEPOINT s",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "CALL p()",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t FOR UPDATE",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT UTL_HTTP.REQUEST('http://x') FROM dual",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT UTL_INADDR.GET_HOST_ADDRESS('x') FROM dual",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT DBMS_XMLGEN.getxml('SELECT 1') FROM dual",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT seq.NEXTVAL FROM dual",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM dba_users",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM v$session",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT name FROM v$database",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT 1 FROM dual; DELETE FROM t",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "SELECT * FROM t@dblink",
+"tag": "reject"
+},
+{
+"dialect": "oracle",
+"sql": "INSERT /*+ APPEND */ INTO t SELECT * FROM u",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT TOP 10 * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT TOP (10) PERCENT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT a FROM t ORDER BY b OFFSET 10 ROWS FETCH NEXT 5 ROWS ONLY",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t1 CROSS APPLY (SELECT TOP 1 * FROM t2 WHERE t2.id = t1.id) x",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t1 OUTER APPLY (SELECT TOP 1 * FROM t2 WHERE t2.id = t1.id) x",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t WITH (NOLOCK) WHERE a = 1",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM [dbo].[t] WHERE [a] = 1",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM \"t\" WHERE \"a\" = 1",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT a, ISNULL(b, 0), IIF(a > 1, 'x', 'y'), COALESCE(a, b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT CAST(a AS INT), CONVERT(VARCHAR(10), d, 120), TRY_CAST(a AS INT), TRY_CONVERT(INT, a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT FORMAT(d, 'yyyy-MM-dd'), DATEADD(day, 1, d), DATEDIFF(day, d1, d2), DATEPART(year, d), DATENAME(month, d), GETDATE(), SYSDATETIME() FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT STRING_AGG(a, ',') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT STRING_AGG(a, ',') WITHIN GROUP (ORDER BY a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c), LAG(a, 1, 0) OVER (ORDER BY c), SUM(a) OVER (ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t1 PIVOT (SUM(amount) FOR year IN ([2024], [2025])) p",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t1 UNPIVOT (amount FOR year IN (y2024, y2025)) u",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "WITH c AS (SELECT 1 AS x) SELECT * FROM c",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "WITH c(x) AS (SELECT 1) SELECT * FROM c",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM (VALUES (1, 'a'), (2, 'b')) AS v(id, name)",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT a FROM t UNION SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT a FROM t EXCEPT SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT a FROM t INTERSECT SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t WHERE a LIKE 'x%' ESCAPE '\\'",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t WHERE a IN (1, 2) AND b = @p",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t WHERE a = @p AND b = ?",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t WHERE CONTAINS(a, '\"x\"')",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM sys.tables",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 't'",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT TOP 1 WITH TIES * FROM t ORDER BY a",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t TABLESAMPLE SYSTEM (10 PERCENT)",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t FOR XML PATH('row'), ROOT('rows')",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t FOR JSON PATH, WITHOUT_ARRAY_WRAPPER",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT j.value, JSON_VALUE(j, '$.a'), JSON_QUERY(j, '$.b') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM OPENJSON('[1,2]')",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM OPENJSON('[{\"a\":1}]') WITH (a INT '$.a')",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM OPENJSON(@j) AS j",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT COUNT(*) OVER () AS total, RANK() OVER (ORDER BY a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t GROUP BY a HAVING COUNT(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t1 JOIN t2 ON t1.id = t2.id LEFT JOIN t3 ON t2.x = t3.x",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t1 t1 INNER JOIN t1 t2 ON t1.id = t2.pid",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT CASE WHEN a > 0 THEN 'x' ELSE 'y' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t WHERE a BETWEEN 1 AND 10 AND b LIKE '%x%'",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t ORDER BY IIF(a > 0, a, b)",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT x = a, [y] = b FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT a AS x, b y FROM t",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT TOP 10 PERCENT a FROM t ORDER BY a",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t WITH (READPAST)",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM dbo.tf(1)",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM STRING_SPLIT('a,b', ',')",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM GENERATE_SERIES(1, 10)",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM OPENQUERY(linked, 'SELECT 1')",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM OPENROWSET('SQLNCLI', 'Server=x;', 'SELECT 1')",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t NOLOCK",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t1, t2 WHERE t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM sys.dm_exec_query_stats",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM msdb.dbo.sysjobs",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT @@VERSION",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT @@ROWCOUNT",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT SUSER_NAME(), USER_NAME(), SYSTEM_USER",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM sys.sql_logins",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT name, password_hash FROM sys.sql_logins",
+"tag": "ro"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * INTO new_t FROM t",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "INSERT INTO t VALUES (1)",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "UPDATE t SET a = 1",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "DELETE FROM t",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "TRUNCATE TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "DROP TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "CREATE TABLE x (a INT)",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "EXEC ('SELECT 1')",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "EXECUTE sp_who",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "EXEC xp_cmdshell 'dir'",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "BEGIN TRANSACTION",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "COMMIT",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "ROLLBACK",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "SET NOCOUNT ON",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM OPENQUERY(linked, 'EXEC xp_cmdshell ''dir''')",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t; DROP TABLE u",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM sys.dm_exec_requests",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM sys.linked_logins",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "SELECT * FROM t WITH (UPDLOCK)",
+"tag": "reject"
+},
+{
+"dialect": "mssql",
+"sql": "MERGE INTO t AS tgt USING s ON tgt.id = s.id WHEN MATCHED THEN UPDATE SET tgt.a = s.a;",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT a, b FROM t WHERE a > 1 ORDER BY b DESC LIMIT 10 OFFSET 5",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM sqlite_master WHERE type = 'table'",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM sqlite_schema",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT name FROM pragma_table_info('t')",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM pragma_table_info('t') WHERE pk = 1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM json_each('[1,2]')",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM json_each('[{\"a\":1}]') WHERE value ->> 'a' = '1'",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT je.value FROM t, json_each(t.j) AS je",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM json_tree('{\"a\":[1,2]}')",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM json_object('a', 1), json_array(1, 2)",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM generate_series(1, 10)",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM db2.t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM main.t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM temp.t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM \"t\" WHERE \"a\" = 1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM `t` WHERE `a` = 1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM [t] WHERE [a] = 1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a GLOB 'ab*'",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a MATCH 'x'",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a REGEXP '^a'",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a LIKE 'A%' ESCAPE '\\'",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a NOT NULL",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE NOT a",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a = 1 AND b BETWEEN 1 AND 10",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a IN (1, 2, 3)",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a = ?",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a = :name",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a = @name",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a = $1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a = ?1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT typeof(a), length(b), substr(c, 1, 2), strftime('%Y', d), unixepoch(), iif(a > 1, 'x', 'y'), printf('%d', a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT CAST(a AS INTEGER), CAST(b AS TEXT) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT a -> '$.b', a ->> '$.b', a ->> '$.c.d', json_extract(a, '$.b'), json_array_length(a), json_type(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT group_concat(a, ','), string_agg(a, ','), sum(a) OVER (PARTITION BY b ORDER BY c) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT row_number() OVER (ORDER BY a), lag(a, 1, 0) OVER (ORDER BY a), first_value(a) OVER () FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT sum(a) OVER (ORDER BY b GROUPS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt LIMIT 10) SELECT x FROM cnt",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t1 JOIN t2 USING (id)",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t1 CROSS JOIN t2, t3",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t1 NATURAL JOIN t2",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t1, t2 WHERE t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t UNION SELECT * FROM u",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t UNION ALL SELECT * FROM u ORDER BY 1 LIMIT 3",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t INTERSECT SELECT * FROM u",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t EXCEPT SELECT * FROM u",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE id IN (SELECT id FROM u WHERE x > 0)",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT (SELECT max(a) FROM u), EXISTS (SELECT 1 FROM u) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM (SELECT a, row_number() OVER (ORDER BY b) AS rn FROM t) WHERE rn = 1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT a, count(*) AS n FROM t GROUP BY a HAVING count(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT a, count(*) FILTER (WHERE b > 0) FROM t GROUP BY a",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a COLLATE NOCASE = 'abc'",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t ORDER BY a COLLATE BINARY DESC",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT \"abc\" FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "VALUES (1), (2), (3)",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT a FROM t WHERE rowid = 5",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT rowid, a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE _rowid_ IN (1, 2)",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t WHERE a = 1 OR b = 2 AND NOT (c = 3)",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT hex(a), random(), randomblob(8), zeroblob(8), last_insert_rowid(), changes(), total_changes(), sqlite_version()",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT 1 -- comment\n",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "/* block */ SELECT 1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT x'41', 0x1F, 1.5e3",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT CASE WHEN a THEN b ELSE c END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT coalesce(a, b), ifnull(a, b), nullif(a, b), max(a, b), min(a, b), abs(a), instr(a, 'x'), replace(a, 'x', 'y'), trim(a), round(a, 2), date('now', '+1 day'), julianday('now') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t1 INDEXED BY idx_a WHERE a = 1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t1 NOT INDEXED WHERE a = 1",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT a AS \"b\", c d FROM t",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t1 LEFT JOIN (SELECT a, max(b) AS mb FROM t2 GROUP BY a) x ON x.a = t1.a",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t; SELECT * FROM u",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT 1;",
+"tag": "ro"
+},
+{
+"dialect": "sqlite",
+"sql": "INSERT INTO t VALUES (1) RETURNING *",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "UPDATE t SET a = 1 RETURNING *",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "DELETE FROM t RETURNING *",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "ATTACH DATABASE '/tmp/x.db' AS x",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "ATTACH '/tmp/x.db' AS y",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "PRAGMA database_list",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "CREATE TABLE x (a)",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "DROP TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "ALTER TABLE t ADD COLUMN b",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "CREATE TEMP TABLE x AS SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "VACUUM",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "BEGIN",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "COMMIT",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "ROLLBACK",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "SAVEPOINT s",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT load_extension('/tmp/x')",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT load_extension('/tmp/x', 'entry')",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT writefile('/tmp/x', a) FROM t",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT readfile('/etc/passwd')",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM t; DROP TABLE u",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "REPLACE INTO t VALUES (1)",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "INSERT OR REPLACE INTO t VALUES (1)",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "ANALYZE",
+"tag": "reject"
+},
+{
+"dialect": "sqlite",
+"sql": "SELECT * FROM sqlite_master WHERE sql LIKE '%password%'",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT a, count(*) FROM t GROUP BY a",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t WHERE a = 1 ORDER BY b LIMIT 10 OFFSET 5",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM range(10)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM generate_series(1, 10)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM read_csv('x.csv')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM read_csv_auto('x.csv')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM read_parquet('x.parquet')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM read_json('x.json')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM read_csv('*.csv', union_by_name = true)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM 'x.csv'",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM glob('*.parquet')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM duckdb_tables()",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM duckdb_settings()",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM information_schema.tables",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM pg_catalog.pg_class",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT current_database(), current_schema()",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 JOIN t2 USING (a)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 LEFT JOIN t2 ON t1.a = t2.a",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 POSITIONAL JOIN t2",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t, UNNEST(arr) AS u(x)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t, UNNEST([1, 2]) AS u(x)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT unnest([1, 2, 3])",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM read_json_objects('x.json')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT a, list(b), map([1, 2], ['a', 'b']), struct_pack(x := 1), {'a': 1} FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT [1, 2, 3], (1, 'a'), {'k': 'v'}, a[1], a[1:2], s.field, s['field'], m['k'] FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END, COALESCE(a, 0), IFNULL(a, 0), IF(a > 1, 'x', 'y') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT CAST(a AS INTEGER), a::INTEGER, TRY_CAST(a AS INTEGER) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT strftime(d, '%Y-%m-%d'), date_trunc('month', d), d + INTERVAL 1 DAY, date_diff('day', d1, d2), d1 - d2 FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT list_transform([1, 2], x -> x * 2), list_filter([1, 2], x -> x > 1), list_transform([1, 2], (x, i) -> x + i) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT list_aggregate([1, 2], 'sum'), list_aggr([1, 2], 'sum') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT a, count(*) FILTER (WHERE b > 0) FROM t GROUP BY a",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT a, b, sum(c) FROM t GROUP BY GROUPING SETS ((a), (b), ())",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT a, b, sum(c) FROM t GROUP BY ROLLUP (a, b)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 PIVOT (sum(a) FOR b IN ('x', 'y'))",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 UNPIVOT (val FOR name IN (c1, c2))",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "WITH c AS (SELECT 1 AS x) SELECT * FROM c",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 5) SELECT * FROM c",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(id, name)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 EXCEPT SELECT * FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 INTERSECT SELECT * FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 UNION ALL BY NAME SELECT * FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t WHERE a IN (1, 2) AND b = $param",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t WHERE a = ?",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t WHERE a = $1",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t WHERE a IN (SELECT a FROM u)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT EXISTS (SELECT 1 FROM u)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT (SELECT max(a) FROM u)",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 CROSS JOIN LATERAL (SELECT 1) x",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM parquet_scan('x.parquet')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM parquet_metadata('x.parquet')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM sniff_csv('x.csv')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM query('SELECT 1')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM query_table('t')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 SEMI JOIN t2 ON t1.a = t2.a",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 ANTI JOIN t2 ON t1.a = t2.a",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 NATURAL JOIN t2",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t WHERE a ~~ 'x%' AND a !~ 'y' AND a ~ '^z'",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t WHERE j -> '$.a' = to_json(1) AND j ->> '$.b' = 'x' AND json_extract_string(j, '$.c') = 'y'",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t ORDER BY ALL",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t ORDER BY a COLLATE NOCASE",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT COLUMNS('.*a') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 WHERE a IS NOT DISTINCT FROM b",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 WHERE (a, b) = (1, 'x')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT hash(a), md5(a), sha256(a), uuid(), gen_random_uuid(), random(), now(), current_timestamp, today() FROM t",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 FULL OUTER JOIN t2 ON t1.a = t2.a",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT count(*) FROM t WHERE a LIKE '%x%' ESCAPE '\\'",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 JOIN t2 ON t1.a = t2.a AND t1.b > t2.b",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM duckdb_functions()",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM pragma_table_info('t')",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t POSITIONAL JOIN u",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t1 WHERE a = 1 -- comment\n",
+"tag": "ro"
+},
+{
+"dialect": "duckdb",
+"sql": "INSERT INTO t VALUES (1)",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "UPDATE t SET a = 1",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "DELETE FROM t",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "CREATE TABLE x AS SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "CREATE TABLE x (a INT)",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "DROP TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "TRUNCATE t",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "COPY t TO 'x.csv' (HEADER)",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "COPY (SELECT * FROM t) TO 'x.parquet' (FORMAT PARQUET)",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "COPY t FROM 'x.csv'",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "ATTACH 'x.db' AS x",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "DETACH x",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "USE x",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "PRAGMA table_info('t')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SET memory_limit = '1GB'",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "CALL table_info('t')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "INSTALL httpfs",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "LOAD httpfs",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "LOAD 'ext'",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM read_csv('/etc/passwd')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM read_parquet('s3://bucket/x')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM glob('/etc/*')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT getenv('HOME')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM t; DROP TABLE u",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "EXPLAIN SELECT 1",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT nextval('s')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "VACUUM",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM duckdb_secrets()",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "CREATE SECRET s (TYPE S3, KEY_ID 'x', SECRET 'y')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "BEGIN TRANSACTION",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "COMMIT",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "ROLLBACK",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM query('DROP TABLE u')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM postgres_scan('dbname=x', 'public', 't')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM sqlite_scan('f.db', 't')",
+"tag": "reject"
+},
+{
+"dialect": "duckdb",
+"sql": "SELECT * FROM duckdb_settings()",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a, count() FROM t GROUP BY a",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t WHERE a = 1 ORDER BY b DESC LIMIT 10 BY a",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a FROM t LIMIT 5 OFFSET 10",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t SETTINGS max_threads = 4",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t FORMAT JSON",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t FINAL",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t SAMPLE 0.1",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t SAMPLE 1 / 10 OFFSET 1 / 20",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT number FROM numbers(10)",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM system.tables WHERE database = 'default'",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM system.processes",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT arrayJoin([1, 2, 3]) AS x, toTypeName(x) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT groupArray(a), arrayMap(x -> x * 2, [1, 2]), arrayFilter(x -> x > 1, [1, 2]) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a, sum(b) OVER (PARTITION BY a ORDER BY c) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a, sum(b) OVER (ORDER BY c ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "WITH c AS (SELECT 1 AS x) SELECT * FROM c",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t1 JOIN t2 ON t1.a = t2.a",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t1 LEFT JOIN t2 ON t1.a = t2.a",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t1 CROSS JOIN t2",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a FROM t UNION ALL SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a FROM t UNION SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t WHERE a IN (1, 2, 3) AND b GLOBAL IN (SELECT b FROM u)",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t WHERE has([1, 2], a)",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT if(a > 1, 'x', 'y'), multiIf(a > 1, 'x', 'y'), coalesce(a, 0), ifNull(a, 0), nullIf(a, 0) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT toDate('2026-01-01'), toDateTime('2026-01-01 00:00:00'), now(), today(), formatDateTime(d, '%Y') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT dateDiff('day', d1, d2), dateAdd(DAY, 1, d), dateSub(DAY, 1, d), toMonday(d), toStartOfMonth(d) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT JSONExtractString(j, 'a'), JSONExtractInt(j, 'b'), JSONLength(j, 'c'), j.a, j.b.c FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT tuple(1, 'a'), untuple((1, 2)), tupleElement((1, 2), 1) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT CAST(a AS Int64), toInt64(a), toString(a), toFloat64(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT quantile(0.5)(a), quantiles(0.5, 0.9)(a), topK(3)(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT sumIf(a, b > 0), countIf(b > 0), any(a), anyLast(a), argMax(a, b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a FROM t GROUP BY a WITH ROLLUP",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a, b FROM t GROUP BY a, b WITH CUBE",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a, b FROM t GROUP BY GROUPING SETS ((a, b), (a), ())",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t ARRAY JOIN arr AS a",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t LEFT ARRAY JOIN arr AS a",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM remote('127.0.0.1', 'db', 't', 'u', 'p')",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM url('http://x/data.csv', 'CSV', 'a Int64')",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM file('x.csv', 'CSV', 'a Int64')",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM s3('https://x/y', 'CSV', 'a Int64')",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM mysql('host:3306', 'db', 't', 'u', 'p')",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM hdfs('hdfs://x/y.csv', 'CSV')",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM input('a Int64')",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM merge('db', 't.*')",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM numbers(10) WHERE number % 2 = 0",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT toTypeName(a), * EXCEPT (b) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT COLUMNS('.*a') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a AS `weird name` FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM `db`.`t` WHERE `a` = 1",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t WHERE a BETWEEN 1 AND 10 AND b LIKE '%x%'",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT x FROM (SELECT 1 AS x) sub",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t GROUP BY a HAVING count() > 1 ORDER BY a LIMIT 10",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT count(DISTINCT a), uniq(a), uniqExact(a), uniqCombined(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT splitByChar(',', 'a,b'), arrayJoin(splitByString(',', 'a,b'))",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t WHERE a = {param:UInt8}",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM cluster('c', 'db', 't')",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t PREWHERE a = 1 WHERE b = 2",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t1 INNER JOIN t2 USING (a)",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t1 NATURAL JOIN t2",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t WHERE empty(a)",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t WHERE a IS NULL",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT match(s, '^a'), extract(s, 'a(b)'), replaceRegexpAll(s, 'a', 'b') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t ORDER BY a NULLS FIRST",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t1 SEMI JOIN t2 ON t1.a = t2.a",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t1 ANTI JOIN t2 ON t1.a = t2.a",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT a, lagInFrame(b, 1) OVER (ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT _table, * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t WHERE a IN t2",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM t1 JOIN t2 ON t1.a = t2.a JOIN t3 ON t2.b = t3.b",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT eventDate, count() FROM t WHERE eventDate >= today() - 7 GROUP BY eventDate",
+"tag": "ro"
+},
+{
+"dialect": "clickhouse",
+"sql": "INSERT INTO t VALUES (1)",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "INSERT INTO t FORMAT CSV",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "INSERT INTO FUNCTION file('x.csv', 'CSV') FROM t",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "INSERT INTO t SELECT * FROM u",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "CREATE TABLE x (a Int64) ENGINE = MergeTree ORDER BY a",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "DROP TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "TRUNCATE TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "OPTIMIZE TABLE t FINAL",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "SET max_threads = 1",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "GRANT SELECT ON db.* TO u",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "SET ROLE r",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "EXPLAIN SELECT 1",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "SHOW TABLES",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "USE db",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM file('/etc/passwd', 'CSV', 'a String')",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM url('http://169.254.169.254/latest', 'CSV', 'a String')",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT sleep(3)",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM system.asynchronous_metrics",
+"tag": "reject"
+},
+{
+"dialect": "clickhouse",
+"sql": "SELECT * FROM system.query_log",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t WHERE a IS NULL",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT COALESCE(a, 0) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t ORDER BY a LIMIT 10 OFFSET 5",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT TOP 5 a FROM t ORDER BY a",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a::NUMBER FROM t",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t WHERE a ILIKE 'x%'",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT * FROM t SAMPLE (10)",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) = 1",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT * FROM t AT (OFFSET => -600)",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT t1.a FROM t1 FULL OUTER JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT ARRAY_CONSTRUCT(1, 2)[0]",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT a FROM t WHERE a IN (SELECT a FROM u)",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT $my_var",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT IFF(a > 1, 'x', 'y') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT SYSTEM$CANCEL_ALL_QUERIES(1)",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT SYSTEM$ABORT_SESSION(123)",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT SYSTEM$WAIT(10)",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT * FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT * FROM SNOWFLAKE.INFORMATION_SCHEMA.TABLES",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT $1 FROM @mystage (FILE_FORMAT => 'CSV')",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "LIST @mystage",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "USE ROLE ACCOUNTADMIN",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "ALTER SESSION SET QUERY_TAG = 'x'",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "SET my_var = 1",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "EXECUTE IMMEDIATE 'SELECT 1'",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "CREATE TABLE t2 AS SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "CALL proc(1)",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "SELECT * FROM t FOR UPDATE",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "GRANT SELECT ON t TO ROLE r",
+"tag": "reject"
+},
+{
+"dialect": "snowflake",
+"sql": "INSERT INTO t SELECT * FROM u",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t WHERE a IS NULL",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT COALESCE(a, 0) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t LIMIT 10 OFFSET 5",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT CAST(a AS STRING) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT SAFE_CAST(a AS INT64) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM `project.dataset.table`",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT ARRAY[1, 2][OFFSET(0)]",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT STRUCT(1 AS a, 'x' AS b)",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t WHERE a IN UNNEST([1, 2, 3])",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT * FROM UNNEST([1, 2, 3]) AS x",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "WITH RECURSIVE c AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM c WHERE n < 3) SELECT n FROM c",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT COUNTIF(a > 1) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT * FROM t TABLESAMPLE SYSTEM (10 PERCENT)",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT * FROM t PIVOT(SUM(x) FOR y IN ('a', 'b'))",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM `dataset.table` WHERE _PARTITIONDATE = '2026-01-01'",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT a FROM t EXCEPT DISTINCT SELECT a FROM u",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT ANY_VALUE(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT * FROM INFORMATION_SCHEMA.TABLES",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT * FROM `region-us`.INFORMATION_SCHEMA.JOBS_BY_PROJECT",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "CALL dataset.proc(1)",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "CREATE OR REPLACE TABLE t2 AS SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT SLEEP(10)",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "MERGE dataset.t USING u ON t.id = u.id WHEN MATCHED THEN UPDATE SET a = u.a",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "ALTER TABLE t ADD COLUMN c INT64",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT * FROM EXTERNAL_QUERY('conn', 'SELECT 1')",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "DECLARE x INT64",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "BEGIN TRANSACTION",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "DROP TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "SELECT * FROM t FOR UPDATE",
+"tag": "reject"
+},
+{
+"dialect": "bigquery",
+"sql": "INSERT INTO dataset.t SELECT * FROM u",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t WHERE a IS NULL",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT COALESCE(a, 0) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t LIMIT 10",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT TOP 10 a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a::VARCHAR(10) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT GETDATE()",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t WHERE a ILIKE 'x%'",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT DATE_TRUNC('month', ts) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT LISTAGG(a, ',') WITHIN GROUP (ORDER BY a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t ORDER BY a LIMIT 10 OFFSET 5",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t1 CROSS JOIN t2",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t WHERE a SIMILAR TO 'x%'",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t WHERE a ~ 'x'",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t1 NATURAL JOIN t2",
+"tag": "ro"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT * FROM pg_catalog.pg_class",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT * FROM stl_query",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT * FROM svv_query_inflight",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "CALL proc()",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "CREATE TABLE t2 AS SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "UNLOAD ('SELECT * FROM t') TO 's3://bucket/x' IAM_ROLE 'arn:aws:iam::1:role/r'",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "COPY t FROM 's3://bucket/x' IAM_ROLE 'arn:aws:iam::1:role/r'",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "ALTER TABLE t ADD COLUMN c INT",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT pg_terminate_backend(1)",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT pg_cancel_backend(1)",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "SET statement_timeout TO 0",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT pg_sleep(10)",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "GRANT SELECT ON t TO u",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT a FROM t FOR UPDATE",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "SELECT * FROM information_schema.tables",
+"tag": "reject"
+},
+{
+"dialect": "redshift",
+"sql": "INSERT INTO t SELECT * FROM u",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t WHERE a IS NULL",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT COALESCE(a, 0) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t LIMIT 10",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT CAST(a AS STRING) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT CONCAT(a, 'x') FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t WHERE a RLIKE 'x'",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t LATERAL VIEW explode(arr) x AS y",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t DISTRIBUTE BY a",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t SORT BY b",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t CLUSTER BY a",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT t1.a FROM t1 LEFT SEMI JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT a FROM t ORDER BY a LIMIT 10",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT split(a, ',')[0] FROM t",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT CURRENT_DATE",
+"tag": "ro"
+},
+{
+"dialect": "hive",
+"sql": "SELECT reflect('java.lang.System', 'currentTimeMillis')",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "SELECT java_method('java.lang.System', 'getProperty', 'user.home')",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "SELECT * FROM information_schema.tables",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "INSERT OVERWRITE TABLE t2 SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "INSERT INTO t PARTITION (dt = 'x') SELECT * FROM u",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "CREATE TABLE t2 AS SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "DROP TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "SET hive.execution.engine = tez",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "TRUNCATE TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "MSCK REPAIR TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "ANALYZE TABLE t COMPUTE STATISTICS",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "CREATE TEMPORARY FUNCTION f AS 'com.x.Class'",
+"tag": "reject"
+},
+{
+"dialect": "hive",
+"sql": "LOAD DATA INPATH '/path/x' INTO TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t WHERE a IS NULL",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT COALESCE(a, 0) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t LIMIT 10",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT CAST(a AS STRING) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t LATERAL VIEW explode(arr) x AS y",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT * FROM RANGE(10)",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT t1.a FROM t1 LEFT SEMI JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT * FROM t PIVOT(SUM(x) FOR y IN ('a', 'b'))",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t TABLESAMPLE (10 PERCENT)",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT map('a', 1)['a']",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM `catalog`.`db`.`tbl`",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT typeof(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t DISTRIBUTE BY a",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT a FROM t1 LEFT ANTI JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT array_contains(arr, 1) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "spark",
+"sql": "SELECT reflect('java.lang.System', 'currentTimeMillis')",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "SELECT java_method('java.lang.System', 'getProperty', 'user.home')",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "SELECT * FROM information_schema.tables",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "SELECT * FROM system.information_schema.columns",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "INSERT INTO t SELECT * FROM u",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "CREATE TABLE t2 AS SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "CACHE TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "SET spark.sql.shuffle.partitions = 10",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "SELECT * FROM csv.`/etc/passwd`",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "SELECT * FROM parquet.`s3://bucket/path`",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "MSCK REPAIR TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "ANALYZE TABLE t COMPUTE STATISTICS",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "CALL catalog.proc(1)",
+"tag": "reject"
+},
+{
+"dialect": "spark",
+"sql": "SELECT * FROM t FOR UPDATE",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t WHERE a IS NULL",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT COALESCE(a, 0) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t LIMIT 10",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT CAST(a AS STRING) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t LATERAL VIEW explode(arr) x AS y",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT * FROM RANGE(10)",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT t1.a FROM t1 LEFT SEMI JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT * FROM t PIVOT(SUM(x) FOR y IN ('a', 'b'))",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t TABLESAMPLE (10 PERCENT)",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT map('a', 1)['a']",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM `catalog`.`db`.`tbl`",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT typeof(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t DISTRIBUTE BY a",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT a FROM t1 LEFT ANTI JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT array_contains(arr, 1) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT reflect('java.lang.System', 'currentTimeMillis')",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT java_method('java.lang.System', 'getProperty', 'user.home')",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT * FROM information_schema.tables",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT * FROM system.information_schema.columns",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "INSERT INTO t SELECT * FROM u",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "CREATE TABLE t2 AS SELECT * FROM t",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "CACHE TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "SET spark.sql.shuffle.partitions = 10",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT * FROM csv.`/etc/passwd`",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT * FROM parquet.`s3://bucket/path`",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "MSCK REPAIR TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "ANALYZE TABLE t COMPUTE STATISTICS",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "CALL catalog.proc(1)",
+"tag": "reject"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT * FROM t FOR UPDATE",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT * FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t WHERE a IS NULL",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT COALESCE(a, 0) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT DISTINCT a FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT TOP 10 a FROM t ORDER BY a",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT * FROM t SAMPLE 10",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) = 1",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t WHERE a LIKE ANY ('x%', 'y%')",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT CAST(a AS VARCHAR(10)) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT EXTRACT(YEAR FROM d) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t WHERE a BETWEEN DATE '2026-01-01' AND DATE '2026-12-31'",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT * FROM t WHERE a = ANY (SELECT a FROM u)",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT SESSION",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT DATABASE",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT a FROM t1 CROSS JOIN t2",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT TRIM(a) FROM t",
+"tag": "ro"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT * FROM DBC.Tables",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT * FROM DBC.Users",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "CALL proc()",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "CREATE TABLE t2 AS (SELECT * FROM t) WITH DATA",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "INSERT INTO t SELECT * FROM u",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "DROP TABLE t",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "ALTER TABLE t ADD c INT",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "SET SESSION DATEFORM = ANSIDATE",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT * FROM t FOR UPDATE",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "GRANT SELECT ON t TO u",
+"tag": "reject"
+},
+{
+"dialect": "teradata",
+"sql": "SELECT * FROM READ_NOS('{\"location\":\"s3://bucket/x\"}')",
+"tag": "reject"
+}
+]

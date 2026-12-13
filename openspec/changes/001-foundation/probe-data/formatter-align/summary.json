@@ -1,0 +1,15 @@
+{
+ "excluded": [
+  "bigquery: SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+  "bigquery: SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+  "bigquery: SELECT a FROM t1 UNION SELECT a FROM t2",
+  "mssql: SELECT * FROM t WHERE a = @p AND b = ?"
+ ],
+ "total": {
+  "aligned": 990,
+  "mismatch": 29,
+  "uncovered": 314,
+  "exec_comment": 2
+ },
+ "alignment_excluding_uncovered": 0.9696
+}

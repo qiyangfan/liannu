@@ -1,0 +1,10 @@
+[package]
+name = "fmt_align_probe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sqlparser = { version = "=0.64.0", features = ["visitor"] }
+
+[profile.release]
+debug = false

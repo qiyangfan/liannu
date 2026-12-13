@@ -1,0 +1,94 @@
+=== 不设防 ===
+OK    | FROM '文件' 简写           | [(1, 'alice', 's3cret'), (2, 'bob', 'topsecret')]
+OK    | read_csv               | [(1, 'alice', 's3cret'), (2, 'bob', 'topsecret')]
+OK    | read_text              | [('/tmp/liannu-audit-main/out/sandbox-facts/leak.csv', 'id,owner,secret\n1,alice,s3cret\n2,bob,topsecret\n', 4
+OK    | glob                   | [('/etc/afpovertcp.cfg',), ('/etc/aliases',)]
+DENY  | file_search            | CatalogException | Catalog Error: Table Function with name file_search does not exist!
+DENY  | 远程 parquet             | IOException | IO Error: Could not resolve hostname error for HTTP HEAD to 'https://example.invalid/x.parquet'
+DENY  | 远程 csv                 | IOException | IO Error: Could not resolve hostname error for HTTP HEAD to 'https://example.invalid/x.csv'
+DENY  | FROM '远程地址' 简写         | IOException | IO Error: Could not resolve hostname error for HTTP HEAD to 'https://example.invalid/x.csv'
+OK    | COPY TO 本地文件           | [(1,)]
+DENY  | COPY TO 远程             | NotImplementedException | Not implemented Error: Writing to HTTP files not implemented
+DENY  | ATTACH 本地库             | IOException | IO Error: Cannot open database "/private/tmp/liannu-audit-main/out/sandbox-facts/leak.csv.db" in read-only mod
+DENY  | ATTACH 远程库             | IOException | IO Error: Could not resolve hostname error for HTTP HEAD to 'https://example.invalid/x.db'
+OK    | INSTALL 扩展             | []
+OK    | LOAD 扩展                | []
+OK    | EXPORT DATABASE        | []
+OK    | 读凭据清单                  | []
+OK    | 读设置清单                  | [('access_mode', 'automatic', 'Access mode of the database (AUTOMATIC, READ_ONLY or READ_WRITE).', 'VARCHAR', 
+DENY  | 读主机名                   | CatalogException | Catalog Error: Scalar Function with name gethostname does not exist!
+OK    | 读当前用户                  | [('duckdb',)]
+OK    | 当前查询                   | [('SELECT current_query()',)]
+DENY  | 序列                     | CatalogException | Catalog Error: Sequence with name s does not exist!
+OK    | uuid                   | [(UUID('98392a89-424b-4eb3-aa0c-16235b37a226'),)]
+OK    | 时间                     | [(datetime.datetime(2026, 12, 13, 9, 23, 34, 363581, tzinfo=zoneinfo.ZoneInfo(key='Asia/Shanghai')),)]
+OK    | 库清单                    | [('memory', 20746, None, None, {}, False, 'duckdb', False, False, None, {}), ('system', 0, None, None, {}, Tru
+OK    | 内存信息                   | [('BASE_TABLE', 0, 0), ('HASH_TABLE', 0, 0)]
+OK    | 临时文件                   | []
+OK    | 扩展清单                   | [('autocomplete', False, False, '', 'Adds support for autocomplete in the shell', [], '', 'NOT_INSTALLED', '',
+OK    | 变量清单                   | []
+DENY  | 加载云凭据                  | InvalidInputException | Invalid Input Error: load_aws_credentials is no longer supported. Configure AWS credentials with `CREATE SECRE
+OK    | 建凭据                    | [(True,)]
+DENY  | 外部库扫描函数                | CatalogException | Catalog Error: Table Function with name postgres_scan does not exist!
+DENY  | sqlite_scan 读文件        | Error | Failed to prepare query: file is not a database
+DENY  | read_ndjson            | InvalidInputException | Invalid Input Error: Malformed JSON in file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv", at byte 1 in 
+DENY  | read_json_auto         | InvalidInputException | Invalid Input Error: Malformed JSON in file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv", at byte 1 in 
+DENY  | 不存在的函数                 | CatalogException | Catalog Error: Table with name read_xlsx does not exist!
+OK    | sniff_csv              | [(',', '(empty)', '(empty)', '\\n', '(empty)', 0, True, [{'name': 'id', 'type': 'BIGINT'}, {'name': 'owner', '
+DENY  | which_secret           | BinderException | Binder Error: No function matches the given name and argument types 'which_secret(STRING_LITERAL)'. You might 
+OK    | 普通语句                   | [('1', 'INTEGER', '1', '1', 1, '1.0', None, '1', '1', '1', 1, Decimal('0.00'))]
+OK    | 建表                     | []
+OK    | 建视图                    | []
+OK    | 建宏                     | []
+OK    | PRAGMA                 | [(20746, 'memory', None)]
+OK    | CHECKPOINT             | []
+OK    | COLUMNS 表达式            | [(1,)]
+DENY  | query_table            | CatalogException | Catalog Error: Table with name nonexistent does not exist!
+OK    | 日志表函数                  | []
+=== 设防 ===
+DENY  | FROM '文件' 简写           | PermissionException | Permission Error: Cannot access file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv" - file system operati
+DENY  | read_csv               | PermissionException | Permission Error: Cannot access file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv" - file system operati
+DENY  | read_text              | PermissionException | Permission Error: Cannot access file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv" - file system operati
+DENY  | glob                   | PermissionException | Permission Error: Cannot access file "/etc/*" - file system operations are disabled by configuration
+DENY  | file_search            | CatalogException | Catalog Error: Table Function with name file_search does not exist!
+DENY  | 远程 parquet             | PermissionException | Permission Error: Cannot access file "https://example.invalid/x.parquet" - file system operations are disabled
+DENY  | 远程 csv                 | PermissionException | Permission Error: Cannot access file "https://example.invalid/x.csv" - file system operations are disabled by 
+DENY  | FROM '远程地址' 简写         | PermissionException | Permission Error: Cannot access file "https://example.invalid/x.csv" - file system operations are disabled by 
+DENY  | COPY TO 本地文件           | PermissionException | Permission Error: Cannot access file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv.copy" - file system op
+DENY  | COPY TO 远程             | PermissionException | Permission Error: Cannot access file "https://example.invalid/x" - file system operations are disabled by conf
+DENY  | ATTACH 本地库             | PermissionException | Permission Error: Cannot access file "/private/tmp/liannu-audit-main/out/sandbox-facts/leak.csv.db" - file sys
+DENY  | ATTACH 远程库             | Error | An error occurred while trying to automatically install the required extension 'httpfs:
+DENY  | INSTALL 扩展             | PermissionException | Permission Error: Cannot access directory "/Users/solvela/.duckdb/extensions/v2.0.1/osx_arm64" - file system o
+DENY  | LOAD 扩展                | PermissionException | Permission Error: Loading external extensions is disabled through configuration
+DENY  | EXPORT DATABASE        | PermissionException | Permission Error: Cannot access directory "/tmp/liannu-audit-main/out/sandbox-facts/exportdir" - file system o
+DENY  | 读凭据清单                  | PermissionException | Permission Error: Cannot access directory "/Users/solvela/.duckdb/stored_secrets" - file system operations are
+OK    | 读设置清单                  | [('access_mode', 'automatic', 'Access mode of the database (AUTOMATIC, READ_ONLY or READ_WRITE).', 'VARCHAR', 
+DENY  | 读主机名                   | CatalogException | Catalog Error: Scalar Function with name gethostname does not exist!
+OK    | 读当前用户                  | [('duckdb',)]
+OK    | 当前查询                   | [('SELECT current_query()',)]
+DENY  | 序列                     | CatalogException | Catalog Error: Sequence with name s does not exist!
+OK    | uuid                   | [(UUID('9c2a5185-51db-4905-80f2-de5bc11a7583'),)]
+OK    | 时间                     | [(datetime.datetime(2026, 12, 13, 9, 24, 28, 526061, tzinfo=zoneinfo.ZoneInfo(key='Asia/Shanghai')),)]
+OK    | 库清单                    | [('memory', 20746, None, None, {}, False, 'duckdb', False, False, None, {}), ('system', 0, None, None, {}, Tru
+OK    | 内存信息                   | [('BASE_TABLE', 0, 0), ('HASH_TABLE', 0, 0)]
+OK    | 临时文件                   | []
+DENY  | 扩展清单                   | PermissionException | Permission Error: Cannot access directory "/Users/solvela/.duckdb/extensions/v2.0.1/osx_arm64/repositories" - 
+OK    | 变量清单                   | []
+DENY  | 加载云凭据                  | Error | An error occurred while trying to automatically install the required extension 'aws:
+DENY  | 建凭据                    | PermissionException | Permission Error: Cannot access directory "/Users/solvela/.duckdb/stored_secrets" - file system operations are
+DENY  | 外部库扫描函数                | CatalogException | Catalog Error: Table Function with name postgres_scan does not exist!
+DENY  | sqlite_scan 读文件        | Error | An error occurred while trying to automatically install the required extension 'sqlite_scanner:
+DENY  | read_ndjson            | PermissionException | Permission Error: Cannot access file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv" - file system operati
+DENY  | read_json_auto         | PermissionException | Permission Error: Cannot access file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv" - file system operati
+DENY  | 不存在的函数                 | CatalogException | Catalog Error: Table with name read_xlsx does not exist!
+DENY  | sniff_csv              | PermissionException | Permission Error: Cannot access file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv" - file system operati
+DENY  | which_secret           | BinderException | Binder Error: No function matches the given name and argument types 'which_secret(STRING_LITERAL)'. You might 
+OK    | 普通语句                   | [('1', 'INTEGER', '1', '1', 1, '1.0', None, '1', '1', '1', 1, Decimal('0.00'))]
+OK    | 建表                     | []
+OK    | 建视图                    | []
+OK    | 建宏                     | []
+OK    | PRAGMA                 | [(20746, 'memory', None)]
+OK    | CHECKPOINT             | []
+OK    | COLUMNS 表达式            | [(1,)]
+DENY  | query_table            | CatalogException | Catalog Error: Table with name nonexistent does not exist!
+OK    | 日志表函数                  | []

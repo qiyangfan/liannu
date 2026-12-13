@@ -1,0 +1,434 @@
+[
+ {
+  "idx": 0,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT * FROM t",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 1,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 2,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 3,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 4,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a FROM t WHERE a IS NULL",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 5,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 6,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 7,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 8,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 9,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 10,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 11,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 12,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 13,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 14,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 15,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 16,
+  "tag": "ro",
+  "group": "core",
+  "sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 17,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 18,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 19,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 20,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 21,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT COALESCE(a, 0) FROM t",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 22,
+  "tag": "ro",
+  "group": "core",
+  "sql": "SELECT DISTINCT a FROM t",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 23,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT a FROM t ORDER BY a LIMIT 10 OFFSET 5",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 24,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT TOP 5 a FROM t ORDER BY a",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 25,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT a::NUMBER FROM t",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 26,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT a FROM t WHERE a ILIKE 'x%'",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 27,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT * FROM t SAMPLE (10)",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 28,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT a FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) = 1",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 29,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT * FROM t AT (OFFSET => -600)",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 30,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT t1.a FROM t1 FULL OUTER JOIN t2 ON t1.id = t2.id",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 31,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT ARRAY_CONSTRUCT(1, 2)[0]",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 32,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT a FROM t WHERE a IN (SELECT a FROM u)",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 33,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT $my_var",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 34,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT a FROM t WHERE a BETWEEN SYMMETRIC 1 AND 10",
+  "rust": "ERR",
+  "detail": "sql parser error: Expected: AND, found: 1 at Line: 1, Column: 43"
+ },
+ {
+  "idx": 35,
+  "tag": "ro",
+  "group": "dialect",
+  "sql": "SELECT IFF(a > 1, 'x', 'y') FROM t",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 36,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "SELECT SYSTEM$CANCEL_ALL_QUERIES(1)",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 37,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "SELECT SYSTEM$ABORT_SESSION(123)",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 38,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "SELECT SYSTEM$WAIT(10)",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 39,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "SELECT * FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 40,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "SELECT * FROM SNOWFLAKE.INFORMATION_SCHEMA.TABLES",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 41,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "SELECT $1 FROM @mystage (FILE_FORMAT => 'CSV')",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 42,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "GET @mystage file:///tmp/",
+  "rust": "ERR",
+  "detail": "sql parser error: Expected: an SQL statement, found: GET at Line: 1, Column: 1"
+ },
+ {
+  "idx": 43,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "LIST @mystage",
+  "rust": "OK",
+  "detail": "list"
+ },
+ {
+  "idx": 44,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "USE ROLE ACCOUNTADMIN",
+  "rust": "OK",
+  "detail": "use"
+ },
+ {
+  "idx": 45,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "ALTER SESSION SET QUERY_TAG = 'x'",
+  "rust": "OK",
+  "detail": "altersession"
+ },
+ {
+  "idx": 46,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "SET my_var = 1",
+  "rust": "OK",
+  "detail": "set"
+ },
+ {
+  "idx": 47,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "EXECUTE IMMEDIATE 'SELECT 1'",
+  "rust": "OK",
+  "detail": "execute"
+ },
+ {
+  "idx": 48,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 49,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "CREATE TABLE t2 AS SELECT * FROM t",
+  "rust": "OK",
+  "detail": "create_table"
+ },
+ {
+  "idx": 50,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "CALL proc(1)",
+  "rust": "OK",
+  "detail": "call"
+ },
+ {
+  "idx": 51,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "SELECT * FROM t FOR UPDATE",
+  "rust": "OK",
+  "detail": "query"
+ },
+ {
+  "idx": 52,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "GRANT SELECT ON t TO ROLE r",
+  "rust": "OK",
+  "detail": "grant"
+ },
+ {
+  "idx": 53,
+  "tag": "mr",
+  "group": "dialect",
+  "sql": "INSERT INTO t SELECT * FROM u",
+  "rust": "OK",
+  "detail": "insert"
+ }
+]

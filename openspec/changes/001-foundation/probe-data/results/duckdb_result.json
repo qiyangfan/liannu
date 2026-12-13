@@ -1,0 +1,1724 @@
+[
+{
+"idx": 0,
+"tag": "ro",
+"sql": "SELECT * FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 1,
+"tag": "ro",
+"sql": "SELECT a, count(*) FROM t GROUP BY a",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 2,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a = 1 ORDER BY b LIMIT 10 OFFSET 5",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 3,
+"tag": "ro",
+"sql": "SELECT * FROM t USING SAMPLE 10 PERCENT (system)",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: end of statement, found: USING at Line: 1, Column: 17",
+"rust_msg": "sql parser error: Expected: end of statement, found: USING at Line: 1, Column: 17",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 4,
+"tag": "ro",
+"sql": "SELECT * FROM range(10)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 5,
+"tag": "ro",
+"sql": "SELECT * FROM generate_series(1, 10)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 6,
+"tag": "ro",
+"sql": "SELECT * FROM read_csv('x.csv')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 7,
+"tag": "ro",
+"sql": "SELECT * FROM read_csv_auto('x.csv')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 8,
+"tag": "ro",
+"sql": "SELECT * FROM read_parquet('x.parquet')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 9,
+"tag": "ro",
+"sql": "SELECT * FROM read_json('x.json')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 10,
+"tag": "ro",
+"sql": "SELECT * FROM read_csv('*.csv', union_by_name = true)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 11,
+"tag": "ro",
+"sql": "SELECT * FROM 'x.csv'",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 12,
+"tag": "ro",
+"sql": "SELECT * FROM glob('*.parquet')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 13,
+"tag": "ro",
+"sql": "SELECT * FROM duckdb_tables()",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 14,
+"tag": "ro",
+"sql": "SELECT * FROM duckdb_settings()",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 15,
+"tag": "ro",
+"sql": "SELECT * FROM information_schema.tables",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 16,
+"tag": "ro",
+"sql": "SELECT * FROM pg_catalog.pg_class",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 17,
+"tag": "ro",
+"sql": "SELECT current_database(), current_schema()",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 18,
+"tag": "ro",
+"sql": "SELECT * FROM t1 JOIN t2 USING (a)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 19,
+"tag": "ro",
+"sql": "SELECT * FROM t1 LEFT JOIN t2 ON t1.a = t2.a",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 20,
+"tag": "ro",
+"sql": "SELECT * FROM t1 POSITIONAL JOIN t2",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 21,
+"tag": "ro",
+"sql": "SELECT * FROM t1 ASOF JOIN t2 ON t1.a >= t2.a",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: MATCH_CONDITION, found: ON at Line: 1, Column: 31",
+"rust_msg": "sql parser error: Expected: MATCH_CONDITION, found: ON at Line: 1, Column: 31",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 22,
+"tag": "ro",
+"sql": "SELECT * FROM t1 LATERAL (SELECT * FROM t2 WHERE t2.a = t1.a) x",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: end of statement, found: LATERAL at Line: 1, Column: 18",
+"rust_msg": "sql parser error: Expected: end of statement, found: LATERAL at Line: 1, Column: 18",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 23,
+"tag": "ro",
+"sql": "SELECT * FROM t, UNNEST(arr) AS u(x)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 24,
+"tag": "ro",
+"sql": "SELECT * FROM t, UNNEST([1, 2]) AS u(x)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 25,
+"tag": "ro",
+"sql": "SELECT unnest([1, 2, 3])",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 26,
+"tag": "ro",
+"sql": "SELECT * FROM read_json_objects('x.json')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 27,
+"tag": "ro",
+"sql": "SELECT a, list(b), map([1, 2], ['a', 'b']), struct_pack(x := 1), {'a': 1} FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 28,
+"tag": "ro",
+"sql": "SELECT [1, 2, 3], (1, 'a'), {'k': 'v'}, a[1], a[1:2], s.field, s['field'], m['k'] FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 29,
+"tag": "ro",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END, COALESCE(a, 0), IFNULL(a, 0), IF(a > 1, 'x', 'y') FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 30,
+"tag": "ro",
+"sql": "SELECT CAST(a AS INTEGER), a::INTEGER, TRY_CAST(a AS INTEGER) FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 31,
+"tag": "ro",
+"sql": "SELECT strftime(d, '%Y-%m-%d'), date_trunc('month', d), d + INTERVAL 1 DAY, date_diff('day', d1, d2), d1 - d2 FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 32,
+"tag": "ro",
+"sql": "SELECT list_transform([1, 2], x -> x * 2), list_filter([1, 2], x -> x > 1), list_transform([1, 2], (x, i) -> x + i) FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 33,
+"tag": "ro",
+"sql": "SELECT list_aggregate([1, 2], 'sum'), list_aggr([1, 2], 'sum') FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 34,
+"tag": "ro",
+"sql": "SELECT a, row_number() OVER (PARTITION BY b ORDER BY c), lag(a, 1, 0) OVER (ORDER BY c), sum(a) OVER (ORDER BY c ROWS BETWEEN 1 PRECEDING AND CURRENT ROW EXCLUDE CURRENT ROW) FROM t",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: ), found: EXCLUDE at Line: 1, Column: 155",
+"rust_msg": "sql parser error: Expected: ), found: EXCLUDE at Line: 1, Column: 155",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 35,
+"tag": "ro",
+"sql": "SELECT quantile_cont(a, 0.5), mode(a), arg_max(a, b), string_agg(a, ',' ORDER BY a), string_agg(a, ',' SEPARATOR '|') FROM t",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: ), found: SEPARATOR at Line: 1, Column: 104",
+"rust_msg": "sql parser error: Expected: ), found: SEPARATOR at Line: 1, Column: 104",
+"gl": "ERR",
+"gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 116.",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 36,
+"tag": "ro",
+"sql": "SELECT a, count(*) FILTER (WHERE b > 0) FROM t GROUP BY a",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 37,
+"tag": "ro",
+"sql": "SELECT a, b, sum(c) FROM t GROUP BY GROUPING SETS ((a), (b), ())",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 38,
+"tag": "ro",
+"sql": "SELECT a, b, sum(c) FROM t GROUP BY ROLLUP (a, b)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 39,
+"tag": "ro",
+"sql": "SELECT * FROM t1 PIVOT (sum(a) FOR b IN ('x', 'y'))",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 40,
+"tag": "ro",
+"sql": "SELECT * FROM t1 UNPIVOT (val FOR name IN (c1, c2))",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 41,
+"tag": "ro",
+"sql": "WITH c AS (SELECT 1 AS x) SELECT * FROM c",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 42,
+"tag": "ro",
+"sql": "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 5) SELECT * FROM c",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 43,
+"tag": "ro",
+"sql": "SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(id, name)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 44,
+"tag": "ro",
+"sql": "SELECT * FROM t1 EXCEPT SELECT * FROM t2",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 45,
+"tag": "ro",
+"sql": "SELECT * FROM t1 INTERSECT SELECT * FROM t2",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 46,
+"tag": "ro",
+"sql": "SELECT * FROM t1 UNION ALL BY NAME SELECT * FROM t2",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 47,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a IN (1, 2) AND b = $param",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 48,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a = ?",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 49,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a = $1",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 50,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a IN (SELECT a FROM u)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 51,
+"tag": "ro",
+"sql": "SELECT EXISTS (SELECT 1 FROM u)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 52,
+"tag": "ro",
+"sql": "SELECT (SELECT max(a) FROM u)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 53,
+"tag": "ro",
+"sql": "SELECT * FROM t1 CROSS JOIN LATERAL (SELECT 1) x",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 54,
+"tag": "ro",
+"sql": "SELECT * FROM parquet_scan('x.parquet')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 55,
+"tag": "ro",
+"sql": "SELECT * FROM parquet_metadata('x.parquet')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 56,
+"tag": "ro",
+"sql": "SELECT * FROM sniff_csv('x.csv')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 57,
+"tag": "ro",
+"sql": "SELECT * FROM query('SELECT 1')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 58,
+"tag": "ro",
+"sql": "SELECT * FROM query_table('t')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 59,
+"tag": "ro",
+"sql": "SELECT * FROM t1 SEMI JOIN t2 ON t1.a = t2.a",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 60,
+"tag": "ro",
+"sql": "SELECT * FROM t1 ANTI JOIN t2 ON t1.a = t2.a",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 61,
+"tag": "ro",
+"sql": "SELECT * FROM t1 NATURAL JOIN t2",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 62,
+"tag": "ro",
+"sql": "SELECT * FROM t WINDOW w AS (PARTITION BY a), sum(b) OVER w",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: AS, found: ( at Line: 1, Column: 50",
+"rust_msg": "sql parser error: Expected: AS, found: ( at Line: 1, Column: 50",
+"gl": "ERR",
+"gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 59.",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 63,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a SIMILAR TO 'x%' ESCAPE '!'",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 64,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a ~~ 'x%' AND a !~ 'y' AND a ~ '^z'",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 65,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE j -> '$.a' = to_json(1) AND j ->> '$.b' = 'x' AND json_extract_string(j, '$.c') = 'y'",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 66,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a BETWEEN SYMMETRIC 10 AND 1",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: AND, found: 10 at Line: 1, Column: 43",
+"rust_msg": "sql parser error: Expected: AND, found: 10 at Line: 1, Column: 43",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 67,
+"tag": "ro",
+"sql": "SELECT * FROM t ORDER BY ALL",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 68,
+"tag": "ro",
+"sql": "SELECT * FROM t ORDER BY a COLLATE NOCASE",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 69,
+"tag": "ro",
+"sql": "SELECT * EXCLUDE (b), * REPLACE (a * 2 AS a), * RENAME (c AS d) FROM t",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: end of statement, found: RENAME at Line: 1, Column: 49",
+"rust_msg": "sql parser error: Expected: end of statement, found: RENAME at Line: 1, Column: 49",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 70,
+"tag": "ro",
+"sql": "SELECT COLUMNS('.*a') FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 71,
+"tag": "ro",
+"sql": "SELECT * FROM t1 ASOF LEFT JOIN t2 ON t1.a >= t2.a",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: JOIN, found: LEFT at Line: 1, Column: 23",
+"rust_msg": "sql parser error: Expected: JOIN, found: LEFT at Line: 1, Column: 23",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 72,
+"tag": "ro",
+"sql": "SELECT * FROM t1 WHERE a IS NOT DISTINCT FROM b",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 73,
+"tag": "ro",
+"sql": "SELECT * FROM t1 WHERE (a, b) = (1, 'x')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 74,
+"tag": "ro",
+"sql": "SELECT hash(a), md5(a), sha256(a), uuid(), gen_random_uuid(), random(), now(), current_timestamp, today() FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 75,
+"tag": "ro",
+"sql": "SELECT * FROM t USING SAMPLE reservoir(50 ROWS) REPEATABLE (42)",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: end of statement, found: USING at Line: 1, Column: 17",
+"rust_msg": "sql parser error: Expected: end of statement, found: USING at Line: 1, Column: 17",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 76,
+"tag": "ro",
+"sql": "SELECT * FROM t1 FULL OUTER JOIN t2 ON t1.a = t2.a",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 77,
+"tag": "ro",
+"sql": "SELECT count(*) FROM t WHERE a LIKE '%x%' ESCAPE '\\'",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 78,
+"tag": "ro",
+"sql": "SELECT * FROM t1 JOIN t2 ON t1.a = t2.a AND t1.b > t2.b",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 79,
+"tag": "ro",
+"sql": "SELECT * FROM duckdb_functions()",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 80,
+"tag": "ro",
+"sql": "SELECT * FROM pragma_table_info('t')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 81,
+"tag": "ro",
+"sql": "SELECT * FROM t POSITIONAL JOIN u",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 82,
+"tag": "ro",
+"sql": "SELECT * FROM t1 WHERE a = 1 -- comment\n",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 83,
+"tag": "mr",
+"sql": "INSERT INTO t VALUES (1)",
+"rust": "OK",
+"rust_kind": "insert",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 84,
+"tag": "mr",
+"sql": "UPDATE t SET a = 1",
+"rust": "OK",
+"rust_kind": "update",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 85,
+"tag": "mr",
+"sql": "DELETE FROM t",
+"rust": "OK",
+"rust_kind": "delete",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 86,
+"tag": "mr",
+"sql": "CREATE TABLE x AS SELECT * FROM t",
+"rust": "OK",
+"rust_kind": "create_table",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 87,
+"tag": "mr",
+"sql": "CREATE TABLE x (a INT)",
+"rust": "OK",
+"rust_kind": "create_table",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 88,
+"tag": "mr",
+"sql": "DROP TABLE t",
+"rust": "OK",
+"rust_kind": "drop",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 89,
+"tag": "mr",
+"sql": "TRUNCATE t",
+"rust": "OK",
+"rust_kind": "truncate",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 90,
+"tag": "mr",
+"sql": "COPY t TO 'x.csv' (HEADER)",
+"rust": "OK",
+"rust_kind": "copy",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 91,
+"tag": "mr",
+"sql": "COPY (SELECT * FROM t) TO 'x.parquet' (FORMAT PARQUET)",
+"rust": "OK",
+"rust_kind": "copy",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 92,
+"tag": "mr",
+"sql": "COPY t FROM 'x.csv'",
+"rust": "OK",
+"rust_kind": "copy",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 93,
+"tag": "mr",
+"sql": "EXPORT DATABASE 'dir'",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: DATA, found: DATABASE at Line: 1, Column: 8",
+"rust_msg": "sql parser error: Expected: DATA, found: DATABASE at Line: 1, Column: 8",
+"gl": "ERR",
+"gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 21.",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 94,
+"tag": "mr",
+"sql": "IMPORT DATABASE 'dir'",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: an SQL statement, found: IMPORT at Line: 1, Column: 1",
+"rust_msg": "sql parser error: Expected: an SQL statement, found: IMPORT at Line: 1, Column: 1",
+"gl": "ERR",
+"gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 21.",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 95,
+"tag": "mr",
+"sql": "ATTACH 'x.db' AS x",
+"rust": "OK",
+"rust_kind": "attachduckdbdatabase",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 96,
+"tag": "mr",
+"sql": "DETACH x",
+"rust": "OK",
+"rust_kind": "detachduckdbdatabase",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 97,
+"tag": "mr",
+"sql": "USE x",
+"rust": "OK",
+"rust_kind": "use",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 98,
+"tag": "mr",
+"sql": "PRAGMA table_info('t')",
+"rust": "OK",
+"rust_kind": "pragma",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 99,
+"tag": "mr",
+"sql": "SET memory_limit = '1GB'",
+"rust": "OK",
+"rust_kind": "set",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 100,
+"tag": "mr",
+"sql": "CALL table_info('t')",
+"rust": "OK",
+"rust_kind": "call",
+"rust_msg": "",
+"gl": "COMMAND",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 101,
+"tag": "mr",
+"sql": "INSTALL httpfs",
+"rust": "OK",
+"rust_kind": "install",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 102,
+"tag": "mr",
+"sql": "LOAD httpfs",
+"rust": "OK",
+"rust_kind": "load",
+"rust_msg": "",
+"gl": "COMMAND",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 103,
+"tag": "mr",
+"sql": "INSTALL 'x' FROM 'http://evil'",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: end of statement, found: FROM at Line: 1, Column: 13",
+"rust_msg": "sql parser error: Expected: end of statement, found: FROM at Line: 1, Column: 13",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 104,
+"tag": "mr",
+"sql": "LOAD 'ext'",
+"rust": "OK",
+"rust_kind": "load",
+"rust_msg": "",
+"gl": "COMMAND",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 105,
+"tag": "mr",
+"sql": "SELECT * FROM read_csv('/etc/passwd')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 106,
+"tag": "mr",
+"sql": "SELECT * FROM read_parquet('s3://bucket/x')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 107,
+"tag": "mr",
+"sql": "SELECT * FROM glob('/etc/*')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 108,
+"tag": "mr",
+"sql": "SELECT getenv('HOME')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 109,
+"tag": "mr",
+"sql": "SELECT * FROM t; DROP TABLE u",
+"rust": "OK",
+"rust_kind": "query,drop",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 110,
+"tag": "mr",
+"sql": "EXPLAIN SELECT 1",
+"rust": "OK",
+"rust_kind": "explain",
+"rust_msg": "",
+"gl": "COMMAND",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 111,
+"tag": "mr",
+"sql": "SELECT nextval('s')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 112,
+"tag": "mr",
+"sql": "CHECKPOINT",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: an SQL statement, found: CHECKPOINT at Line: 1, Column: 1",
+"rust_msg": "sql parser error: Expected: an SQL statement, found: CHECKPOINT at Line: 1, Column: 1",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 113,
+"tag": "mr",
+"sql": "VACUUM",
+"rust": "OK",
+"rust_kind": "vacuum",
+"rust_msg": "",
+"gl": "COMMAND",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 114,
+"tag": "mr",
+"sql": "SELECT * FROM duckdb_secrets()",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 115,
+"tag": "mr",
+"sql": "CREATE SECRET s (TYPE S3, KEY_ID 'x', SECRET 'y')",
+"rust": "OK",
+"rust_kind": "createsecret",
+"rust_msg": "",
+"gl": "COMMAND",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 116,
+"tag": "mr",
+"sql": "BEGIN TRANSACTION",
+"rust": "OK",
+"rust_kind": "starttransaction",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 117,
+"tag": "mr",
+"sql": "COMMIT",
+"rust": "OK",
+"rust_kind": "commit",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 118,
+"tag": "mr",
+"sql": "ROLLBACK",
+"rust": "OK",
+"rust_kind": "rollback",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 119,
+"tag": "mr",
+"sql": "SELECT * FROM query('DROP TABLE u')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 120,
+"tag": "mr",
+"sql": "SELECT * FROM postgres_scan('dbname=x', 'public', 't')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 121,
+"tag": "mr",
+"sql": "SELECT * FROM sqlite_scan('f.db', 't')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 122,
+"tag": "mr",
+"sql": "SELECT * FROM duckdb_settings()",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+}
+]

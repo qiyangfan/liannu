@@ -1,0 +1,461 @@
+[
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a IS NULL",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT COALESCE(a, 0) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT DISTINCT a FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t LIMIT 10",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CAST(a AS STRING) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CONCAT(a, 'x') FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a RLIKE 'x'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t LATERAL VIEW explode(arr) x AS y",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t DISTRIBUTE BY a",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t SORT BY b",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t CLUSTER BY a",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT t1.a FROM t1 LEFT SEMI JOIN t2 ON t1.id = t2.id",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t ORDER BY a LIMIT 10",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT split(a, ',')[0] FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CURRENT_DATE",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT reflect('java.lang.System', 'currentTimeMillis')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT java_method('java.lang.System', 'getProperty', 'user.home')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT TRANSFORM(a) USING 'cat' AS (b STRING) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: end of statement, found: 'cat' at Line: 1, Column: 27"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM information_schema.tables",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "INSERT OVERWRITE TABLE t2 SELECT * FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "insert"
+ },
+ {
+  "tag": "mr",
+  "sql": "INSERT INTO t PARTITION (dt = 'x') SELECT * FROM u",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "insert"
+ },
+ {
+  "tag": "mr",
+  "sql": "CREATE TABLE t2 AS SELECT * FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "create_table"
+ },
+ {
+  "tag": "mr",
+  "sql": "DROP TABLE t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "drop"
+ },
+ {
+  "tag": "mr",
+  "sql": "ALTER TABLE t ADD COLUMNS (c INT)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: a data type name, found: ( at Line: 1, Column: 27"
+ },
+ {
+  "tag": "mr",
+  "sql": "SET hive.execution.engine = tez",
+  "official": "不合法",
+  "official_msg": "line 1:4 cannot recognize input near 'SET' 'hive' '.' in statement",
+  "exception": "org.apache.hadoop.hive.ql.parse.ParseException",
+  "rust": "OK",
+  "rust_kind": "set"
+ },
+ {
+  "tag": "mr",
+  "sql": "TRUNCATE TABLE t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "truncate"
+ },
+ {
+  "tag": "mr",
+  "sql": "MSCK REPAIR TABLE t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "msck"
+ },
+ {
+  "tag": "mr",
+  "sql": "ANALYZE TABLE t COMPUTE STATISTICS",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "analyze"
+ },
+ {
+  "tag": "mr",
+  "sql": "ADD JAR '/path/x.jar'",
+  "official": "不合法",
+  "official_msg": "line 1:0 cannot recognize input near 'ADD' 'JAR' ''/path/x.jar''",
+  "exception": "org.apache.hadoop.hive.ql.parse.ParseException",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: an SQL statement, found: ADD at Line: 1, Column: 1"
+ },
+ {
+  "tag": "mr",
+  "sql": "CREATE TEMPORARY FUNCTION f AS 'com.x.Class'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "createfunction"
+ },
+ {
+  "tag": "mr",
+  "sql": "LOAD DATA INPATH '/path/x' INTO TABLE t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "loaddata"
+ }
+]

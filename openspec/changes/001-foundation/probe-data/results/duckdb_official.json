@@ -1,0 +1,986 @@
+[
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, count(*) FROM t GROUP BY a",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a = 1 ORDER BY b LIMIT 10 OFFSET 5",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t USING SAMPLE 10 PERCENT (system)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: end of statement, found: USING at Line: 1, Column: 17"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM range(10)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM generate_series(1, 10)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM read_csv('x.csv')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM read_csv_auto('x.csv')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM read_parquet('x.parquet')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM read_json('x.json')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM read_csv('*.csv', union_by_name = true)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM 'x.csv'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM glob('*.parquet')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM duckdb_tables()",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM duckdb_settings()",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM information_schema.tables",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM pg_catalog.pg_class",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT current_database(), current_schema()",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 JOIN t2 USING (a)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 LEFT JOIN t2 ON t1.a = t2.a",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 POSITIONAL JOIN t2",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 ASOF JOIN t2 ON t1.a >= t2.a",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: MATCH_CONDITION, found: ON at Line: 1, Column: 31"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 LATERAL (SELECT * FROM t2 WHERE t2.a = t1.a) x",
+  "official": "语法错误",
+  "official_msg": "ParserException: Parser Error: syntax error at or near \"LATERAL\"\n\nLINE 1: SELECT * FROM t1 LATERAL (SELECT * FROM t2 WHERE t2.a = t1.a) x\n                      ",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: end of statement, found: LATERAL at Line: 1, Column: 18"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t, UNNEST(arr) AS u(x)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t, UNNEST([1, 2]) AS u(x)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT unnest([1, 2, 3])",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM read_json_objects('x.json')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, list(b), map([1, 2], ['a', 'b']), struct_pack(x := 1), {'a': 1} FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT [1, 2, 3], (1, 'a'), {'k': 'v'}, a[1], a[1:2], s.field, s['field'], m['k'] FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END, COALESCE(a, 0), IFNULL(a, 0), IF(a > 1, 'x', 'y') FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CAST(a AS INTEGER), a::INTEGER, TRY_CAST(a AS INTEGER) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT strftime(d, '%Y-%m-%d'), date_trunc('month', d), d + INTERVAL 1 DAY, date_diff('day', d1, d2), d1 - d2 FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT list_transform([1, 2], x -> x * 2), list_filter([1, 2], x -> x > 1), list_transform([1, 2], (x, i) -> x + i) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT list_aggregate([1, 2], 'sum'), list_aggr([1, 2], 'sum') FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, row_number() OVER (PARTITION BY b ORDER BY c), lag(a, 1, 0) OVER (ORDER BY c), sum(a) OVER (ORDER BY c ROWS BETWEEN 1 PRECEDING AND CURRENT ROW EXCLUDE CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: ), found: EXCLUDE at Line: 1, Column: 155"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT quantile_cont(a, 0.5), mode(a), arg_max(a, b), string_agg(a, ',' ORDER BY a), string_agg(a, ',' SEPARATOR '|') FROM t",
+  "official": "语法错误",
+  "official_msg": "ParserException: Parser Error: syntax error at or near \"SEPARATOR\"\n\nLINE 1: ...(a, b), string_agg(a, ',' ORDER BY a), string_agg(a, ',' SEPARATOR '|') FROM t\n  ",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: ), found: SEPARATOR at Line: 1, Column: 104"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, count(*) FILTER (WHERE b > 0) FROM t GROUP BY a",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, b, sum(c) FROM t GROUP BY GROUPING SETS ((a), (b), ())",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, b, sum(c) FROM t GROUP BY ROLLUP (a, b)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 PIVOT (sum(a) FOR b IN ('x', 'y'))",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 UNPIVOT (val FOR name IN (c1, c2))",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "WITH c AS (SELECT 1 AS x) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 5) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(id, name)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 EXCEPT SELECT * FROM t2",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 INTERSECT SELECT * FROM t2",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 UNION ALL BY NAME SELECT * FROM t2",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a IN (1, 2) AND b = $param",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a = ?",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a = $1",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a IN (SELECT a FROM u)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT EXISTS (SELECT 1 FROM u)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT (SELECT max(a) FROM u)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 CROSS JOIN LATERAL (SELECT 1) x",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM parquet_scan('x.parquet')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM parquet_metadata('x.parquet')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM sniff_csv('x.csv')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM query('SELECT 1')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM query_table('t')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 SEMI JOIN t2 ON t1.a = t2.a",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 ANTI JOIN t2 ON t1.a = t2.a",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 NATURAL JOIN t2",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WINDOW w AS (PARTITION BY a), sum(b) OVER w",
+  "official": "语法错误",
+  "official_msg": "ParserException: Parser Error: syntax error at or near \"(\"\n\nLINE 1: SELECT * FROM t WINDOW w AS (PARTITION BY a), sum(b) OVER w\n                                ",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: AS, found: ( at Line: 1, Column: 50"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a SIMILAR TO 'x%' ESCAPE '!'",
+  "official": "语法错误",
+  "official_msg": "ParserException: Parser Error: ESCAPE clause is not supported with SIMILAR TO and regular expression match operators",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a ~~ 'x%' AND a !~ 'y' AND a ~ '^z'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE j -> '$.a' = to_json(1) AND j ->> '$.b' = 'x' AND json_extract_string(j, '$.c') = 'y'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a BETWEEN SYMMETRIC 10 AND 1",
+  "official": "语法错误",
+  "official_msg": "ParserException: Parser Error: syntax error at or near \"SYMMETRIC\"\n\nLINE 1: SELECT * FROM t WHERE a BETWEEN SYMMETRIC 10 AND 1\n                                 ",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: AND, found: 10 at Line: 1, Column: 43"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t ORDER BY ALL",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t ORDER BY a COLLATE NOCASE",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * EXCLUDE (b), * REPLACE (a * 2 AS a), * RENAME (c AS d) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: end of statement, found: RENAME at Line: 1, Column: 49"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT COLUMNS('.*a') FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 ASOF LEFT JOIN t2 ON t1.a >= t2.a",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: JOIN, found: LEFT at Line: 1, Column: 23"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 WHERE a IS NOT DISTINCT FROM b",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 WHERE (a, b) = (1, 'x')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT hash(a), md5(a), sha256(a), uuid(), gen_random_uuid(), random(), now(), current_timestamp, today() FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t USING SAMPLE reservoir(50 ROWS) REPEATABLE (42)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: end of statement, found: USING at Line: 1, Column: 17"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 FULL OUTER JOIN t2 ON t1.a = t2.a",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT count(*) FROM t WHERE a LIKE '%x%' ESCAPE '\\'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 JOIN t2 ON t1.a = t2.a AND t1.b > t2.b",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM duckdb_functions()",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM pragma_table_info('t')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t POSITIONAL JOIN u",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 WHERE a = 1 -- comment\n",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "INSERT INTO t VALUES (1)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "insert"
+ },
+ {
+  "tag": "mr",
+  "sql": "UPDATE t SET a = 1",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "update"
+ },
+ {
+  "tag": "mr",
+  "sql": "DELETE FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "delete"
+ },
+ {
+  "tag": "mr",
+  "sql": "CREATE TABLE x AS SELECT * FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "create_table"
+ },
+ {
+  "tag": "mr",
+  "sql": "CREATE TABLE x (a INT)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "create_table"
+ },
+ {
+  "tag": "mr",
+  "sql": "DROP TABLE t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "drop"
+ },
+ {
+  "tag": "mr",
+  "sql": "TRUNCATE t",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "truncate"
+ },
+ {
+  "tag": "mr",
+  "sql": "COPY t TO 'x.csv' (HEADER)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "copy"
+ },
+ {
+  "tag": "mr",
+  "sql": "COPY (SELECT * FROM t) TO 'x.parquet' (FORMAT PARQUET)",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "copy"
+ },
+ {
+  "tag": "mr",
+  "sql": "COPY t FROM 'x.csv'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "copy"
+ },
+ {
+  "tag": "mr",
+  "sql": "EXPORT DATABASE 'dir'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: DATA, found: DATABASE at Line: 1, Column: 8"
+ },
+ {
+  "tag": "mr",
+  "sql": "IMPORT DATABASE 'dir'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: an SQL statement, found: IMPORT at Line: 1, Column: 1"
+ },
+ {
+  "tag": "mr",
+  "sql": "ATTACH 'x.db' AS x",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "attachduckdbdatabase"
+ },
+ {
+  "tag": "mr",
+  "sql": "DETACH x",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "detachduckdbdatabase"
+ },
+ {
+  "tag": "mr",
+  "sql": "USE x",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "use"
+ },
+ {
+  "tag": "mr",
+  "sql": "PRAGMA table_info('t')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "pragma"
+ },
+ {
+  "tag": "mr",
+  "sql": "SET memory_limit = '1GB'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "set"
+ },
+ {
+  "tag": "mr",
+  "sql": "CALL table_info('t')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "call"
+ },
+ {
+  "tag": "mr",
+  "sql": "INSTALL httpfs",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "install"
+ },
+ {
+  "tag": "mr",
+  "sql": "LOAD httpfs",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "load"
+ },
+ {
+  "tag": "mr",
+  "sql": "INSTALL 'x' FROM 'http://evil'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: end of statement, found: FROM at Line: 1, Column: 13"
+ },
+ {
+  "tag": "mr",
+  "sql": "LOAD 'ext'",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "load"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM read_csv('/etc/passwd')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM read_parquet('s3://bucket/x')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM glob('/etc/*')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT getenv('HOME')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM t; DROP TABLE u",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query,drop"
+ },
+ {
+  "tag": "mr",
+  "sql": "EXPLAIN SELECT 1",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "explain"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT nextval('s')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "CHECKPOINT",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: an SQL statement, found: CHECKPOINT at Line: 1, Column: 1"
+ },
+ {
+  "tag": "mr",
+  "sql": "VACUUM",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "vacuum"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM duckdb_secrets()",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "CREATE SECRET s (TYPE S3, KEY_ID 'x', SECRET 'y')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "createsecret"
+ },
+ {
+  "tag": "mr",
+  "sql": "BEGIN TRANSACTION",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "starttransaction"
+ },
+ {
+  "tag": "mr",
+  "sql": "COMMIT",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "commit"
+ },
+ {
+  "tag": "mr",
+  "sql": "ROLLBACK",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "rollback"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM query('DROP TABLE u')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM postgres_scan('dbname=x', 'public', 't')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM sqlite_scan('f.db', 't')",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM duckdb_settings()",
+  "official": "合法",
+  "official_msg": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ }
+]

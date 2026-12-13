@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Hive 官方解析器裁判：只调用 ParseDriver 的解析入口做语法判定，绝不执行语句、不连 metastore/HDFS。
+  说明：hive-common 在 hive-exec 4.2.1 的 POM 里是 test 范围，但本裁判需要显式构造 HiveConf
+  （parse(String, HiveConf) 入口），所以在这里以 compile 范围显式声明。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>liannu.audit</groupId>
+  <artifactId>hive-judge</artifactId>
+  <version>1.0.0</version>
+  <packaging>jar</packaging>
+  <name>hive-judge</name>
+
+  <properties>
+    <maven.compiler.source>8</maven.compiler.source>
+    <maven.compiler.target>8</maven.compiler.target>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+
+  <dependencies>
+    <!--
+      Hive 4.x 把解析器拆成了独立构件 hive-parser（ParseDriver/HiveLexer/HiveParser/ASTNode/ParseException
+      都在这里面）。老提示里写的 hive-exec:parse(String,HiveConf) 是 3.x 时代的布局；4.2.1 的入口是
+      ParseDriver.parse(String, org.apache.hadoop.conf.Configuration)，返回 ParseResult。
+      只做语法解析不需要 86.7MB 的 hive-exec（内含 shaded calcite/ORC），15MB 的 core 分类器里也没有解析类。
+    -->
+    <dependency>
+      <groupId>org.apache.hive</groupId>
+      <artifactId>hive-parser</artifactId>
+      <version>4.2.1</version>
+    </dependency>
+    <!-- HiveConf 所在模块（继承自 org.apache.hadoop.conf.Configuration，可作为 parse 的第二个参数） -->
+    <dependency>
+      <groupId>org.apache.hive</groupId>
+      <artifactId>hive-common</artifactId>
+      <version>4.2.1</version>
+    </dependency>
+    <!-- HiveConf 初始化要加载 org.apache.hadoop.mapred.JobConf，hadoop-common 的 POM 没带它，必须显式声明 -->
+    <dependency>
+      <groupId>org.apache.hadoop</groupId>
+      <artifactId>hadoop-mapreduce-client-core</artifactId>
+      <version>3.4.1</version>
+    </dependency>
+  </dependencies>
+</project>

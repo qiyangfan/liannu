@@ -1,0 +1,78 @@
+sqlite_version 3.53.2
+Python 的 sqlite3 模块导出的授权动作码: [(1, 'CREATE_INDEX'), (1, 'LIMIT_SQL_LENGTH'), (2, 'CREATE_TABLE'), (2, 'LIMIT_COLUMN'), (3, 'CREATE_TEMP_INDEX'), (3, 'LIMIT_EXPR_DEPTH'), (4, 'ABORT'), (4, 'CREATE_TEMP_TABLE'), (4, 'LIMIT_COMPOUND_SELECT'), (5, 'BUSY'), (5, 'CREATE_TEMP_TRIGGER'), (5, 'LIMIT_VDBE_OP'), (6, 'CREATE_TEMP_VIEW'), (6, 'LIMIT_FUNCTION_ARG'), (6, 'LOCKED'), (7, 'CREATE_TRIGGER'), (7, 'LIMIT_ATTACHED'), (7, 'NOMEM'), (8, 'CREATE_VIEW'), (8, 'LIMIT_LIKE_PATTERN_LENGTH'), (8, 'READONLY'), (9, 'DELETE'), (9, 'INTERRUPT'), (9, 'LIMIT_VARIABLE_NUMBER'), (10, 'DROP_INDEX'), (10, 'IOERR'), (10, 'LIMIT_TRIGGER_DEPTH'), (11, 'CORRUPT'), (11, 'DROP_TABLE'), (11, 'LIMIT_WORKER_THREADS'), (12, 'DROP_TEMP_INDEX'), (12, 'NOTFOUND'), (13, 'DROP_TEMP_TABLE'), (13, 'FULL'), (14, 'CANTOPEN'), (14, 'DROP_TEMP_TRIGGER'), (15, 'DROP_TEMP_VIEW'), (15, 'PROTOCOL'), (16, 'DROP_TRIGGER'), (16, 'EMPTY'), (17, 'DROP_VIEW'), (17, 'SCHEMA'), (18, 'INSERT'), (18, 'TOOBIG'), (19, 'CONSTRAINT'), (19, 'PRAGMA'), (20, 'MISMATCH'), (20, 'READ'), (21, 'MISUSE'), (21, 'SELECT'), (22, 'NOLFS'), (22, 'TRANSACTION'), (23, 'AUTH'), (23, 'UPDATE'), (24, 'ATTACH'), (24, 'FORMAT'), (25, 'DETACH'), (25, 'RANGE'), (26, 'ALTER_TABLE'), (26, 'NOTADB'), (27, 'NOTICE'), (27, 'REINDEX'), (28, 'ANALYZE'), (28, 'WARNING'), (29, 'CREATE_VTABLE'), (30, 'DROP_VTABLE'), (31, 'FUNCTION'), (32, 'SAVEPOINT'), (33, 'RECURSIVE')]
+有没有导出 VACUUM 的动作码: False
+=== none ===
+VACUUM INTO 写库文件       | OK    | 0.00s | []  ← 留下了文件
+ATTACH                 | OK    | 0.00s | []
+PRAGMA                 | OK    | 0.00s | [('off',)]
+PRAGMA 临时文件            | OK    | 0.00s | []
+PRAGMA 改系统表            | OK    | 0.00s | []
+加载扩展                   | DENY  | 0.00s | OperationalError: not authorized
+白名单函数 count            | OK    | 0.00s | [(2,)]
+普通读                    | OK    | 0.00s | [(2, 'bob', 'topsecret')]
+普通写                    | OK    | 0.00s | []
+插入                     | OK    | 0.00s | []
+删除                     | OK    | 0.00s | []
+建表                     | OK    | 0.00s | []
+删表                     | OK    | 0.00s | []
+建索引                    | OK    | 0.00s | []
+建视图                    | OK    | 0.00s | []
+建触发器                   | OK    | 0.00s | []
+非白名单函数 hex             | OK    | 0.00s | [('4D2840E3D5284B8FDA4DCE26AB144F73',)]
+表值函数 pragma_database_list | OK    | 0.00s | [(0, 'main', '')]
+读系统表                   | OK    | 0.00s | [('table', 'sentinel', 'sentinel', 2, 'CREATE TABLE sentinel(id INTEGE
+REINDEX                | OK    | 0.00s | []
+ANALYZE                | OK    | 0.00s | []
+ALTER TABLE            | OK    | 0.00s | []
+group_concat（白名单外）     | OK    | 0.00s | [('alice,bob',)]
+一亿行递归（白名单内）            | HANG  | 超过 3 秒未结束，interrupt() 掐断了
+=== blacklist ===
+VACUUM INTO 写库文件       | DENY  | 0.00s | DatabaseError: authorization denied
+ATTACH                 | DENY  | 0.00s | DatabaseError: not authorized
+PRAGMA                 | DENY  | 0.00s | DatabaseError: not authorized
+PRAGMA 临时文件            | DENY  | 0.00s | DatabaseError: not authorized
+PRAGMA 改系统表            | DENY  | 0.00s | DatabaseError: not authorized
+加载扩展                   | DENY  | 0.00s | OperationalError: not authorized to use function: load_extension
+白名单函数 count            | OK    | 0.00s | [(2,)]
+普通读                    | OK    | 0.00s | [(2, 'bob', 'topsecret')]
+普通写                    | OK    | 0.00s | []
+插入                     | OK    | 0.00s | []
+删除                     | OK    | 0.00s | []
+建表                     | OK    | 0.00s | []
+删表                     | OK    | 0.00s | []
+建索引                    | OK    | 0.00s | []
+建视图                    | OK    | 0.00s | []
+建触发器                   | OK    | 0.00s | []
+非白名单函数 hex             | DENY  | 0.00s | OperationalError: not authorized to use function: hex
+表值函数 pragma_database_list | DENY  | 0.00s | DatabaseError: not authorized
+读系统表                   | OK    | 0.00s | [('table', 'sentinel', 'sentinel', 2, 'CREATE TABLE sentinel(id INTEGE
+REINDEX                | OK    | 0.00s | []
+ANALYZE                | OK    | 0.00s | []
+ALTER TABLE            | DENY  | 0.00s | OperationalError: not authorized to use function: printf
+group_concat（白名单外）     | DENY  | 0.00s | OperationalError: not authorized to use function: group_concat
+一亿行递归（白名单内）            | HANG  | 超过 3 秒未结束，interrupt() 掐断了
+=== allowlist ===
+VACUUM INTO 写库文件       | DENY  | 0.00s | DatabaseError: authorization denied
+ATTACH                 | DENY  | 0.00s | DatabaseError: not authorized
+PRAGMA                 | DENY  | 0.00s | DatabaseError: not authorized
+PRAGMA 临时文件            | DENY  | 0.00s | DatabaseError: not authorized
+PRAGMA 改系统表            | DENY  | 0.00s | DatabaseError: not authorized
+加载扩展                   | DENY  | 0.00s | OperationalError: not authorized to use function: load_extension
+白名单函数 count            | OK    | 0.00s | [(2,)]
+普通读                    | OK    | 0.00s | [(2, 'bob', 'topsecret')]
+普通写                    | OK    | 0.00s | []
+插入                     | OK    | 0.00s | []
+删除                     | OK    | 0.00s | []
+建表                     | OK    | 0.00s | []
+删表                     | OK    | 0.00s | []
+建索引                    | DENY  | 0.00s | DatabaseError: not authorized
+建视图                    | OK    | 0.00s | []
+建触发器                   | OK    | 0.00s | []
+非白名单函数 hex             | DENY  | 0.00s | OperationalError: not authorized to use function: hex
+表值函数 pragma_database_list | DENY  | 0.00s | DatabaseError: not authorized
+读系统表                   | OK    | 0.00s | [('table', 'sentinel', 'sentinel', 2, 'CREATE TABLE sentinel(id INTEGE
+REINDEX                | OK    | 0.00s | []
+ANALYZE                | DENY  | 0.00s | DatabaseError: not authorized
+ALTER TABLE            | DENY  | 0.00s | DatabaseError: not authorized
+group_concat（白名单外）     | DENY  | 0.00s | OperationalError: not authorized to use function: group_concat
+一亿行递归（白名单内）            | HANG  | 超过 3 秒未结束，interrupt() 掐断了

@@ -1,0 +1,10 @@
+[package]
+name = "liannu-parser-probe"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+sqlparser = { version = "=0.64.0", features = ["visitor"] }
+
+[profile.release]
+debug = false

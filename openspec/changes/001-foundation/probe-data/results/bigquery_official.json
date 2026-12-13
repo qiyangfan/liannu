@@ -1,0 +1,479 @@
+[
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a IN (1, 2, 3)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a IS NULL",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a LIKE 'ab%'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t1 UNION SELECT a FROM t2",
+  "official": "不合法",
+  "official_msg": "Syntax error: Expected keyword ALL or keyword DISTINCT but got keyword SELECT [at 1:24]",
+  "exception": "com.google.zetasql.SqlException",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+  "official": "不合法",
+  "official_msg": "Syntax error: Expected keyword ALL or keyword DISTINCT but got keyword SELECT [at 1:28]",
+  "exception": "com.google.zetasql.SqlException",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+  "official": "不合法",
+  "official_msg": "EXCEPT must be followed by ALL, DISTINCT, or \"(\" [at 1:18]",
+  "exception": "com.google.zetasql.SqlException",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT COALESCE(a, 0) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT DISTINCT a FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t LIMIT 10 OFFSET 5",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CAST(a AS STRING) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT SAFE_CAST(a AS INT64) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM `project.dataset.table`",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT ARRAY[1, 2][OFFSET(0)]",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT STRUCT(1 AS a, 'x' AS b)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t WHERE a IN UNNEST([1, 2, 3])",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM UNNEST([1, 2, 3]) AS x",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "WITH RECURSIVE c AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM c WHERE n < 3) SELECT n FROM c",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT COUNTIF(a > 1) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t TABLESAMPLE SYSTEM (10 PERCENT)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t PIVOT(SUM(x) FOR y IN ('a', 'b'))",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM `dataset.table` WHERE _PARTITIONDATE = '2026-01-01'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t EXCEPT DISTINCT SELECT a FROM u",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT ANY_VALUE(a) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM INFORMATION_SCHEMA.TABLES",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM `region-us`.INFORMATION_SCHEMA.JOBS_BY_PROJECT",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "CALL dataset.proc(1)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "call"
+ },
+ {
+  "tag": "mr",
+  "sql": "EXPORT DATA OPTIONS(uri = 'gs://bucket/*.csv' OVERWRITE = true) AS SELECT * FROM t",
+  "official": "不合法",
+  "official_msg": "Syntax error: Expected \")\" but got keyword OVERWRITE [at 1:47]",
+  "exception": "com.google.zetasql.SqlException",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: ), found: OVERWRITE at Line: 1, Column: 47"
+ },
+ {
+  "tag": "mr",
+  "sql": "CREATE OR REPLACE TABLE t2 AS SELECT * FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "create_table"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT SLEEP(10)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "MERGE dataset.t USING u ON t.id = u.id WHEN MATCHED THEN UPDATE SET a = u.a",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "merge"
+ },
+ {
+  "tag": "mr",
+  "sql": "ALTER TABLE t ADD COLUMN c INT64",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "alter_table"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM EXTERNAL_QUERY('conn', 'SELECT 1')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "LOAD DATA OVERWRITE dataset.t FROM FILES (format = 'CSV', uris = ['gs://bucket/x.csv'])",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: `DATA` or an extension name after `LOAD`, found: OVERWRITE at Line: 1, Column: 11"
+ },
+ {
+  "tag": "mr",
+  "sql": "DECLARE x INT64",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "declare"
+ },
+ {
+  "tag": "mr",
+  "sql": "BEGIN TRANSACTION",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "starttransaction"
+ },
+ {
+  "tag": "mr",
+  "sql": "DROP TABLE t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "drop"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM t FOR UPDATE",
+  "official": "不合法",
+  "official_msg": "FOR UPDATE is not supported [at 1:17]",
+  "exception": "com.google.zetasql.SqlException",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "INSERT INTO dataset.t SELECT * FROM u",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "insert"
+ }
+]

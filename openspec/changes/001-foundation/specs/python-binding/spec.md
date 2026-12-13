@@ -1,0 +1,102 @@
+# Spec Delta
+
+## Purpose
+
+Python 包：让 Python 程序以原生扩展的形式使用引擎——接口与判定报告契约一一对应、异常分类明确、序列化结果与其他入口逐字节一致。
+
+## ADDED Requirements
+
+### Requirement: Python 接口与契约一一对应
+
+Python 包 SHALL 提供引擎、策略、过滤条件的构造，以及判定（check）与带行级过滤放行（guard）调用；返回值 SHALL 为带类型标注的不可变对象，字段与判定报告契约一一对应。guard 的放行结果 SHALL 只有「可执行」（产物 SQL 与参数名列表）与「拒绝」（判定报告）两种，拒绝结果 SHALL NOT 携带 SQL 文本。
+
+#### Scenario: 判定返回契约对象
+
+- **GIVEN** 已构造的引擎与策略，策略含保留前缀 `sys_`
+- **WHEN** 调用 check，输入 `SELECT * FROM sys_user`
+- **THEN** 返回对象的 verdict 为 BLOCKED，findings 中至少一项的 code 为 RESERVED_TABLE
+
+#### Scenario: 放行返回 PASS
+
+- **GIVEN** 已构造的引擎与策略
+- **WHEN** 调用 check，输入 `SELECT 1`
+- **THEN** 返回对象的 verdict 为 PASS，findings 为空
+
+#### Scenario: 报告对象带方言与档位
+
+- **GIVEN** 以方言 `mysql` 构造的引擎
+- **WHEN** 调用 check
+- **THEN** 返回对象的 dialect 为 `mysql`，dialect_tier 为 `certified`
+
+#### Scenario: 带行级过滤放行的两种结果
+
+- **GIVEN** 已构造的引擎与策略，过滤为「列 create_by 等于 1 个值」
+- **WHEN** 分别以 `SELECT * FROM goods` 与 `SELECT * FROM goods UNION SELECT * FROM goods` 调用 guard
+- **THEN** 前者的结果为可执行且含产物 SQL，后者的结果为拒绝、verdict 为 BLOCKED、findings 含 code 为 SCOPE_NOT_APPLIED 的一项，且不含任何 SQL 文本
+
+### Requirement: 序列化与其他入口一致
+
+Python 端对报告的序列化结果 SHALL 与命令行对同一输入、同一策略的 JSON 输出逐字节一致。
+
+#### Scenario: Python 与命令行输出一致
+
+- **GIVEN** 同一输入与同一策略
+- **WHEN** 分别经 Python 包序列化与命令行 JSON 输出
+- **THEN** 两份输出逐字节相同
+
+### Requirement: 异常分类
+
+非法输入（方言未登记、实验档未开启、上限非法、过滤参数非法）SHALL 抛出输入错误；策略非法 SHALL 抛出策略错误；引擎内部异常 SHALL 抛出引擎错误。三类异常均为常规异常的子类，SHALL NOT 以绕过常规异常捕获的形态抛出，也 SHALL NOT 在消息中暴露内部堆栈。
+
+#### Scenario: 未登记方言抛输入错误
+
+- **GIVEN** 以方言 `db2` 构造引擎
+- **WHEN** 执行构造
+- **THEN** 抛出输入错误，可被常规的「捕获异常」语句捕获
+
+#### Scenario: 实验档未开启抛输入错误
+
+- **GIVEN** 以方言 `oracle` 构造引擎且未声明允许实验档
+- **WHEN** 执行构造
+- **THEN** 抛出输入错误，说明该方言属于实验档
+
+#### Scenario: 非法策略抛策略错误
+
+- **GIVEN** 保留前缀清单含空串
+- **WHEN** 构造策略
+- **THEN** 抛出策略错误
+
+#### Scenario: 判定不抛异常
+
+- **GIVEN** 任意输入（含语法错误、超长、超深）
+- **WHEN** 调用 check
+- **THEN** 不抛异常，结果经返回对象的 verdict 与 findings 表达
+
+### Requirement: 包不依赖其他 SQL 解析库
+
+Python 包的运行时依赖 SHALL NOT 包含任何 SQL 解析库；包 SHALL 带类型标注信息，供类型检查器使用。
+
+#### Scenario: 依赖清单无解析库
+
+- **GIVEN** Python 包的依赖清单
+- **WHEN** 检查运行时依赖
+- **THEN** 不含任何 SQL 解析库
+
+### Requirement: 自检
+
+包 SHALL 提供自检函数：运行内置冒烟用例并返回是否通过与说明；自检过程 SHALL NOT 抛异常。
+
+#### Scenario: 自检通过
+
+- **WHEN** 调用自检函数
+- **THEN** 返回的通过标志为真，且过程不抛异常
+
+### Requirement: 判定期间不占用解释器锁
+
+判定与带行级过滤放行的计算期间 SHALL NOT 持有 Python 解释器锁，使多线程判定得以并行。
+
+#### Scenario: 多线程判定确实并行
+
+- **GIVEN** 8 个线程，各自对一批耗时约 5 毫秒的输入（未超限的深层嵌套查询）重复判定 20 次
+- **WHEN** 并发运行，并读取包内置的「同时在判定中的最大线程数」计数器（仅测试构建提供）
+- **THEN** 计数器不小于 2——若判定期间持有解释器锁，该计数器恒为 1

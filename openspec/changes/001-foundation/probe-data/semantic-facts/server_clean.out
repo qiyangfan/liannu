@@ -1,0 +1,60 @@
+就绪：PostgreSQL=1 MySQL=1（第 5 次探测）
+PostgreSQL 18.6 (Debian 18.6-1.pgdg12+2)
+MySQL 8.4.13；严格 sql_mode=ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION；宽松 sql_mode=STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
+A 无分组、HAVING 里只有聚合、选择列表也只有聚合
+   PostgreSQL | PREPARE
+   MySQL 严格| 接受
+   MySQL 宽松| 接受
+B 有分组、HAVING 里只有聚合（对照）
+   PostgreSQL | PREPARE
+   MySQL 严格| 接受
+   MySQL 宽松| 接受
+C ORDER BY 序号越界
+   PostgreSQL | ERROR:  ORDER BY position 3 is not in select list
+   MySQL 严格| ERROR 1054 (42S22) at line 1: Unknown column '3' in 'order clause'
+   MySQL 宽松| ERROR 1054 (42S22) at line 1: Unknown column '3' in 'order clause'
+D GROUP BY 序号越界
+   PostgreSQL | ERROR:  GROUP BY position 3 is not in select list
+   MySQL 严格| ERROR 1054 (42S22) at line 1: Unknown column '3' in 'group statement'
+   MySQL 宽松| ERROR 1054 (42S22) at line 1: Unknown column '3' in 'group statement'
+E GROUP BY 序号在范围内
+   PostgreSQL | ERROR:  column "t.y" must appear in the GROUP BY clause or be used in an aggregate function
+   MySQL 严格| ERROR 1055 (42000) at line 1: Expression #2 of SELECT list is not in GROUP BY clause and contains nonaggregate
+   MySQL 宽松| 接受
+F 无分组、HAVING 里是非聚合列
+   PostgreSQL | ERROR:  column "t.x" must appear in the GROUP BY clause or be used in an aggregate function
+   MySQL 严格| 接受
+   MySQL 宽松| 接受
+G DISTINCT 后按不在选择列表里的列排序
+   PostgreSQL | ERROR:  for SELECT DISTINCT, ORDER BY expressions must appear in select list
+   MySQL 严格| ERROR 3065 (HY000) at line 1: Expression #1 of ORDER BY clause is not in SELECT list, references column 'testd
+   MySQL 宽松| 接受
+H WHERE 里用输出别名
+   PostgreSQL | ERROR:  column "z" does not exist
+   MySQL 严格| ERROR 1054 (42S22) at line 1: Unknown column 'z' in 'where clause'
+   MySQL 宽松| ERROR 1054 (42S22) at line 1: Unknown column 'z' in 'where clause'
+I HAVING 里用输出别名
+   PostgreSQL | ERROR:  column "n" does not exist
+   MySQL 严格| 接受
+   MySQL 宽松| 接受
+J GROUP BY 里用输出别名
+   PostgreSQL | PREPARE
+   MySQL 严格| 接受
+   MySQL 宽松| 接受
+K 名字两义时分组按输入列
+   PostgreSQL | ERROR:  column "t.x" must appear in the GROUP BY clause or be used in an aggregate function
+   MySQL 严格| ERROR 1052 (23000) at line 1: Column 'y' in group statement is ambiguous
+   MySQL 宽松| ERROR 1052 (23000) at line 1: Column 'y' in group statement is ambiguous
+K2 名字与唯一的输入列同名时分组按谁
+   PostgreSQL | ERROR:  column "t.x" must appear in the GROUP BY clause or be used in an aggregate function
+   MySQL 严格| ERROR 1055 (42000) at line 1: Expression #1 of SELECT list is not in GROUP BY clause and contains nonaggregate
+   MySQL 宽松| 接受
+L 选择列表有未分组的列
+   PostgreSQL | ERROR:  column "t.y" must appear in the GROUP BY clause or be used in an aggregate function
+   MySQL 严格| ERROR 1055 (42000) at line 1: Expression #2 of SELECT list is not in GROUP BY clause and contains nonaggregate
+   MySQL 宽松| 接受
+M 主键函数依赖
+   PostgreSQL | PREPARE
+   MySQL 严格| 接受
+   MySQL 宽松| 接受
+临时容器已删除

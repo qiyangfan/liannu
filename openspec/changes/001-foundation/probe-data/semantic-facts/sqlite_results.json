@@ -1,0 +1,122 @@
+{
+ "group_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "group_ordinal": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "group_same_expr": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "group_non_selected": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "select_ungrouped": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "fd_pk": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "order_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "order_ordinal": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "distinct_order_non_selected": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "having_agg_no_group": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "HAVING clause on a non-aggregate query",
+  "version": "SQLite 3.53.2"
+ },
+ "having_nonagg_no_group": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "HAVING clause on a non-aggregate query",
+  "version": "SQLite 3.53.2"
+ },
+ "where_alias_input_absent": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "having_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "group_alias_input_conflict": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "union_col_count": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "SELECTs to the left and right of UNION do not have the same number of result columns",
+  "version": "SQLite 3.53.2"
+ },
+ "fd_join": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "fd_subquery": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "where_alias_input_exists": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "group_alias_input_conflict_single": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ },
+ "order_alias_input_conflict": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "SQLite 3.53.2"
+ }
+}

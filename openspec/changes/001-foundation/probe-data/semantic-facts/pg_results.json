@@ -1,0 +1,134 @@
+{
+ "group_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "group_ordinal": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "group_same_expr": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "group_non_selected": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "select_ungrouped": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"t.y\" must appear in the GROUP BY clause or be used in an aggregate function",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "fd_pk": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "order_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "order_ordinal": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "distinct_order_non_selected": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  for SELECT DISTINCT, ORDER BY expressions must appear in select list",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "having_agg_no_group": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"t.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "having_nonagg_no_group": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"t.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "where_alias_input_absent": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"z\" does not exist",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "having_alias": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"n\" does not exist",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "group_alias_input_conflict": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"t.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "union_col_count": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  each UNION query must have the same number of columns",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "fd_join": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"u.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "fd_subquery": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"s.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "where_alias_input_exists": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "group_alias_input_conflict_single": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"t.x\" must appear in the GROUP BY clause or be used in an aggregate function",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "order_alias_input_conflict": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "unquoted_name_case": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "PREPARE",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ },
+ "quoted_name_exact": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "ERROR:  column \"PK\" does not exist",
+  "version": "18.6 (Debian 18.6-1.pgdg12+2)"
+ }
+}
