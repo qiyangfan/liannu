@@ -1,0 +1,302 @@
+//! 引擎门面：构造与 check / guard 两个方法，把各层串成管线（code-design 3.1 / 3.4）。
+
+use sqlparser::ast::Statement;
+
+use crate::dialect::{Dialect, Tier};
+use crate::error::{EngineError, GuardError, InputError};
+use crate::model::StatementModel;
+use crate::parse::gate::{parse_gate, Limits, Parsed};
+use crate::parse::render;
+use crate::policy::Policy;
+use crate::report::{
+    Code, Finding, Guarded, Params, Report, RowFilter, Span, StatementInfo, TableRef, Verdict,
+};
+use crate::rules;
+use crate::scope::{self, Qualifier, ScopeReason};
+
+/// 引擎选项：实验档开关与上限。
+#[derive(Debug, Clone)]
+pub struct EngineOptions {
+    /// 实验档方言须显式开启（design.md D10；002 将取消此开关）。
+    pub enable_experimental: bool,
+    /// 语法树深度上限（预扫描与语法树两层共用；默认 32）。
+    pub max_depth: u32,
+    /// 输入字节长度上限（默认 64 KiB）。
+    pub max_length: usize,
+}
+
+impl Default for EngineOptions {
+    fn default() -> Self {
+        Self {
+            enable_experimental: false,
+            max_depth: 32,
+            max_length: 64 * 1024,
+        }
+    }
+}
+
+/// 引擎：构造后不变（判定确定性，红线 3）。
+pub struct Engine {
+    dialect: Dialect,
+    tier: Tier,
+    limits: Limits,
+}
+
+impl Engine {
+    /// 构造：方言校验、实验档显式开启、上限校验（深度上限小于 1、长度上限为 0
+    /// 均为输入错误；最大整数合法）。
+    pub fn new(dialect: Dialect, options: EngineOptions) -> Result<Engine, InputError> {
+        let pack = dialect.pack();
+        if pack.tier == Tier::Experimental && !options.enable_experimental {
+            return Err(InputError::new(format!(
+                "dialect \"{dialect}\" is experimental; pass enable_experimental to use it"
+            )));
+        }
+        if options.max_depth < 1 {
+            return Err(InputError::new(
+                "max_depth must be at least 1 (the maximum integer is legal)",
+            ));
+        }
+        if options.max_length == 0 {
+            return Err(InputError::new(
+                "max_length must be a positive number of bytes",
+            ));
+        }
+        Ok(Engine {
+            dialect,
+            tier: pack.tier,
+            limits: Limits {
+                max_length: options.max_length,
+                max_depth: options.max_depth,
+            },
+        })
+    }
+
+    /// 判定：SQL 文本能引起的一切结果都在 `Report` 里，不返回 `Result`。
+    pub fn check(&self, sql: &str, policy: &Policy) -> Report {
+        let parsed = parse_gate(sql, self.dialect, &self.limits);
+        let (models, findings) = self.run_rules(&parsed, policy);
+        self.build_report(sql, &models, findings)
+    }
+
+    /// 带行级过滤放行：只有「可执行」与「拒绝」两种结果（ADR-0005）。
+    /// 拒绝的结果里没有 SQL 文本；「没过滤却拿到可执行 SQL」在类型上不存在。
+    /// 调用通道的错误区分两类（code-design 3.5）：调用方给错参数走 `Input`，
+    /// 引擎自身不变量被破坏（产物自检失败）走 `Engine`。
+    pub fn guard(
+        &self,
+        sql: &str,
+        policy: &Policy,
+        filter: &RowFilter,
+    ) -> Result<Guarded, GuardError> {
+        // ⓪ 过滤参数校验：非法参数报输入错误，不产出 SQL 文本
+        filter.validate().map_err(GuardError::Input)?;
+        // ① 同 check 的解析门；② 判定不是 PASS → Blocked，报告与直接判定逐字节相同
+        let parsed = parse_gate(sql, self.dialect, &self.limits);
+        let (models, mut findings) = self.run_rules(&parsed, policy);
+        if !findings.is_empty() {
+            let report = self.build_report(sql, &models, findings);
+            return Ok(Guarded::Blocked(Box::new(report)));
+        }
+        // ③ scope::why_not：注入不了 → 报告追加 SCOPE_NOT_APPLIED → Blocked
+        let Some(reason) = scope::why_not(&models) else {
+            return self.inject_and_selfcheck(sql, policy, &parsed, &models, filter);
+        };
+        findings.push(Finding::new(
+            Code::ScopeNotApplied,
+            0,
+            scope::scope_finding_params(reason),
+        ));
+        let report = self.build_report(sql, &models, findings);
+        Ok(Guarded::Blocked(Box::new(report)))
+    }
+
+    /// ④ 注入计划 → ⑤ 渲染 → ⑥ 产物自检（code-design 3.4）。
+    fn inject_and_selfcheck(
+        &self,
+        sql: &str,
+        policy: &Policy,
+        parsed: &Parsed,
+        models: &[StatementModel],
+        filter: &RowFilter,
+    ) -> Result<Guarded, GuardError> {
+        let (stmt, model) = parsed
+            .statements
+            .first()
+            .cloned()
+            .expect("why_not passed means at least one statement");
+        let alias = render::main_table_alias(&stmt).map(|pi| Qualifier {
+            text: pi.value,
+            quote_style: pi.quote_style,
+        });
+        let plan = scope::plan(&model, alias, self.dialect.pack().ident_quote, filter);
+        // ⑤ 渲染产物（scope::why_not 已排除不可注入形态；此处 None 按 fail-closed 拒绝）
+        let Some(product_sql) = render::render(&stmt, &plan) else {
+            let findings = vec![Finding::new(
+                Code::ScopeNotApplied,
+                0,
+                scope::scope_finding_params(ScopeReason::UnsupportedBody),
+            )];
+            return Ok(Guarded::Blocked(Box::new(
+                self.build_report(sql, models, findings),
+            )));
+        };
+        // ⑥ 产物自检：对产物再判定一次；不是 PASS，或语句类型与表引用变了
+        //    → 引擎错误，不交出 SQL
+        let recheck = self.check(&product_sql, policy);
+        let recheck_parsed = parse_gate(&product_sql, self.dialect, &self.limits);
+        let (recheck_models, recheck_findings) = self.run_rules(&recheck_parsed, policy);
+        let equivalent = recheck_findings.is_empty()
+            && recheck.verdict == Verdict::Pass
+            && recheck_models.len() == models.len()
+            && same_statements(models, &recheck_models)
+            && same_tables(models, &recheck_models);
+        if !equivalent {
+            return Err(GuardError::Engine(EngineError::new(
+                "product self-check failed: the guarded SQL did not re-verify as equivalent",
+            )));
+        }
+        Ok(Guarded::Execute {
+            sql: product_sql,
+            params: plan.params,
+        })
+    }
+
+    /// 解析门产物 + 七条规则：models 与 findings 一起返回（guard 需要区分
+    /// 「判定已拦」与「判定通过但注入不了」两种拒绝）。
+    fn run_rules(&self, parsed: &Parsed, policy: &Policy) -> (Vec<StatementModel>, Vec<Finding>) {
+        if !parsed.findings.is_empty() {
+            return (Vec::new(), parsed.findings.clone());
+        }
+        let models: Vec<StatementModel> =
+            parsed.statements.iter().map(|(_, m)| m.clone()).collect();
+        let mut findings = Vec::new();
+        for model in &models {
+            rules::judge(model, policy, &mut findings);
+        }
+        (models, findings)
+    }
+
+    fn build_report(
+        &self,
+        sql: &str,
+        models: &[StatementModel],
+        mut findings: Vec<Finding>,
+    ) -> Report {
+        // 位置回填：行列号按输入文本换算（取不到位置的项保持省略）
+        map_positions(&mut findings, sql);
+        let infos: Vec<StatementInfo> = models
+            .iter()
+            .enumerate()
+            .map(|(i, m)| StatementInfo {
+                index: i,
+                kind: m.kind.word(),
+                readonly: m.kind.readonly(),
+            })
+            .collect();
+        let main_table = models
+            .first()
+            .and_then(|m| m.main_table.as_ref())
+            .map(public_table_ref);
+        let tables: Vec<TableRef> = models
+            .iter()
+            .flat_map(|m| m.tables.iter())
+            .map(public_table_ref)
+            .collect();
+        Report::build(self.dialect, self.tier, infos, main_table, tables, findings)
+    }
+}
+
+/// 语句类型集合一致（报告的 statements 字段逐项相等）。
+fn same_statements(a: &[StatementModel], b: &[StatementModel]) -> bool {
+    a.iter().zip(b.iter()).all(|(x, y)| {
+        x.kind == y.kind
+            && x.queries
+                .iter()
+                .zip(y.queries.iter())
+                .all(|(qx, qy)| qx.body == qy.body)
+    })
+}
+
+/// 表引用集合一致（schema、名字、种类逐项相等；顺序一致——先序遍历稳定）。
+fn same_tables(a: &[StatementModel], b: &[StatementModel]) -> bool {
+    a.iter().zip(b.iter()).all(|(x, y)| x.tables == y.tables)
+}
+
+fn public_table_ref(t: &crate::model::TableRef) -> TableRef {
+    TableRef {
+        schema: t.schema.as_ref().map(|s| s.text.clone()),
+        name: t.name.text.clone(),
+        kind: match t.kind {
+            crate::model::TableKind::Base => crate::report::TableKind::Base,
+            crate::model::TableKind::Cte => crate::report::TableKind::Cte,
+            crate::model::TableKind::Function => crate::report::TableKind::Function,
+        },
+    }
+}
+
+/// 字节偏移回填：解析器给的行列按「字符」计（从 1 起），这里按字符表换算成
+/// 字节偏移；换算越界或行列非法的位置整段丢弃（取不到就不给，绝不给错位置）。
+fn map_positions(findings: &mut [Finding], sql: &str) {
+    let chars: Vec<char> = sql.chars().collect();
+    let byte_offsets: Vec<usize> = chars
+        .iter()
+        .scan(0usize, |acc, c| {
+            let offset = *acc;
+            *acc += c.len_utf8();
+            Some(offset)
+        })
+        .collect();
+    let line_start_chars: Vec<usize> = std::iter::once(0)
+        .chain(
+            chars
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| **c == '\n')
+                .map(|(i, _)| i + 1),
+        )
+        .collect();
+    for finding in findings.iter_mut() {
+        let Some(span) = &mut finding.location else {
+            continue;
+        };
+        let (Some(s), Some(e)) = (
+            byte_offset(
+                &byte_offsets,
+                &line_start_chars,
+                span.start.line,
+                span.start.column,
+            ),
+            byte_offset(
+                &byte_offsets,
+                &line_start_chars,
+                span.end.line,
+                span.end.column,
+            ),
+        ) else {
+            finding.location = None;
+            continue;
+        };
+        span.start.offset = s;
+        span.end.offset = e;
+    }
+}
+
+fn byte_offset(
+    byte_offsets: &[usize],
+    line_start_chars: &[usize],
+    line: usize,
+    column: usize,
+) -> Option<usize> {
+    if line == 0 || column == 0 {
+        return None;
+    }
+    let line_index = line.checked_sub(1)?;
+    let start_char = *line_start_chars.get(line_index)?;
+    let char_index = start_char.checked_add(column.checked_sub(1)?)?;
+    byte_offsets.get(char_index).copied()
+}
+
+// Statement 与 Span 只在测试里直接用到时才需要导入；这里保留 Params 的引用供后续扩展。
+#[allow(unused)]
+fn _assert_types(_: Params, _: Span, _: &Statement) {}

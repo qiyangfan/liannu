@@ -1,0 +1,307 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Report",
+  "description": "判定报告。verdict 与 code 由 findings 派生（`build` 是唯一写入点）。",
+  "type": "object",
+  "properties": {
+    "code": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Code"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "contract_version": {
+      "type": "string"
+    },
+    "dialect": {
+      "$ref": "#/$defs/Dialect"
+    },
+    "dialect_tier": {
+      "$ref": "#/$defs/Tier"
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Finding"
+      }
+    },
+    "main_table": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TableRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "statement_count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "statements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/StatementInfo"
+      }
+    },
+    "tables": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TableRef"
+      }
+    },
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    }
+  },
+  "required": [
+    "contract_version",
+    "engine_version",
+    "dialect",
+    "dialect_tier",
+    "verdict",
+    "reason",
+    "statement_count",
+    "statements",
+    "tables",
+    "findings"
+  ],
+  "$defs": {
+    "Code": {
+      "description": "问题码表（固定 12 个；同一主版本内已有码不改义，新增码属兼容变更）。",
+      "type": "string",
+      "enum": [
+        "PARSE_ERROR",
+        "DEPTH_EXCEEDED",
+        "SQL_TOO_LARGE",
+        "EMPTY_STATEMENT",
+        "BLOCKED_ROOT",
+        "BLOCKED_INTO",
+        "BLOCKED_NODE",
+        "BLOCKED_LOCK",
+        "FORBIDDEN_FUNC",
+        "CROSS_SCHEMA",
+        "RESERVED_TABLE",
+        "SCOPE_NOT_APPLIED"
+      ]
+    },
+    "Dialect": {
+      "description": "14 种方言。认证档两个（PostgreSQL、MySQL），实验档十二个。",
+      "type": "string",
+      "enum": [
+        "postgres",
+        "mysql",
+        "oracle",
+        "mssql",
+        "sqlite",
+        "clickhouse",
+        "duckdb",
+        "snowflake",
+        "bigquery",
+        "redshift",
+        "hive",
+        "spark",
+        "databricks",
+        "teradata"
+      ]
+    },
+    "Finding": {
+      "description": "问题项：码、级别、英文 message、语句序号、params；位置与修正提示尽力提供。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "statement": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "suggestion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "message",
+        "statement",
+        "params"
+      ]
+    },
+    "ParamValue": {
+      "description": "params 的取值。整数用于个数与上限；其余一律字符串。",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        }
+      ]
+    },
+    "Position": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "offset": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "line",
+        "column",
+        "offset"
+      ]
+    },
+    "Severity": {
+      "description": "问题的两种级别。由码派生，不单独赋值；错误级只出现在 ERROR 报告里，\n拦截级只出现在 BLOCKED 报告里。",
+      "oneOf": [
+        {
+          "description": "拦截：判定通道给出了明确的拒绝结论。",
+          "type": "string",
+          "const": "block"
+        },
+        {
+          "description": "错误：引擎无法完成分析（解析失败、超限、超长）。",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "Span": {
+      "description": "位置：行号与列号从 1 起、字节偏移从 0 起；起点含、终点不含。\n取不到就不序列化（`skip_serializing_if`），绝不给错位置。",
+      "type": "object",
+      "properties": {
+        "end": {
+          "$ref": "#/$defs/Position"
+        },
+        "start": {
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ]
+    },
+    "StatementInfo": {
+      "description": "语句信息：序号、类型词表、是否只读。词表见 code-design 2.1\n（query / set_operation / subquery / insert / update / delete / merge / values / ddl / other）。",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string"
+        },
+        "readonly": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "index",
+        "kind",
+        "readonly"
+      ]
+    },
+    "TableKind": {
+      "type": "string",
+      "enum": [
+        "base",
+        "cte",
+        "function"
+      ]
+    },
+    "TableRef": {
+      "description": "表引用（报告形态）：schema 缺省时省略；kind 取 base / cte / function。",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/TableKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "schema": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ]
+    },
+    "Tier": {
+      "description": "方言档位。002 将以证据等级取代两档（ADR-0008）。",
+      "type": "string",
+      "enum": [
+        "certified",
+        "experimental"
+      ]
+    },
+    "Verdict": {
+      "description": "三态判定结论。没有问题项为 PASS；存在拦截类问题项为 BLOCKED；\n存在错误类问题项为 ERROR；ERROR 优先于 BLOCKED。",
+      "type": "string",
+      "enum": [
+        "PASS",
+        "BLOCKED",
+        "ERROR"
+      ]
+    }
+  }
+}

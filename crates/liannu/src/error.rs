@@ -70,3 +70,23 @@ impl fmt::Display for EngineError {
 }
 
 impl std::error::Error for EngineError {}
+
+/// `guard` 的调用通道错误：两种来源都按 code-design 3.5 的错误模型区分。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuardError {
+    /// 调用方给错参数（过滤列名或值数量非法）。
+    Input(InputError),
+    /// 引擎自身不变量被破坏（产物自检失败）。
+    Engine(EngineError),
+}
+
+impl fmt::Display for GuardError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GuardError::Input(e) => write!(f, "{e}"),
+            GuardError::Engine(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for GuardError {}

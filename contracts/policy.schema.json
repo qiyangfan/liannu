@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PolicyDoc",
+  "description": "调用方给的原样文档，可序列化（contracts/policy.schema.json 由它生成）。",
+  "type": "object",
+  "properties": {
+    "allowed_schemas": {
+      "description": "缺省（None）＝不校验；空清单＝全部拒绝带 schema 的表引用。",
+      "type": [
+        "array",
+        "null"
+      ],
+      "default": null,
+      "items": {
+        "type": "string"
+      }
+    },
+    "forbidden_functions": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "reserved_schemas": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "reserved_table_names": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "reserved_table_prefixes": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "use_dialect_defaults": {
+      "description": "缺省为 true：方言通用默认清单与调用方清单合并生效。",
+      "type": "boolean",
+      "default": true
+    }
+  }
+}

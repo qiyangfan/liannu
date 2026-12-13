@@ -1,0 +1,155 @@
+//! 防火墙——保留表：末段精确名、保留前缀、保留 schema、CTE 遮蔽、
+//! 不带 schema 的系统表（前缀）。拒绝清单一律折叠小写比对（带引号也折叠）。
+
+use crate::model::StatementModel;
+use crate::policy::Policy;
+use crate::report::{Code, Finding, Params};
+
+pub(crate) fn check(model: &StatementModel, policy: &Policy, out: &mut Vec<Finding>) {
+    for table in &model.tables {
+        // CTE 遮蔽：引用命中 CTE 别名时不是表，保留表规则不适用
+        if table.schema.is_none()
+            && (table.kind == crate::model::TableKind::Cte || model.is_cte(&table.name.text))
+        {
+            continue;
+        }
+        if let Some(hit) = policy.hit_reserved_table(table) {
+            let mut params: Params = Params::new();
+            params.insert("table".to_string(), hit.into());
+            let mut finding = Finding::new(Code::ReservedTable, 0, params);
+            if let Some(loc) = table.name.span {
+                finding = finding.with_location(crate::rules::func::span_from(loc));
+            }
+            out.push(finding);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapt::build_model;
+    use crate::dialect::Dialect;
+    use crate::policy::{Policy, PolicyDoc};
+    use sqlparser::parser::Parser;
+
+    fn check_sql(sql: &str, doc: PolicyDoc, dialect: Dialect) -> Vec<String> {
+        let dialect_parser = dialect.parser();
+        let stmt = Parser::parse_sql(dialect_parser, sql)
+            .expect("parses")
+            .into_iter()
+            .next()
+            .expect("one statement");
+        let model = build_model(&stmt);
+        let policy = Policy::new(doc, dialect).expect("policy");
+        let mut out = Vec::new();
+        check(&model, &policy, &mut out);
+        out.iter()
+            .map(|f| {
+                f.params
+                    .get("table")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bare_and_prefixed_names() {
+        let doc = PolicyDoc {
+            use_dialect_defaults: false,
+            reserved_table_names: vec!["user_memory".to_string()],
+            reserved_table_prefixes: vec!["chat_".to_string()],
+            ..Default::default()
+        };
+        assert_eq!(
+            check_sql("SELECT * FROM user_memory", doc.clone(), Dialect::Postgres),
+            vec!["user_memory"]
+        );
+        assert_eq!(
+            check_sql("SELECT * FROM chat_history", doc.clone(), Dialect::Postgres),
+            vec!["chat_history"]
+        );
+        assert!(check_sql("SELECT * FROM orders", doc, Dialect::Postgres).is_empty());
+    }
+
+    #[test]
+    fn cte_shadows_reserved_name() {
+        let doc = PolicyDoc {
+            use_dialect_defaults: false,
+            reserved_table_names: vec!["sys_user".to_string()],
+            ..Default::default()
+        };
+        // CTE 别名遮蔽同名表：引用的是 CTE，不是表
+        assert!(check_sql(
+            "WITH sys_user AS (SELECT 1) SELECT * FROM sys_user",
+            doc.clone(),
+            Dialect::Postgres
+        )
+        .is_empty());
+        // 带 schema 的引用不受 CTE 遮蔽：是真实的表，照样拦（params 带命中的表名）
+        assert_eq!(
+            check_sql(
+                "WITH sys_user AS (SELECT 1) SELECT * FROM public.sys_user",
+                doc,
+                Dialect::Postgres
+            ),
+            vec!["sys_user"]
+        );
+    }
+
+    #[test]
+    fn reserved_schema_and_quoted_fold() {
+        let doc = PolicyDoc {
+            use_dialect_defaults: false,
+            reserved_schemas: vec!["rag".to_string()],
+            ..Default::default()
+        };
+        assert_eq!(
+            check_sql(
+                "SELECT * FROM rag.query_history",
+                doc.clone(),
+                Dialect::Postgres
+            ),
+            vec!["rag.query_history"]
+        );
+        // 带引号也折叠（拒绝清单方向）
+        assert_eq!(
+            check_sql(
+                "SELECT * FROM \"RAG\".\"QueryHistory\"",
+                doc,
+                Dialect::Postgres
+            ),
+            vec!["RAG.QueryHistory"]
+        );
+    }
+
+    #[test]
+    fn postgres_system_table_prefix_on_bare_names() {
+        let doc = PolicyDoc::default();
+        // 方言默认：pg_ 前缀（不带 schema 限定的系统表）
+        assert_eq!(
+            check_sql("SELECT * FROM pg_class", doc.clone(), Dialect::Postgres),
+            vec!["pg_class"]
+        );
+        // pg_catalog 保留 schema（保留前缀对限定名的名字段同样生效，params 带名字段）
+        assert_eq!(
+            check_sql("SELECT * FROM pg_catalog.pg_class", doc, Dialect::Postgres),
+            vec!["pg_class"]
+        );
+    }
+
+    #[test]
+    fn mysql_backtick_fold() {
+        let doc = PolicyDoc {
+            use_dialect_defaults: false,
+            reserved_table_names: vec!["user_memory".to_string()],
+            ..Default::default()
+        };
+        assert_eq!(
+            check_sql("SELECT * FROM `USER_MEMORY`", doc, Dialect::Mysql),
+            vec!["USER_MEMORY"]
+        );
+    }
+}

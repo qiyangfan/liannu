@@ -1,0 +1,511 @@
+//! 判定报告契约：三态、码表、全量问题项与规范序列化（ADR-0002）。
+//!
+//! 序列化确定性（红线 3）：字段顺序取结构体声明顺序，params 用有序容器，
+//! 不含时间、耗时、路径等随调用变化的字段；数值只用整数，没有浮点数。
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::to_string;
+
+use crate::dialect::{Dialect, Tier};
+
+/// 问题的两种级别。由码派生，不单独赋值；错误级只出现在 ERROR 报告里，
+/// 拦截级只出现在 BLOCKED 报告里。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    /// 拦截：判定通道给出了明确的拒绝结论。
+    Block,
+    /// 错误：引擎无法完成分析（解析失败、超限、超长）。
+    Error,
+}
+
+/// 三态判定结论。没有问题项为 PASS；存在拦截类问题项为 BLOCKED；
+/// 存在错误类问题项为 ERROR；ERROR 优先于 BLOCKED。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum Verdict {
+    Pass,
+    Blocked,
+    Error,
+}
+
+/// 问题码表（固定 12 个；同一主版本内已有码不改义，新增码属兼容变更）。
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Code {
+    // 错误级：引擎无法完成分析。
+    ParseError,
+    DepthExceeded,
+    SqlTooLarge,
+    // 拦截级：判定通道给出的明确拒绝。
+    EmptyStatement,
+    BlockedRoot,
+    BlockedInto,
+    BlockedNode,
+    BlockedLock,
+    ForbiddenFunc,
+    CrossSchema,
+    ReservedTable,
+    ScopeNotApplied,
+}
+
+impl Code {
+    /// 新增码时编译器强制在这里归类。
+    pub fn severity(self) -> Severity {
+        match self {
+            Code::ParseError | Code::DepthExceeded | Code::SqlTooLarge => Severity::Error,
+            Code::EmptyStatement
+            | Code::BlockedRoot
+            | Code::BlockedInto
+            | Code::BlockedNode
+            | Code::BlockedLock
+            | Code::ForbiddenFunc
+            | Code::CrossSchema
+            | Code::ReservedTable
+            | Code::ScopeNotApplied => Severity::Block,
+        }
+    }
+
+    /// 规则族序号，决定同一语句内问题项的先后：非只读根、SELECT INTO、嵌套写节点、
+    /// 行锁子句、禁止函数、保留表、schema 作用域、行级过滤未注入。
+    pub fn family(self) -> u8 {
+        match self {
+            Code::ParseError | Code::DepthExceeded | Code::SqlTooLarge | Code::EmptyStatement => 0,
+            Code::BlockedRoot => 1,
+            Code::BlockedInto => 2,
+            Code::BlockedNode => 3,
+            Code::BlockedLock => 4,
+            Code::ForbiddenFunc => 5,
+            Code::ReservedTable => 6,
+            Code::CrossSchema => 7,
+            Code::ScopeNotApplied => 8,
+        }
+    }
+
+    /// 供 reason 文本用的「码: 明细」明细。明细取 params 里最自然的主体；
+    /// 供程序判断的字段始终是 code 与 params，reason 只进日志与审计。
+    fn reason_detail(self, params: &Params) -> Option<String> {
+        match self {
+            Code::ParseError
+            | Code::DepthExceeded
+            | Code::SqlTooLarge
+            | Code::EmptyStatement
+            | Code::BlockedInto => None,
+            Code::BlockedRoot
+            | Code::BlockedNode
+            | Code::BlockedLock
+            | Code::ForbiddenFunc
+            | Code::CrossSchema
+            | Code::ReservedTable
+            | Code::ScopeNotApplied => {
+                for key in ["lock", "function", "schema", "table", "kind", "reason"] {
+                    if let Some(ParamValue::Str(s)) = params.get(key) {
+                        return Some(s.clone());
+                    }
+                }
+                None
+            }
+        }
+    }
+
+    /// 英文 message（由 code 与 params 渲染）；suggestion 一并给出。
+    pub(crate) fn render(self, params: &Params) -> (String, Option<String>) {
+        match self {
+            Code::ParseError => {
+                let detail = params
+                    .get("detail")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                (
+                    format!("Failed to parse the input as SQL: {detail}"),
+                    Some("Check the statement syntax and the dialect.".to_string()),
+                )
+            }
+            Code::DepthExceeded => {
+                let limit = params
+                    .get("limit")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or_default();
+                (
+                    format!("Statement nesting exceeds the depth limit of {limit}."),
+                    Some("Reduce the nesting depth of the query.".to_string()),
+                )
+            }
+            Code::SqlTooLarge => {
+                let limit = params
+                    .get("limit")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or_default();
+                (
+                    format!("Input exceeds the maximum length of {limit} bytes."),
+                    Some("Split the input or reduce its size.".to_string()),
+                )
+            }
+            Code::EmptyStatement => (
+                "The input contains no SQL statements (only whitespace or comments).".to_string(),
+                None,
+            ),
+            Code::BlockedRoot => {
+                let kind = params
+                    .get("kind")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                (
+                    format!(
+                        "Only read-only queries are allowed; the statement kind is \"{kind}\"."
+                    ),
+                    Some("Rewrite the statement as a read-only query.".to_string()),
+                )
+            }
+            Code::BlockedInto => (
+                "SELECT INTO is not allowed in a read-only query.".to_string(),
+                Some("Remove the INTO clause.".to_string()),
+            ),
+            Code::BlockedNode => {
+                let kind = params
+                    .get("kind")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                (
+                    format!("A data-modifying statement (kind: {kind}) is nested inside a read-only query."),
+                    Some("Run data-modifying statements outside the read-only channel.".to_string()),
+                )
+            }
+            Code::BlockedLock => {
+                let lock = params
+                    .get("lock")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                (
+                    format!(
+                        "Row-level locking clause \"{lock}\" is not allowed in a read-only query."
+                    ),
+                    Some("Remove the locking clause.".to_string()),
+                )
+            }
+            Code::ForbiddenFunc => {
+                let function = params
+                    .get("function")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                (
+                    format!("Function \"{function}\" is not allowed."),
+                    Some(format!("Remove the call to {function}.")),
+                )
+            }
+            Code::CrossSchema => {
+                let schema = params
+                    .get("schema")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                (
+                    format!("Schema \"{schema}\" is not in the allowed schema list."),
+                    Some("Use a schema allowed by the policy or extend the policy.".to_string()),
+                )
+            }
+            Code::ReservedTable => {
+                let table = params
+                    .get("table")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                (
+                    format!("Table \"{table}\" is reserved by the policy."),
+                    Some("Use a non-reserved table or adjust the policy.".to_string()),
+                )
+            }
+            Code::ScopeNotApplied => {
+                let reason = params
+                    .get("reason")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                (format!("The row filter cannot be applied: {reason}."), None)
+            }
+        }
+    }
+}
+
+/// 问题项 params：键有序（逐字节稳定）；值只用字符串与整数，没有浮点数。
+pub type Params = BTreeMap<String, ParamValue>;
+
+/// params 的取值。整数用于个数与上限；其余一律字符串。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum ParamValue {
+    Str(String),
+    Int(i64),
+}
+
+impl ParamValue {
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            ParamValue::Str(s) => Some(s),
+            ParamValue::Int(_) => None,
+        }
+    }
+
+    pub fn as_i64(&self) -> Option<i64> {
+        match self {
+            ParamValue::Int(i) => Some(*i),
+            ParamValue::Str(_) => None,
+        }
+    }
+}
+
+impl From<&str> for ParamValue {
+    fn from(value: &str) -> Self {
+        ParamValue::Str(value.to_string())
+    }
+}
+
+impl From<String> for ParamValue {
+    fn from(value: String) -> Self {
+        ParamValue::Str(value)
+    }
+}
+
+impl From<i64> for ParamValue {
+    fn from(value: i64) -> Self {
+        ParamValue::Int(value)
+    }
+}
+
+impl From<usize> for ParamValue {
+    fn from(value: usize) -> Self {
+        ParamValue::Int(value as i64)
+    }
+}
+
+impl From<u32> for ParamValue {
+    fn from(value: u32) -> Self {
+        ParamValue::Int(value as i64)
+    }
+}
+
+/// 位置：行号与列号从 1 起、字节偏移从 0 起；起点含、终点不含。
+/// 取不到就不序列化（`skip_serializing_if`），绝不给错位置。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Span {
+    pub start: Position,
+    pub end: Position,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Position {
+    pub line: usize,
+    pub column: usize,
+    pub offset: usize,
+}
+
+/// 语句信息：序号、类型词表、是否只读。词表见 code-design 2.1
+/// （query / set_operation / subquery / insert / update / delete / merge / values / ddl / other）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct StatementInfo {
+    pub index: usize,
+    pub kind: &'static str,
+    pub readonly: bool,
+}
+
+/// 表引用（报告形态）：schema 缺省时省略；kind 取 base / cte / function。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TableRef {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
+    pub name: String,
+    pub kind: TableKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum TableKind {
+    Base,
+    Cte,
+    Function,
+}
+
+/// 问题项：码、级别、英文 message、语句序号、params；位置与修正提示尽力提供。
+#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct Finding {
+    pub code: Code,
+    pub severity: Severity,
+    pub message: String,
+    pub statement: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<Span>,
+    pub params: Params,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<String>,
+}
+
+impl Finding {
+    /// 由码与 params 构造：级别与文案由码派生，三者不可能不一致。
+    pub fn new(code: Code, statement: usize, params: Params) -> Self {
+        let (message, suggestion) = code.render(&params);
+        Self {
+            code,
+            severity: code.severity(),
+            message,
+            statement,
+            location: None,
+            params,
+            suggestion,
+        }
+    }
+
+    pub fn with_location(mut self, location: Span) -> Self {
+        self.location = Some(location);
+        self
+    }
+}
+
+/// 判定报告。verdict 与 code 由 findings 派生（`build` 是唯一写入点）。
+#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct Report {
+    pub contract_version: &'static str,
+    pub engine_version: &'static str,
+    pub dialect: Dialect,
+    pub dialect_tier: Tier,
+    pub verdict: Verdict,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<Code>,
+    pub reason: String,
+    pub statement_count: usize,
+    pub statements: Vec<StatementInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_table: Option<TableRef>,
+    pub tables: Vec<TableRef>,
+    pub findings: Vec<Finding>,
+}
+
+impl Report {
+    /// 唯一的构造入口：按「语句序号、规则族序号」稳定排序后派生 verdict 与 code。
+    pub fn build(
+        dialect: Dialect,
+        tier: Tier,
+        statements: Vec<StatementInfo>,
+        main_table: Option<TableRef>,
+        tables: Vec<TableRef>,
+        mut findings: Vec<Finding>,
+    ) -> Self {
+        let mut indexed: Vec<(usize, u8, Finding)> = findings
+            .drain(..)
+            .map(|f| (f.statement, f.code.family(), f))
+            .collect();
+        indexed.sort_by_key(|(stmt, family, _)| (*stmt, *family));
+        // 稳定排序后同一位置按插入序；恢复为 Finding 列表。
+        let findings: Vec<Finding> = indexed.into_iter().map(|(_, _, f)| f).collect();
+
+        let (verdict, code, reason) = match findings.first() {
+            None => (Verdict::Pass, None, String::new()),
+            Some(first) => {
+                let verdict = match first.severity {
+                    Severity::Error => Verdict::Error,
+                    Severity::Block => Verdict::Blocked,
+                };
+                let detail = first.code.reason_detail(&first.params);
+                let reason = match detail {
+                    Some(d) => format!("{}: {}", code_word(first.code), d),
+                    None => code_word(first.code).to_string(),
+                };
+                (verdict, Some(first.code), reason)
+            }
+        };
+
+        Self {
+            contract_version: crate::CONTRACT_VERSION,
+            engine_version: crate::ENGINE_VERSION,
+            dialect,
+            dialect_tier: tier,
+            verdict,
+            code,
+            reason,
+            statement_count: statements.len(),
+            statements,
+            main_table,
+            tables,
+            findings,
+        }
+    }
+
+    /// 规范序列化：紧凑、无多余空白、键顺序固定（结构体声明顺序）。
+    /// 同一版本、同一输入、同一策略输出逐字节相同（红线 3）。
+    pub fn to_canonical_json(&self) -> String {
+        to_string(self).expect("report serialization cannot fail")
+    }
+}
+
+fn code_word(code: Code) -> &'static str {
+    match code {
+        Code::ParseError => "PARSE_ERROR",
+        Code::DepthExceeded => "DEPTH_EXCEEDED",
+        Code::SqlTooLarge => "SQL_TOO_LARGE",
+        Code::EmptyStatement => "EMPTY_STATEMENT",
+        Code::BlockedRoot => "BLOCKED_ROOT",
+        Code::BlockedInto => "BLOCKED_INTO",
+        Code::BlockedNode => "BLOCKED_NODE",
+        Code::BlockedLock => "BLOCKED_LOCK",
+        Code::ForbiddenFunc => "FORBIDDEN_FUNC",
+        Code::CrossSchema => "CROSS_SCHEMA",
+        Code::ReservedTable => "RESERVED_TABLE",
+        Code::ScopeNotApplied => "SCOPE_NOT_APPLIED",
+    }
+}
+
+/// 带行级过滤放行的结果：只有两个变体（ADR-0005）。
+/// `Execute` 里的 SQL 一定带着注入的谓词；「没过滤却拿到可执行 SQL」在类型上不存在。
+#[derive(Debug, Clone, PartialEq, schemars::JsonSchema)]
+pub enum Guarded {
+    /// 可执行：产物 SQL 与参数名列表（谓词已注入，参数从 ds_0 起编号）。
+    Execute { sql: String, params: Vec<String> },
+    /// 拒绝：判定报告（可含 SCOPE_NOT_APPLIED），不含任何 SQL 文本。
+    Blocked(Box<Report>),
+}
+
+/// 行级过滤条件：列名、比较方式与值的个数。**参数里没有值本身**——引擎只需要
+/// 列名、比较方式与个数；值由调用方按返回的参数名自己绑定（design.md D6）。
+/// 非法过滤参数在 `guard` 入口报输入错误，不产出任何 SQL 文本。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowFilter {
+    /// 恰好 1 个值。
+    Eq { column: String },
+    /// 1 到 1000 个值。
+    In { column: String, values: usize },
+}
+
+impl RowFilter {
+    pub fn column(&self) -> &str {
+        match self {
+            RowFilter::Eq { column } => column,
+            RowFilter::In { column, .. } => column,
+        }
+    }
+
+    /// 合法标识符：ASCII 字母或下划线起头，后跟字母、数字或下划线。
+    /// 列名是唯一一处由外部提供、拼进 SQL 的文本，构造从宽、放行从严。
+    pub fn validate(&self) -> Result<(), crate::error::InputError> {
+        let column = self.column();
+        let valid = !column.is_empty()
+            && column
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !column.chars().next().expect("non-empty").is_ascii_digit();
+        if !valid {
+            return Err(crate::error::InputError::new(format!(
+                "invalid row filter column \"{column}\": must be a plain identifier"
+            )));
+        }
+        let count_ok = match self {
+            RowFilter::Eq { .. } => true,
+            RowFilter::In { values, .. } => (1..=1000).contains(values),
+        };
+        if !count_ok {
+            return Err(crate::error::InputError::new(
+                "row filter \"in\" requires 1 to 1000 values",
+            ));
+        }
+        Ok(())
+    }
+}
