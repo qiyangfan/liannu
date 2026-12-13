@@ -175,7 +175,7 @@ pub fn of(dialect: crate::dialect::Dialect) -> &'static ExecutionSyntax {
 }
 
 /// 按形态实例化行数限制 SQL 片段（006 用；unsupported 返回 None）。
-pub fn row_limit_clause(dialect: crate::dialect::Dialect, n: usize) -> Option<&'static str> {
+pub fn row_limit_clause(dialect: crate::dialect::Dialect, _n: usize) -> Option<&'static str> {
     match of(dialect).row_limit {
         RowLimitForm::Limit => Some("LIMIT "),
         RowLimitForm::Top => Some("TOP "),
