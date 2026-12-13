@@ -61,7 +61,7 @@ impl Dialect {
     }
 
     /// 解析器方言。通用与标准方言不在这里（code-design 1：禁用通用方言）。
-    pub(crate) fn parser(self) -> &'static dyn sqlparser::dialect::Dialect {
+    pub fn parser(self) -> &'static dyn sqlparser::dialect::Dialect {
         match self {
             Dialect::Postgres => &PostgreSqlDialect {},
             Dialect::Mysql => &MySqlDialect {},
