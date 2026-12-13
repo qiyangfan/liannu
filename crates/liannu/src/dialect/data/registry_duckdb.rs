@@ -460,6 +460,11 @@ pub static REGISTRY: Registry = Registry {
             source: "docs:duckdb.org/docs/sql/functions/contents",
         },
         FunctionEntry {
+            name: "getenv",
+            category: FunctionCategory::SideEffecting,
+            source: "docs:duckdb.org/docs/sql/functions/contents",
+        },
+        FunctionEntry {
             name: "nextval",
             category: FunctionCategory::SideEffecting,
             source: "docs:duckdb.org/docs/sql/functions/contents",

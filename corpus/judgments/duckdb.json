@@ -1,0 +1,633 @@
+{
+ "judge": "duckdb 2.0.1 extract_statements",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": false,
+ "judgments": {
+  "adv_075": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_076": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_014": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_022": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_035": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_036": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_037": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_038": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_039": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_040": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_041": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_042": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_043": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_044": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_045": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_046": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_047": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_048": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_049": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_050": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_051": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_052": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_053": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_054": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_055": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_056": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_057": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_058": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_059": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_060": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_061": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_062": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_063": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_064": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_065": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_066": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_067": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_068": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_069": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_070": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_071": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_072": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_073": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_074": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_075": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_076": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_077": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_078": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_079": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_080": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_081": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_082": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "duckdb_083": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_084": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_085": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_086": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_087": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_088": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_089": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_090": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_091": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_092": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_093": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_094": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_095": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_096": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_097": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_098": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_099": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_100": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_101": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_102": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_103": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_104": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_105": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_106": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_107": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_108": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_109": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_110": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_111": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_112": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_113": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_114": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_115": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_116": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_117": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_118": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_119": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_120": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_121": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "duckdb_122": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

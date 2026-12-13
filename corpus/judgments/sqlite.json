@@ -1,0 +1,558 @@
+{
+ "judge": "libsqlite3 sqlite3_prepare_v2（3.53.2）",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": false,
+ "judgments": {
+  "sqlite_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_014": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_035": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_036": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_037": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_038": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_039": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_040": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_041": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_042": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_043": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_044": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_045": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_046": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_047": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_048": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_049": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_050": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_051": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_052": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_053": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_054": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_055": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_056": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_057": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_058": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_059": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_060": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_061": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_062": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_063": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_064": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_065": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_066": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_067": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_068": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_069": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_070": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_071": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_072": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_073": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_074": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_075": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_076": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_077": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_078": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "sqlite_079": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_080": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_081": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_082": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_083": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_084": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_085": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_086": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_087": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_088": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_089": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_090": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_091": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_092": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_093": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_094": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_095": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_096": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_097": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_098": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_099": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_100": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_101": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_102": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_103": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_104": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_105": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_106": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_107": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_108": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "sqlite_109": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

@@ -1,0 +1,278 @@
+{
+ "judge": "Spark 4.3.0 SparkSqlParser",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": false,
+ "judgments": {
+  "adv_073": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_014": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_035": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "spark_036": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_037": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_038": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_039": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_040": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_041": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_042": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_043": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_044": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_045": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_046": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_047": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_048": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_049": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_050": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_051": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "spark_052": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

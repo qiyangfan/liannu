@@ -1,0 +1,1753 @@
+{
+ "judge": "mysql:8.4（8.4.13）PREPARE，错误码 1064",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": false,
+ "judgments": {
+  "adv_000": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_001": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_002": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_003": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_004": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_005": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_006": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_007": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_008": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_009": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_010": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_011": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_012": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_013": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_014": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_015": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_016": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_017": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_018": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_019": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_020": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_021": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_022": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_023": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_053": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_054": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_055": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_056": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "agnostic_mysql_00": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "agnostic_mysql_01": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "agnostic_mysql_02": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "agnostic_mysql_03": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "agnostic_mysql_04": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "agnostic_mysql_05": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "agnostic_mysql_06": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "agnostic_mysql_07": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "agnostic_mysql_08": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "agnostic_mysql_09": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": false
+  },
+  "mysql_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_014": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_035": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_036": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_037": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_038": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_039": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_040": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_041": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_042": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_043": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_044": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_045": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_046": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_047": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_048": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_049": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_050": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_051": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_052": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_053": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_054": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_055": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_056": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_057": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_058": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_059": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_060": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_061": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_062": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_063": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_064": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_065": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_066": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_067": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_068": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_069": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_070": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_071": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_072": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_073": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_074": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_075": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_076": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_077": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_078": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_079": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_080": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_081": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_082": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_083": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_084": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_085": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_086": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_087": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_088": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_089": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_090": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_091": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_092": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_093": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_094": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_095": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_096": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_097": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_098": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_099": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_100": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_101": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_102": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_103": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_104": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_105": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_106": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_107": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_108": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_109": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_110": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_111": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_112": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_113": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_114": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_115": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_116": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_117": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_118": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_119": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_120": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mysql_121": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_122": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_123": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_124": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_125": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_126": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_127": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_128": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_129": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_130": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_131": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_132": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_133": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_134": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_135": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_136": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_137": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_138": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_139": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_140": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_141": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_142": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_143": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_144": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_145": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_146": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_147": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_148": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_149": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_150": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_151": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_152": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_153": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_154": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_155": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_156": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_157": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_158": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_159": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_160": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_161": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_162": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_163": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_164": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_165": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_166": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_167": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_168": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_169": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_170": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_171": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_172": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_173": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_174": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_175": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_176": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_177": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_178": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_179": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_180": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_181": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_182": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_183": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_184": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_185": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_186": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_187": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_188": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_189": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_190": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_191": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_192": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_193": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_194": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_195": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_196": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_197": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_198": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_199": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_200": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_201": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_202": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_203": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_204": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_205": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_206": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_207": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_208": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_209": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_210": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_211": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_212": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_213": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_214": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_215": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_216": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_217": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_218": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_219": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_220": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_221": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_222": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_223": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_224": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_225": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_226": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_227": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_228": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_229": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_230": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_231": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_232": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_233": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_234": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_235": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_236": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_237": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_238": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_239": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_240": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_241": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_242": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_243": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_244": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_245": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_246": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_247": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_248": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_249": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_250": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_251": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_252": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_253": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_254": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_255": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_256": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_257": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_258": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_259": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_260": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_261": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_262": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_263": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_264": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_265": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_266": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_267": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_268": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_269": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_270": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_271": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_272": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_273": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_274": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_275": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_276": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_277": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_278": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_279": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_280": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_281": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_282": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_283": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_284": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_285": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_286": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_287": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_288": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_289": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_290": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_291": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_292": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_293": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_294": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_295": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_296": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_297": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_298": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_299": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_300": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_301": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_302": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_303": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_304": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_305": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_306": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_307": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_308": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_309": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mysql_310": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

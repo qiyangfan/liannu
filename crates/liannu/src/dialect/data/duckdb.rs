@@ -35,6 +35,7 @@ pub static PACK: DialectPack = DialectPack {
             "read_text",
             "read_blob",
             "glob",
+            "getenv",
             "nextval",
             "query",
             "query_table",
