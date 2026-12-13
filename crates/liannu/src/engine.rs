@@ -174,6 +174,22 @@ impl Engine {
         policy: &Policy,
         catalog: Option<&Catalog>,
     ) -> crate::Analysis {
+        self.analyze_with_options(
+            sql,
+            policy,
+            catalog,
+            &crate::advisory::AdvisoryOptions::default(),
+        )
+    }
+
+    /// 统一分析（带审核选项，004）：语义问题项并入审核结果；安全结论不变。
+    pub fn analyze_with_options(
+        &self,
+        sql: &str,
+        policy: &Policy,
+        catalog: Option<&Catalog>,
+        advisory_options: &crate::advisory::AdvisoryOptions,
+    ) -> crate::Analysis {
         let parsed = parse_gate(sql, self.dialect, &self.limits);
         let (models, findings) = self.run_rules(&parsed, policy);
         let report = self.build_report_with_extras(sql, &parsed, &models, findings, catalog);
@@ -255,9 +271,12 @@ impl Engine {
             crate::lineage::lineage(&section, &outputs)
         };
         let profile = crate::profile::profile(&stmts, sql);
+        let advisory_report =
+            crate::advisory::run_advisories(sql, &models, &semantic, catalog, advisory_options);
         crate::Analysis {
             report,
             semantic,
+            advisory: advisory_report,
             lineage: lineage_output,
             profile,
         }

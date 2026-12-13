@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 mod adapt;
+pub mod advisory;
 pub mod catalog;
 pub mod dialect;
 mod engine;
@@ -44,6 +45,7 @@ pub use report::{
 pub struct Analysis {
     pub report: Report,
     pub semantic: Vec<crate::semantic::SemanticFinding>,
+    pub advisory: crate::advisory::AdvisoryReport,
     pub lineage: crate::lineage::LineageOutput,
     pub profile: crate::profile::Profile,
 }
