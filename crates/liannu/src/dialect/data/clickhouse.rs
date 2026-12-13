@@ -24,6 +24,10 @@ pub static PACK: DialectPack = DialectPack {
     placeholders: &[":name", "?"],
     defaults: Defaults {
         forbidden_functions: &[
+            "clusterallreplicas",
+            "remotesecure",
+            "s3cluster",
+            "sleepeachrow",
             "file",
             "url",
             "s3",

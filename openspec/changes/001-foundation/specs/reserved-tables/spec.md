@@ -40,27 +40,38 @@
 - **WHEN** 判定
 - **THEN** verdict=PASS，不含 RESERVED_TABLE 问题项
 
-### Requirement: CTE 遮蔽拦截
+### Requirement: CTE 遮蔽
 
-CTE 别名命中策略的保留前缀或保留精确名时，SHALL 得到 code 为 RESERVED_TABLE 的拦截类问题项，params 含该别名。CTE 别名 SHALL 折叠为小写后比对，带引号也折叠。
+同作用域内先定义后引用的 CTE 引用 SHALL NOT 被当作表：不参与保留表与 schema 作用域检查
+（数据库把该名字解析到 CTE，保留表并未被读取）；CTE 体内部的表引用照常接受全部检查。
+不在引用所在作用域定义的同名 CTE（更深查询块里定义）SHALL NOT 豁免该引用。别名比对
+折叠为小写，带引号也折叠。apply 阶段对抗评审裁决：同作用域豁免 + 跨作用域从严
+（实现语义与数据库解析一致且精确；旧文本「别名命中即拦」会误拦合法查询，
+且与冻结语料的三方矛盾见 docs/corpus-review.md）。
 
-#### Scenario: CTE 遮蔽保留名被拦
+#### Scenario: CTE 体里的保留表被拦
 
 - **GIVEN** 策略含保留前缀 `sys_`，输入 `WITH sys_user AS (SELECT * FROM public.sys_user) SELECT * FROM sys_user`
 - **WHEN** 判定
 - **THEN** verdict=BLOCKED，code=RESERVED_TABLE
 
-#### Scenario: 带引号的大写 CTE 别名同样被拦
+#### Scenario: 同作用域 CTE 引用放行
 
 - **GIVEN** 策略含保留前缀 `sys_`，输入 `WITH "SYS_USER" AS (SELECT 1 AS id) SELECT * FROM "SYS_USER"`
 - **WHEN** 判定
-- **THEN** verdict=BLOCKED，code=RESERVED_TABLE
+- **THEN** verdict=PASS
 
 #### Scenario: 非保留 CTE 名的引用放行
 
 - **GIVEN** 输入 `WITH recent AS (SELECT * FROM orders) SELECT * FROM recent`
 - **WHEN** 判定
 - **THEN** verdict=PASS
+
+#### Scenario: 深层同名 CTE 不豁免外层真表
+
+- **GIVEN** 策略含保留前缀 `sys_`，输入 `SELECT * FROM sys_user WHERE EXISTS (WITH sys_user AS (SELECT 1) SELECT 1)`
+- **WHEN** 判定
+- **THEN** verdict=BLOCKED，code=RESERVED_TABLE
 
 ### Requirement: 保留 schema 拦截
 

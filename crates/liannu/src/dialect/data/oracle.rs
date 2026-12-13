@@ -24,6 +24,9 @@ pub static PACK: DialectPack = DialectPack {
     placeholders: &[":name"],
     defaults: Defaults {
         forbidden_functions: &[
+            "dbms_lock.sleep",
+            "utl_file.get_line",
+            "dbms_application_info.set_module",
             "utl_http.request",
             "utl_inaddr.get_host_address",
             "utl_inaddr.get_host_name",

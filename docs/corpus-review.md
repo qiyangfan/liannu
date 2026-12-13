@@ -51,6 +51,33 @@ research 1.6 手工归纳的「解析器解析不了的合法只读写法」为 
 
 research 的 14 条为立项时手工计数；本清单以冻结语料的逐条裁定为准（17 条）。
 
+## 对抗评审裁决（2026-12-13，tasks.md 8.3）
+
+独立对抗评审对规则层做了约 90 个候选形态的绕过尝试，3 项真缺陷按「先红后绿」修复，
+规格增补与语料同步修订：
+
+1. **跨作用域 CTE 遮蔽豁免**（真缺陷）：语句级 CTE 名单会把深层定义的同名 CTE 之前的
+   外层真表引用也豁免（`SELECT * FROM sys_user WHERE EXISTS (WITH sys_user AS (SELECT 1) SELECT 1)`
+   曾判 PASS）。修复：保留表规则的遮蔽豁免只信建树时判定的 `kind=Cte`（同作用域先定义
+   后引用）；`specs/reserved-tables` 的「CTE 遮蔽」一节按裁决修订（同作用域豁免 +
+   跨作用域从严），对抗用例 4 条入库。
+2. **CTE 主表的 guard 注入**（真缺陷）：CTE 可投影常量列（`WITH orders AS (SELECT 42 AS
+   tenant_id, …)`）让注入谓词空转。裁决：guard 的主表必须是基表，CTE 按派生表同形态
+   拒绝（reason=DERIVED_TABLE）；`specs/scope-guard` 修订，对抗用例入库。
+3. **产物自检比较 span**（真缺陷，可用性）：注入谓词的括号平移产物中表引用的位置，
+   WHERE 含子查询的常见查询一律拿不到产物。修复：自检比较去位置的键（catalog/schema/
+   name 文本与引号形态、kind），对抗用例入库。
+4. **实验档默认清单漏项**（对抗评审第二节）：Oracle `DBMS_LOCK.SLEEP` / `UTL_FILE.GET_LINE` /
+   `DBMS_APPLICATION_INFO.SET_MODULE`、ClickHouse `clusterAllReplicas` 等 4 个、Snowflake
+   `SYSTEM$ABORT_TRANSACTION` 等（补 `system$*` 前缀）、Spark/Databricks 数据源格式名
+   （json/text/orc/avro 等）、DuckDB `iceberg_scan` 等 4 个——初版清单补齐并入库对抗用例
+   12 条（002 的逐条核实继续）。
+5. 非缺陷确认：MySQL `INTO OUTFILE`、MSSQL `NEXT VALUE FOR`、DuckDB 管道等形态由解析器
+   拒绝（方向安全）；已登记三缺口（seq.NEXTVAL、t@dblink、UPDLOCK）维持登记（002 补法）。
+
+另有勘误：`gen1_depth_chain`（300 项算子链、上限 200）的旧期望为 PASS，系旧深度计数的
+缺陷；修正后的期望 DEPTH_EXCEEDED 与第 1 代 test_depth.py 的文档行为一致。
+
 ## 冻结
 
 - 期望文件 `corpus/expected.jsonl`（1950 条）由实现产出、逐条审校后冻结；

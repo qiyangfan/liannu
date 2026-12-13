@@ -9,7 +9,7 @@ use crate::parse::gate::{parse_gate, Limits, Parsed};
 use crate::parse::render;
 use crate::policy::Policy;
 use crate::report::{
-    Code, Finding, Guarded, Params, Report, RowFilter, Span, StatementInfo, TableRef, Verdict,
+    Code, Finding, Guarded, Params, Report, RowFilter, Span, StatementInfo, TableRef,
 };
 use crate::rules;
 use crate::scope::{self, Qualifier, ScopeReason};
@@ -205,7 +205,8 @@ impl Engine {
     }
 }
 
-/// 语句类型集合一致（报告的 statements 字段逐项相等）。
+/// 语句类型集合一致（按 kind 与查询体类别；比较去位置——注入谓词的括号
+/// 会平移产物中引用的 span，位置不参与等价性，对抗评审缺陷 3）。
 fn same_statements(a: &[StatementModel], b: &[StatementModel]) -> bool {
     a.iter().zip(b.iter()).all(|(x, y)| {
         x.kind == y.kind
@@ -216,9 +217,25 @@ fn same_statements(a: &[StatementModel], b: &[StatementModel]) -> bool {
     })
 }
 
-/// 表引用集合一致（schema、名字、种类逐项相等；顺序一致——先序遍历稳定）。
+/// 表引用集合一致（catalog / schema / name 的文本与引号形态、种类；顺序一致——
+/// 先序遍历稳定；位置不参与比较）。
 fn same_tables(a: &[StatementModel], b: &[StatementModel]) -> bool {
-    a.iter().zip(b.iter()).all(|(x, y)| x.tables == y.tables)
+    let key = |t: &crate::model::TableRef| {
+        (
+            t.catalog.as_ref().map(|i| (i.text.clone(), i.quoted)),
+            t.schema.as_ref().map(|i| (i.text.clone(), i.quoted)),
+            t.name.text.clone(),
+            t.name.quoted,
+            t.kind,
+        )
+    };
+    a.iter().zip(b.iter()).all(|(x, y)| {
+        x.tables.len() == y.tables.len()
+            && x.tables
+                .iter()
+                .zip(y.tables.iter())
+                .all(|(tx, ty)| key(tx) == key(ty))
+    })
 }
 
 fn public_table_ref(t: &crate::model::TableRef) -> TableRef {

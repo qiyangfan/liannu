@@ -348,10 +348,21 @@ impl Visitor for ModelBuilder {
         std::ops::ControlFlow::Continue(())
     }
 
+    fn post_visit_table_factor(&mut self, _factor: &TableFactor) -> std::ops::ControlFlow<()> {
+        self.leave();
+        std::ops::ControlFlow::Continue(())
+    }
+
     fn pre_visit_expr(&mut self, expr: &Expr) -> std::ops::ControlFlow<()> {
+        self.enter();
         if let Expr::Function(Function { name, .. }) = expr {
             self.funcs.push(func_call_of(name));
         }
+        std::ops::ControlFlow::Continue(())
+    }
+
+    fn post_visit_expr(&mut self, _expr: &Expr) -> std::ops::ControlFlow<()> {
+        self.leave();
         std::ops::ControlFlow::Continue(())
     }
 }
@@ -392,7 +403,6 @@ pub(crate) fn build_model(stmt: &Statement) -> StatementModel {
     StatementModel {
         kind,
         queries: builder.queries,
-        ctes: builder.ctes,
         tables: builder.tables,
         funcs: builder.funcs,
         main_table,

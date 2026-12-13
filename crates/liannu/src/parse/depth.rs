@@ -267,66 +267,6 @@ pub fn scan(sql: &str, lex: LexProfile) -> ScanResult {
     }
 }
 
-/// 语法树最大嵌套深度（解析期兜底：预扫描放行的括号外深链在此受控拒绝）。
-/// 深度沿 Query / Select / TableFactor / Expr 四类节点的先序-后序配对计数。
-pub fn ast_max_depth(stmt: &Statement) -> usize {
-    use sqlparser::ast::{Query, Select, TableFactor, Visit, Visitor};
-
-    struct DepthTracker {
-        cur: usize,
-        max: usize,
-    }
-    impl DepthTracker {
-        fn enter(&mut self) {
-            self.cur += 1;
-            self.max = self.max.max(self.cur);
-        }
-        fn leave(&mut self) {
-            self.cur = self.cur.saturating_sub(1);
-        }
-    }
-    impl Visitor for DepthTracker {
-        type Break = ();
-        fn pre_visit_query(&mut self, _: &Query) -> std::ops::ControlFlow<()> {
-            self.enter();
-            std::ops::ControlFlow::Continue(())
-        }
-        fn post_visit_query(&mut self, _: &Query) -> std::ops::ControlFlow<()> {
-            self.leave();
-            std::ops::ControlFlow::Continue(())
-        }
-        fn pre_visit_select(&mut self, _: &Select) -> std::ops::ControlFlow<()> {
-            self.enter();
-            std::ops::ControlFlow::Continue(())
-        }
-        fn post_visit_select(&mut self, _: &Select) -> std::ops::ControlFlow<()> {
-            self.leave();
-            std::ops::ControlFlow::Continue(())
-        }
-        fn pre_visit_table_factor(&mut self, _: &TableFactor) -> std::ops::ControlFlow<()> {
-            self.enter();
-            std::ops::ControlFlow::Continue(())
-        }
-        fn post_visit_table_factor(&mut self, _: &TableFactor) -> std::ops::ControlFlow<()> {
-            self.leave();
-            std::ops::ControlFlow::Continue(())
-        }
-        fn pre_visit_expr(&mut self, _: &sqlparser::ast::Expr) -> std::ops::ControlFlow<()> {
-            self.enter();
-            std::ops::ControlFlow::Continue(())
-        }
-        fn post_visit_expr(&mut self, _: &sqlparser::ast::Expr) -> std::ops::ControlFlow<()> {
-            self.leave();
-            std::ops::ControlFlow::Continue(())
-        }
-    }
-    let mut t = DepthTracker { cur: 0, max: 0 };
-    let _ = stmt.visit(&mut t);
-    t.max
-}
-
-use sqlparser::ast::Statement;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -448,7 +388,7 @@ mod tests {
         .expect("parses");
         let d = parsed
             .iter()
-            .map(ast_max_depth)
+            .map(|stmt| crate::adapt::build_model(stmt).depth)
             .max()
             .expect("at least one statement");
         // query(root) > select(root) > table_factor(derived b) > query(sub) > select(sub)

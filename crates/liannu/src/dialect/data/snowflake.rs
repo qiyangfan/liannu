@@ -24,6 +24,7 @@ pub static PACK: DialectPack = DialectPack {
     placeholders: &[":name", "?"],
     defaults: Defaults {
         forbidden_functions: &[
+            "system$*",
             "system$cancel_all_queries",
             "system$abort_session",
             "system$wait",

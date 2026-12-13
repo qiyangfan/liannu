@@ -10,7 +10,7 @@ use crate::dialect::Dialect;
 use crate::model::StatementModel;
 use crate::report::{Code, Finding, Params};
 
-use super::depth::{ast_max_depth, scan};
+use super::depth::scan;
 
 /// 解析门的产物： statements 为 None 表示门没过（携带 findings）；否则得到语句列表，
 /// 并把语句逐一适配成结构模型（判定与注入计划共用同一次解析结果）。
@@ -76,19 +76,6 @@ pub(crate) fn parse_gate(sql: &str, dialect: Dialect, limits: &Limits) -> Parsed
         }
     };
 
-    // ④ 深度门：语法树深度（预扫描只看括号，括号外的深链在此受控拒绝）
-    for stmt in &statements {
-        let ast_depth = ast_max_depth(stmt);
-        if ast_depth > limits.max_depth as usize {
-            let mut params: Params = Params::new();
-            params.insert("limit".to_string(), limits.max_depth.into());
-            return Parsed {
-                statements: Vec::new(),
-                findings: vec![Finding::new(Code::DepthExceeded, 0, params)],
-            };
-        }
-    }
-
     // 空语句段：空串、纯空白、纯注释、内部空段（gen-1 语义一致）
     if statements.is_empty() || scanned.has_internal_empty_segment {
         return Parsed {
@@ -97,14 +84,22 @@ pub(crate) fn parse_gate(sql: &str, dialect: Dialect, limits: &Limits) -> Parsed
         };
     }
 
-    // ⑤ 适配：每条语句一次遍历建出结构模型
-    let statements = statements
-        .into_iter()
-        .map(|stmt| {
-            let model = crate::adapt::build_model(&stmt);
-            (stmt, model)
-        })
-        .collect();
+    // ④+⑤ 深度门与适配合并为一次遍历：建结构模型时顺带计数树深，
+    // 深度超限在此拒绝（预扫描只看括号，括号外的深链在此受控拒绝）
+    let mut models = Vec::with_capacity(statements.len());
+    for stmt in &statements {
+        let model = crate::adapt::build_model(stmt);
+        if model.depth > limits.max_depth as usize {
+            let mut params: Params = Params::new();
+            params.insert("limit".to_string(), limits.max_depth.into());
+            return Parsed {
+                statements: Vec::new(),
+                findings: vec![Finding::new(Code::DepthExceeded, 0, params)],
+            };
+        }
+        models.push(model);
+    }
+    let statements = statements.into_iter().zip(models).collect();
     Parsed {
         statements,
         findings: Vec::new(),

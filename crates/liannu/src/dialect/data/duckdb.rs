@@ -24,6 +24,10 @@ pub static PACK: DialectPack = DialectPack {
     placeholders: &[":name", "$1", "?"],
     defaults: Defaults {
         forbidden_functions: &[
+            "iceberg_scan",
+            "read_xlsx",
+            "azure_scan",
+            "http_scan",
             "read_csv",
             "read_csv_auto",
             "read_parquet",

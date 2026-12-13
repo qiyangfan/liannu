@@ -9,9 +9,24 @@ use pyo3::prelude::*;
 
 use liannu::{Dialect, Engine, EngineOptions, Guarded, Policy, PolicyDoc, RowFilter};
 
-create_exception!(liannu, InputError, PyException, "Caller passed invalid arguments.");
-create_exception!(liannu, PolicyError, PyException, "Policy document is invalid.");
-create_exception!(liannu, EngineError, PyException, "Engine invariant was violated.");
+create_exception!(
+    liannu,
+    InputError,
+    PyException,
+    "Caller passed invalid arguments."
+);
+create_exception!(
+    liannu,
+    PolicyError,
+    PyException,
+    "Policy document is invalid."
+);
+create_exception!(
+    liannu,
+    EngineError,
+    PyException,
+    "Engine invariant was violated."
+);
 
 /// 引擎：构造后不可变，可跨线程共享。
 #[pyclass(frozen)]
@@ -52,7 +67,13 @@ impl PyEngine {
 
     /// 带行级过滤放行：可执行返回 {"status":"execute",...}；拒绝返回判定报告（JSON 文本，
     /// 含 "verdict" 字段）；输入或引擎错误抛异常。
-    fn guard(&self, py: Python<'_>, sql: &str, policy: &PyPolicy, filter: &str) -> PyResult<String> {
+    fn guard(
+        &self,
+        py: Python<'_>,
+        sql: &str,
+        policy: &PyPolicy,
+        filter: &str,
+    ) -> PyResult<String> {
         let row_filter = parse_filter_py(filter)?;
         let inner = &self.inner;
         let p = &policy.inner;
@@ -92,8 +113,9 @@ impl PyPolicy {
                 let dumped = json_mod.call_method1("dumps", (any,))?;
                 let dumped_str = dumped.str()?;
                 let text: std::borrow::Cow<'_, str> = dumped_str.to_cow()?;
-                serde_json::from_str(&text)
-                    .map_err(|e| InputError::new_err(format!("policy doc is not valid JSON: {e}")))?
+                serde_json::from_str(&text).map_err(|e| {
+                    InputError::new_err(format!("policy doc is not valid JSON: {e}"))
+                })?
             }
         };
         let doc: PolicyDoc = serde_json::from_value(doc_value)
@@ -142,7 +164,9 @@ fn self_check(py: Python<'_>) -> PyResult<bool> {
         }
         let blocked = engine.check("DELETE FROM t", &policy);
         if blocked.verdict != liannu::Verdict::Blocked {
-            return Err(EngineError::new_err("self-check: DELETE FROM t was not blocked"));
+            return Err(EngineError::new_err(
+                "self-check: DELETE FROM t was not blocked",
+            ));
         }
         Ok(true)
     })
@@ -155,11 +179,11 @@ fn parse_filter_py(filter: &str) -> PyResult<RowFilter> {
             column: (*column).to_string(),
         }),
         [column, "in", count] => {
-            let count: usize = count
-                .parse()
-                .map_err(|_| InputError::new_err(format!(
+            let count: usize = count.parse().map_err(|_| {
+                InputError::new_err(format!(
                     "invalid filter \"{filter}\": value count must be a number"
-                )))?;
+                ))
+            })?;
             Ok(RowFilter::In {
                 column: (*column).to_string(),
                 values: count,
@@ -174,7 +198,6 @@ fn parse_filter_py(filter: &str) -> PyResult<RowFilter> {
 /// 命令行入口（tasks.md 7.3）：转调命令行库函数，返回 (退出码, 标准输出, 标准错误)。
 #[pyfunction]
 fn cli_main(args: Vec<String>, stdin: String) -> PyResult<(i32, String, String)> {
-    use clap::Parser as _;
     let cli = <liannu_cli::Cli as clap::Parser>::try_parse_from(
         std::iter::once("liannu".to_string()).chain(args.into_iter()),
     )

@@ -24,11 +24,7 @@ pub struct Cli {
 
 /// `--version` 输出两个版本号（tasks.md 6.4）：引擎版本与契约版本，
 /// 两个数字独立演进（design.md D3）。
-pub const VERSION_LINE: &str = concat!(
-    "engine ",
-    env!("CARGO_PKG_VERSION"),
-    "\ncontract 2.0.0"
-);
+pub const VERSION_LINE: &str = concat!("engine ", env!("CARGO_PKG_VERSION"), "\ncontract 2.0.0");
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum Command {

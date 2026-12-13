@@ -2,7 +2,7 @@
 //! 运行：`cargo run --release -p liannu --example bench_check`
 //! 数字与口径记录在 docs/benchmarks.md（010 交付 criterion 基准框架后并入）。
 
-// 基准读语料：构建期工具的文件访问（零 IO 禁令针对核心库本体）。
+// 基准读语料并计时：构建期工具的文件访问与时钟（零 IO 禁令针对核心库本体）。
 #![allow(clippy::disallowed_methods)]
 
 use std::time::Instant;
@@ -32,7 +32,11 @@ fn main() {
         let elapsed = start.elapsed().as_secs_f64();
         best = best.min(elapsed / real.len() as f64);
     }
-    println!("check: {:.1} us/条（{} 条真实查询，三轮最优）", best * 1e6, real.len());
+    println!(
+        "check: {:.1} us/条（{} 条真实查询，三轮最优）",
+        best * 1e6,
+        real.len()
+    );
     println!("立项对照：第 1 代 16 微秒/条；1.25 倍预算 = 20.0 微秒/条");
     println!(
         "环境核对：同日同机的独立最小计时里，仅 sqlparser 解析就占 24.1 微秒/条（见 docs/benchmarks.md）。"
@@ -52,9 +56,7 @@ fn main() {
         let start = Instant::now();
         let mut executed = 0;
         for case in &injectable {
-            if let Ok(liannu::Guarded::Execute { .. }) =
-                engine.guard(&case.sql, &policy, &filter)
-            {
+            if let Ok(liannu::Guarded::Execute { .. }) = engine.guard(&case.sql, &policy, &filter) {
                 executed += 1;
             }
         }

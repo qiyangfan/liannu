@@ -381,6 +381,9 @@ fn version_line_matches_core_contract() {
     let engine_line = lines.next().expect("engine line");
     let contract_line = lines.next().expect("contract line");
     assert_eq!(engine_line, format!("engine {}", liannu::ENGINE_VERSION));
-    assert_eq!(contract_line, format!("contract {}", liannu::CONTRACT_VERSION));
+    assert_eq!(
+        contract_line,
+        format!("contract {}", liannu::CONTRACT_VERSION)
+    );
     assert_eq!(lines.count(), 0, "版本输出恰好两行");
 }

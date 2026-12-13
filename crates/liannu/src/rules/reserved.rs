@@ -7,10 +7,10 @@ use crate::report::{Code, Finding, Params};
 
 pub(crate) fn check(model: &StatementModel, policy: &Policy, out: &mut Vec<Finding>) {
     for table in &model.tables {
-        // CTE 遮蔽：引用命中 CTE 别名时不是表，保留表规则不适用
-        if table.schema.is_none()
-            && (table.kind == crate::model::TableKind::Cte || model.is_cte(&table.name.text))
-        {
+        // CTE 遮蔽：建树时命中的 CTE 引用（kind=Cte，先定义后引用）不是表，
+        // 保留表规则不适用。不能用语句级 CTE 名单兜底——深层定义的同名 CTE
+        // 会把外层真表引用也豁免（对抗评审缺陷 1）。
+        if table.schema.is_none() && table.kind == crate::model::TableKind::Cte {
             continue;
         }
         if let Some(hit) = policy.hit_reserved_table(table) {

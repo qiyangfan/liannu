@@ -159,8 +159,9 @@ pub struct StatementModel {
     pub kind: StmtKind,
     /// 语句内全部查询节点，先序、任意深度；根查询恒为第 0 项。
     pub queries: Vec<QueryNode>,
-    /// 全部 CTE 别名（含任意嵌套位置）。
-    pub ctes: Vec<Ident>,
+    // CTE 别名清单在建树期间用于引用判定（kind=Cte，adapt::ModelBuilder.ctes）；
+    // 003 的作用域树在此之上重建，模型里不保留语句级扁平清单（对抗评审缺陷 1 的
+    // 教训：语句级清单会把跨作用域的引用误豁免）。
     /// 全部表引用（FROM 位置；函数表同时进 funcs）。
     pub tables: Vec<TableRef>,
     /// 全部函数调用（表达式位置 + FROM 表函数位置）。
@@ -169,12 +170,4 @@ pub struct StatementModel {
     pub main_table: Option<TableRef>,
     /// 语法树最大深度（与判定同一次遍历计数）。
     pub depth: usize,
-}
-
-impl StatementModel {
-    /// 名字是否命中某个 CTE 别名（折叠小写比对，带引号也折叠——design.md「行为变化登记」）。
-    pub fn is_cte(&self, name: &str) -> bool {
-        let folded = name.to_lowercase();
-        self.ctes.iter().any(|c| c.text.to_lowercase() == folded)
-    }
 }

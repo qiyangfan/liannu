@@ -548,6 +548,52 @@ def migrate_adversarial():
         "SELECT " + "a, " * 60000 + "b FROM t",
         gen1_policy(), limits={"max_length": 65536})
 
+    # 对抗评审（tasks.md 8.3）发现项：
+    # 缺陷 1——跨作用域同名 CTE 不豁免外层真表（先红后绿的绿侧期望）
+    add("postgres", ["adversarial", "review-defect-1"], False,
+        "SELECT * FROM pg_class WHERE EXISTS (WITH pg_class AS (SELECT 1) SELECT 1)",
+        gen1_policy())
+    add("postgres", ["adversarial", "review-defect-1"], False,
+        "SELECT * FROM sys_user WHERE EXISTS (WITH sys_user AS (SELECT 1) SELECT 1)",
+        gen1_policy())
+    # 同作用域 CTE 引用（豁免语义，绿侧为 PASS）
+    add("postgres", ["adversarial", "review-cte-scope"], True,
+        'WITH "SYS_USER" AS (SELECT 1 AS id) SELECT * FROM "SYS_USER"',
+        gen1_policy())
+    # 缺陷 2——CTE 主表注入不了（DERIVED_TABLE），诚实查询对照
+    add("postgres", ["adversarial", "review-defect-2", "guard-intercept", "reason:DERIVED_TABLE"], True,
+        "WITH orders AS (SELECT 42 AS tenant_id, id FROM real_orders) SELECT * FROM orders",
+        gen1_policy())
+    # 缺陷 3——WHERE 含子查询的查询产物自检（绿侧为 Execute）
+    add("postgres", ["adversarial", "review-defect-3", "guard-ok"], True,
+        "SELECT * FROM orders o WHERE EXISTS (SELECT 1 FROM other x)",
+        gen1_policy())
+    # 实验档清单漏项（对抗评审第二节；绿侧为 BLOCKED）
+    exp_limits = {"enable_experimental": True}
+    exp_policy = {"use_dialect_defaults": True}
+    add("oracle", ["adversarial", "review-exp-list"], False,
+        "SELECT DBMS_LOCK.SLEEP(5) FROM DUAL", exp_policy, exp_limits)
+    add("oracle", ["adversarial", "review-exp-list"], False,
+        "SELECT UTL_FILE.GET_LINE('x',1) FROM DUAL", exp_policy, exp_limits)
+    add("oracle", ["adversarial", "review-exp-list"], False,
+        "SELECT DBMS_APPLICATION_INFO.SET_MODULE('m','a') FROM DUAL", exp_policy, exp_limits)
+    add("clickhouse", ["adversarial", "review-exp-list"], False,
+        "SELECT clusterAllReplicas('c', t) FROM t", exp_policy, exp_limits)
+    add("clickhouse", ["adversarial", "review-exp-list"], False,
+        "SELECT sleepEachRow(1)", exp_policy, exp_limits)
+    add("snowflake", ["adversarial", "review-exp-list"], False,
+        "SELECT SYSTEM$ABORT_TRANSACTION(123)", exp_policy, exp_limits)
+    add("snowflake", ["adversarial", "review-exp-list"], False,
+        "SELECT SYSTEM$CANCEL_QUERY(1)", exp_policy, exp_limits)
+    add("spark", ["adversarial", "review-exp-list"], False,
+        'SELECT * FROM json.`/etc/passwd`', exp_policy, exp_limits)
+    add("databricks", ["adversarial", "review-exp-list"], False,
+        'SELECT * FROM orc.`/data/x`', exp_policy, exp_limits)
+    add("duckdb", ["adversarial", "review-exp-list"], False,
+        "SELECT * FROM iceberg_scan('bucket/t')", exp_policy, exp_limits)
+    add("duckdb", ["adversarial", "review-exp-list"], False,
+        "SELECT * FROM read_xlsx('a.xlsx')", exp_policy, exp_limits)
+
     # guard 的拦截用例（不可注入的四种原因各至少一条；期望由生成器产出）
     guard_policy = gen1_policy()
     for sql, why in [("SELECT 1; SELECT * FROM goods", "MULTI_STATEMENT"),

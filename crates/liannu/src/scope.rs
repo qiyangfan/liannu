@@ -6,8 +6,10 @@
 use crate::model::{StatementModel, StmtKind};
 use crate::report::{Params, RowFilter};
 
-/// 不可注入的原因（params.reason 的取值）。四个规格定的原因之外，
-/// 括号包裹的 TABLE 简写用 UNSUPPORTED_BODY（fail-closed：没有可注入的 WHERE 位）。
+/// 不可注入的原因（params.reason 的取值）。规格定的四个原因之外，
+/// CTE 主表按 DERIVED_TABLE 拒绝（CTE 可投影常量列、可遮蔽真表名——行级过滤
+/// 谓词无法证明列来源，语义上是派生表，对抗评审缺陷 2）；括号包裹的 TABLE
+/// 简写用 UNSUPPORTED_BODY（fail-closed：没有可注入的 WHERE 位）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ScopeReason {
     MultiStatement,
@@ -70,12 +72,14 @@ pub(crate) fn why_not(models: &[StatementModel]) -> Option<ScopeReason> {
         // Values 与 Write 在 PASS 的前提下不可达（防火墙已拦）
         _ => return Some(ScopeReason::UnsupportedBody),
     }
-    // 最外层 FROM 首项：基表或 CTE 名才可注入；表函数与派生表各自有原因
+    // 最外层 FROM 首项：基表才可注入；CTE 与派生表同样拒绝（无法证明过滤列
+    // 的来源——可投影常量列让谓词空转），表函数单独有原因
     let Some(main) = model.main_table.as_ref() else {
         return Some(ScopeReason::DerivedTable);
     };
     match main.kind {
-        crate::model::TableKind::Base | crate::model::TableKind::Cte => {}
+        crate::model::TableKind::Base => {}
+        crate::model::TableKind::Cte => return Some(ScopeReason::DerivedTable),
         crate::model::TableKind::Function => return Some(ScopeReason::TableFunction),
     }
     None
@@ -146,7 +150,6 @@ mod tests {
                 into: false,
                 locks: vec![],
             }],
-            ctes: vec![],
             tables: vec![crate::model::TableRef {
                 catalog: None,
                 schema: None,
@@ -160,6 +163,7 @@ mod tests {
                 name: ident(main_name),
                 kind: crate::model::TableKind::Base,
             }),
+            depth: 1,
         }
     }
 
