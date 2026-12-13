@@ -2,7 +2,7 @@
 
 #![allow(clippy::disallowed_methods)]
 
-use liannu::advisory::{AdvisoryOptions, AdvisoryReport};
+use liannu::advisory::AdvisoryOptions;
 use liannu::{Dialect, Engine, EngineOptions, Policy, PolicyDoc};
 
 fn engine() -> Engine {
@@ -149,8 +149,10 @@ fn migration_pack_disabled_by_default() {
     {
         assert!(!options.rule_enabled(rule), "{} 默认停用", rule.id);
     }
-    let mut migration = AdvisoryOptions::default();
-    migration.migration_profile = true;
+    let migration = AdvisoryOptions {
+        migration_profile: true,
+        ..AdvisoryOptions::default()
+    };
     for rule in rules
         .iter()
         .filter(|r| r.pack == liannu::advisory::RulePack::Mig)
