@@ -10,6 +10,7 @@
 
 mod adapt;
 pub mod advisory;
+pub mod authorization;
 pub mod catalog;
 pub mod dialect;
 mod engine;
@@ -30,6 +31,10 @@ mod rules;
 mod scope;
 pub mod semantic;
 
+pub use authorization::{
+    CompareOp, PredicateValue, RowPredicate, SubjectBindings, MAX_IN_LIST_LENGTH,
+    MAX_PREDICATE_DEPTH, MAX_PREDICATE_NODES,
+};
 pub use dialect::{Dialect, Evidence, Tier};
 pub use engine::{Engine, EngineOptions};
 pub use error::{EngineError, GuardError, InputError, PolicyError};
