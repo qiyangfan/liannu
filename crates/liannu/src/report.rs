@@ -216,9 +216,10 @@ impl Code {
                 if unknown {
                     (
                         format!("Function \"{function}\" is not in the function registry and is not allowed in strict mode."),
-                        Some(format!(
+                        Some(
                             "Allow it explicitly in the policy (by name, by prefix, or by schema: \"allowed_functions\")."
-                        )),
+                                .to_string(),
+                        ),
                     )
                 } else {
                     (
