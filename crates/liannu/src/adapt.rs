@@ -237,9 +237,21 @@ struct ModelBuilder {
     ctes: Vec<Ident>,
     tables: Vec<TableRef>,
     funcs: Vec<FuncCall>,
+    /// 语法树深度（与判定同一次遍历计数，避免第二遍全树扫描）。
+    depth: usize,
+    max_depth: usize,
 }
 
 impl ModelBuilder {
+    fn enter(&mut self) {
+        self.depth += 1;
+        self.max_depth = self.max_depth.max(self.depth);
+    }
+
+    fn leave(&mut self) {
+        self.depth = self.depth.saturating_sub(1);
+    }
+
     fn is_cte_name(&self, name: &str) -> bool {
         let folded = name.to_lowercase();
         self.ctes.iter().any(|c| c.text.to_lowercase() == folded)
@@ -268,6 +280,7 @@ impl Visitor for ModelBuilder {
     type Break = ();
 
     fn pre_visit_query(&mut self, query: &Query) -> std::ops::ControlFlow<()> {
+        self.enter();
         // CTE 别名（含任意嵌套位置）；先于 body 记录，FROM 里的引用才能命中 Cte
         if let Some(with) = &query.with {
             for cte in &with.cte_tables {
@@ -292,7 +305,13 @@ impl Visitor for ModelBuilder {
         std::ops::ControlFlow::Continue(())
     }
 
+    fn post_visit_query(&mut self, _query: &Query) -> std::ops::ControlFlow<()> {
+        self.leave();
+        std::ops::ControlFlow::Continue(())
+    }
+
     fn pre_visit_select(&mut self, select: &Select) -> std::ops::ControlFlow<()> {
+        self.enter();
         // INTO 归属当前（最内层）查询节点：先序遍历里最后推入的 Query
         if select.into.is_some() {
             if let Some(node) = self.queries.last_mut() {
@@ -302,7 +321,13 @@ impl Visitor for ModelBuilder {
         std::ops::ControlFlow::Continue(())
     }
 
+    fn post_visit_select(&mut self, _select: &Select) -> std::ops::ControlFlow<()> {
+        self.leave();
+        std::ops::ControlFlow::Continue(())
+    }
+
     fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> std::ops::ControlFlow<()> {
+        self.enter();
         if let TableFactor::Table { name, args, .. } = factor {
             if args.is_none() {
                 let mut r = table_ref_of(name);
@@ -371,5 +396,6 @@ pub(crate) fn build_model(stmt: &Statement) -> StatementModel {
         tables: builder.tables,
         funcs: builder.funcs,
         main_table,
+        depth: builder.max_depth,
     }
 }

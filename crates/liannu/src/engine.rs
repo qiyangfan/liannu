@@ -141,13 +141,11 @@ impl Engine {
                 self.build_report(sql, models, findings),
             )));
         };
-        // ⑥ 产物自检：对产物再判定一次；不是 PASS，或语句类型与表引用变了
-        //    → 引擎错误，不交出 SQL
-        let recheck = self.check(&product_sql, policy);
+        // ⑥ 产物自检：对产物再判定一次（一次解析 + 一次规则，不重复解析）；
+        //    不是 PASS，或语句类型与表引用变了 → 引擎错误，不交出 SQL
         let recheck_parsed = parse_gate(&product_sql, self.dialect, &self.limits);
         let (recheck_models, recheck_findings) = self.run_rules(&recheck_parsed, policy);
         let equivalent = recheck_findings.is_empty()
-            && recheck.verdict == Verdict::Pass
             && recheck_models.len() == models.len()
             && same_statements(models, &recheck_models)
             && same_tables(models, &recheck_models);
@@ -238,6 +236,9 @@ fn public_table_ref(t: &crate::model::TableRef) -> TableRef {
 /// 字节偏移回填：解析器给的行列按「字符」计（从 1 起），这里按字符表换算成
 /// 字节偏移；换算越界或行列非法的位置整段丢弃（取不到就不给，绝不给错位置）。
 fn map_positions(findings: &mut [Finding], sql: &str) {
+    if !findings.iter().any(|f| f.location.is_some()) {
+        return;
+    }
     let chars: Vec<char> = sql.chars().collect();
     let byte_offsets: Vec<usize> = chars
         .iter()

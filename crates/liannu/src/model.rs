@@ -167,6 +167,8 @@ pub struct StatementModel {
     pub funcs: Vec<FuncCall>,
     /// 主表：最外层有效查询（剥掉括号后）FROM 的首项；集合运算与 VALUES 没有主表。
     pub main_table: Option<TableRef>,
+    /// 语法树最大深度（与判定同一次遍历计数）。
+    pub depth: usize,
 }
 
 impl StatementModel {

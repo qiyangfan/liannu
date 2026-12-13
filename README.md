@@ -88,7 +88,31 @@ else:
 `liannu.check(sql, dialect=...)` 与 `liannu.guard(sql, filter, dialect=...)` 提供一步调用；
 `liannu.main([...])` 是与 Rust 二进制同一份代码的命令入口（`python -m liannu` 同效）。
 
+## 支持承诺与已知边界
+
+- **认证档**（PostgreSQL、MySQL）：行为受契约版本约束（[docs/contract.md](docs/contract.md)），
+  默认清单逐条对照官方文档核实（[docs/dialect-defaults-review.md](docs/dialect-defaults-review.md)）。
+- **实验档**（其余十二种）：`--enable-experimental` 显式开启后可用，报告标注
+  `dialect_tier: "experimental"`；**行为不受契约保护**，默认清单为初版（002 逐条核实补全），
+  已知解析缺口见 [docs/corpus-review.md](docs/corpus-review.md)。
+- 解析器宽松不是放行：引擎在语法树上做白名单判定，数据库侧权限是最后一道防线；
+  差分守卫与对抗语料长期看护（[docs/adr/ADR-0003](docs/adr/ADR-0003-parser-and-judges.md)）。
+- 项目来自一个内部工具家族（本引擎是其独立化与第二代实现）；具体来源仓是否点名
+  由项目作者决定，本文档一律使用泛称。
+
 ## 立项时的实测数字
+
+## 支持承诺与已知边界
+
+- **认证档**（PostgreSQL、MySQL）：行为受契约版本约束（[docs/contract.md](docs/contract.md)），
+  默认清单逐条对照官方文档核实（[docs/dialect-defaults-review.md](docs/dialect-defaults-review.md)）。
+- **实验档**（其余十二种）：`--enable-experimental` 显式开启后可用，报告标注
+  `dialect_tier: "experimental"`；**行为不受契约保护**，默认清单为初版（002 逐条核实补全），
+  已知解析缺口见 [docs/corpus-review.md](docs/corpus-review.md)。
+- 解析器宽松不是放行：引擎在语法树上做白名单判定，数据库侧权限是最后一道防线；
+  差分守卫与对抗语料长期看护（[docs/adr/ADR-0003](docs/adr/ADR-0003-parser-and-judges.md)）。
+- 项目来自一个内部工具家族（本引擎是其独立化与第二代实现）；具体来源仓是否点名
+  由项目作者决定，本文档一律使用泛称。
 
 ## 立项时的实测数字
 
