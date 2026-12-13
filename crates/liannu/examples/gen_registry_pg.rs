@@ -171,8 +171,6 @@ fn main() {
                         if SIDE_EFFECTING_VOLATILE.contains(&name.as_str()) {
                             side += 1;
                             "SideEffecting"
-                        } else if vol == 's' {
-                            "Nondeterministic"
                         } else {
                             "Nondeterministic"
                         }
