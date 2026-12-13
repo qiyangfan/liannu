@@ -293,10 +293,6 @@ fn cli_corpus_replay() {
             _ => panic!("unknown dialect {}", case.dialect),
         };
         let limits = case.limits.clone().unwrap_or(serde_json::json!({}));
-        let enable = limits
-            .get("enable_experimental")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
         let max_depth = limits
             .get("max_depth")
             .and_then(|v| v.as_u64())
