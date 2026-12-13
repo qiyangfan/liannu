@@ -15,17 +15,20 @@ use liannu::{Dialect, Engine, EngineOptions, Guarded, Policy, PolicyDoc, RowFilt
 #[command(
     name = "liannu",
     about = "SQL 安全引擎：在执行前给出确定性的判定（放行 / 拦截 / 错误）",
-    version = version_line()
+    version = VERSION_LINE
 )]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
 }
 
-fn version_line() -> &'static str {
-    // 手写而不是拼接：clap 的 version 是静态字符串；两行版本在 run 里另行输出。
-    concat!("engine ", env!("CARGO_PKG_VERSION"))
-}
+/// `--version` 输出两个版本号（tasks.md 6.4）：引擎版本与契约版本，
+/// 两个数字独立演进（design.md D3）。
+pub const VERSION_LINE: &str = concat!(
+    "engine ",
+    env!("CARGO_PKG_VERSION"),
+    "\ncontract 2.0.0"
+);
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum Command {
