@@ -22,22 +22,6 @@
 - **WHEN** 构造引擎
 - **THEN** 返回输入错误，引擎不可用，不产出任何判定结果
 
-### Requirement: 实验档方言须显式开启
-
-以实验档方言构造时，除非显式声明允许实验档，构造 SHALL 失败并报告输入错误；显式开启后构造成功，其报告 SHALL 标明实验档。
-
-#### Scenario: 未开启时被拒
-
-- **GIVEN** 方言参数为 `oracle`（实验档），未声明允许实验档
-- **WHEN** 构造引擎
-- **THEN** 返回输入错误，不产出任何判定结果
-
-#### Scenario: 开启后可用并标明档位
-
-- **GIVEN** 方言参数为 `sqlite`，并声明允许实验档
-- **WHEN** 构造引擎并判定 `SELECT 1`
-- **THEN** 构造成功，报告的 dialect 为 `sqlite`、dialect_tier 为 `experimental`
-
 ### Requirement: 输入上限在构造时校验
 
 嵌套深度上限与输入字节长度上限 SHALL 在引擎构造时校验：深度上限小于 1、或长度上限不为正时，构造 SHALL 失败并报告输入错误。上限一经构造，SHALL NOT 在判定过程中被修改。
