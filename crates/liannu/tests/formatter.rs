@@ -114,8 +114,10 @@ fn passthrough_statement_does_not_affect_others() {
 
 #[test]
 fn expanded_layout_is_canonical() {
-    let mut options = FormatOptions::default();
-    options.layout = liannu::format::doc::Layout::Expanded;
+    let options = FormatOptions {
+        layout: liannu::format::doc::Layout::Expanded,
+        ..FormatOptions::default()
+    };
     let sql = "SELECT id, amount FROM orders";
     match format_sql(sql, Dialect::Postgres, &options) {
         liannu::format::FormatOutcome::Formatted(text) => {
@@ -128,8 +130,10 @@ fn expanded_layout_is_canonical() {
 
 #[test]
 fn invalid_options_rejected() {
-    let mut options = FormatOptions::default();
-    options.line_width = 10;
+    let options = FormatOptions {
+        line_width: 10,
+        ..FormatOptions::default()
+    };
     let outcome = format_sql("SELECT 1", Dialect::Postgres, &options);
     match outcome {
         liannu::format::FormatOutcome::Passthrough { reason, .. } => {
