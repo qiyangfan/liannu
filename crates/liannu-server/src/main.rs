@@ -16,7 +16,6 @@ use liannu::{Dialect, Engine, EngineOptions, Policy, PolicyDoc};
 /// 共享服务层（007 任务 1.1）：MCP 与 CLI 共用同一组库函数。
 struct Service {
     engines: std::collections::BTreeMap<String, Engine>,
-    policy: Policy,
 }
 
 impl Service {
@@ -28,10 +27,7 @@ impl Service {
                 Engine::new(*dialect, EngineOptions::default()).expect("engine"),
             );
         }
-        Self {
-            engines,
-            policy: Policy::new(PolicyDoc::default(), Dialect::Postgres).expect("policy"),
-        }
+        Self { engines }
     }
 
     fn check(&self, dialect: &str, sql: &str) -> Result<Value, (StatusCode, Value)> {
@@ -93,7 +89,7 @@ async fn health() -> &'static str {
     "ok"
 }
 
-async fn ready(State(service): State<std::sync::Arc<Service>>) -> Json<Value> {
+async fn ready(State(_service): State<std::sync::Arc<Service>>) -> Json<Value> {
     Json(serde_json::json!({
         "ready": true,
         "dialects": Dialect::all().iter().map(|d| d.name()).collect::<Vec<_>>(),

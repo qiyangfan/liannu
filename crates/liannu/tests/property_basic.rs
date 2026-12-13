@@ -31,7 +31,7 @@ fn policy_doc_strategy() -> impl Strategy<Value = PolicyDoc> {
         })
 }
 
-/// PR-02（判定确定性）：同一输入同一策略，多次判定逐字节相同。
+// PR-02（判定确定性）：同一输入同一策略，多次判定逐字节相同。
 proptest! {
     #[test]
     fn check_is_deterministic(doc in policy_doc_strategy(), sql in "SELECT [a-z]{1,8} FROM [a-z]{1,8}") {
@@ -43,7 +43,7 @@ proptest! {
     }
 }
 
-/// PR-04（策略的重复应用不改变判定）：同一策略反复复用结果一致。
+// PR-04（策略的重复应用不改变判定）：同一策略反复复用结果一致。
 proptest! {
     #[test]
     fn policy_reuse_is_stable(doc in policy_doc_strategy()) {

@@ -8,7 +8,7 @@ Python 包：让 Python 程序以原生扩展的形式使用引擎——接口�
 
 ### Requirement: Python 接口与契约一一对应
 
-Python 包 SHALL 提供引擎、策略、过滤条件的构造，以及判定（check）与带行级过滤放行（guard）调用；返回值 SHALL 为带类型标注的不可变对象，字段与判定报告契约一一对应。guard 的放行结果 SHALL 只有「可执行」（产物 SQL 与参数名列表）与「拒绝」（判定报告）两种，拒绝结果 SHALL NOT 携带 SQL 文本。
+Python 包 SHALL 提供本变更 `python-api` 能力规定的接口面：引擎、策略、目录、主体属性的构造，check、guard、lint、format、analyze、explain、lineage 七个调用，以及 dialects、rules 两个清单函数。返回值 SHALL 为带类型标注的不可变对象，字段与各自的契约一一对应。guard 的放行结果 SHALL 只有「可执行」（执行计划）与「拒绝」（判定报告）两种，拒绝结果 SHALL NOT 携带 SQL 文本。
 
 #### Scenario: 判定返回契约对象
 
@@ -24,15 +24,21 @@ Python 包 SHALL 提供引擎、策略、过滤条件的构造，以及判定（
 
 #### Scenario: 报告对象带方言与档位
 
+- **GIVEN** 判定方言为 `postgres`
+- **WHEN** 构造报告对象
+- **THEN** 对象携带 dialect 与 dialect_tier（弃用政策保留字段）
+
+#### Scenario: 报告对象带方言与证据等级
+
 - **GIVEN** 以方言 `mysql` 构造的引擎
 - **WHEN** 调用 check
-- **THEN** 返回对象的 dialect 为 `mysql`，dialect_tier 为 `certified`
+- **THEN** 返回对象的 dialect 为 `mysql`，dialect_tier 为 `certified`，dialect_evidence 为 `A`
 
 #### Scenario: 带行级过滤放行的两种结果
 
 - **GIVEN** 已构造的引擎与策略，过滤为「列 create_by 等于 1 个值」
 - **WHEN** 分别以 `SELECT * FROM goods` 与 `SELECT * FROM goods UNION SELECT * FROM goods` 调用 guard
-- **THEN** 前者的结果为可执行且含产物 SQL，后者的结果为拒绝、verdict 为 BLOCKED、findings 含 code 为 SCOPE_NOT_APPLIED 的一项，且不含任何 SQL 文本
+- **THEN** 前者的结果为可执行且含执行计划，后者的结果为拒绝、verdict 为 BLOCKED、findings 含 code 为 SCOPE_NOT_APPLIED 的一项，且不含任何 SQL 文本
 
 ### Requirement: 序列化与其他入口一致
 
@@ -99,7 +105,7 @@ Python 包的运行时依赖 SHALL NOT 包含任何 SQL 解析库；包 SHALL �
 
 ### Requirement: 判定期间不占用解释器锁
 
-判定与带行级过滤放行的计算期间 SHALL NOT 持有 Python 解释器锁，使多线程判定得以并行。
+七个调用的计算期间 SHALL NOT 持有 Python 解释器锁，使多线程调用得以并行。
 
 #### Scenario: 多线程判定确实并行
 

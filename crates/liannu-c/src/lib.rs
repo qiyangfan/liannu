@@ -27,7 +27,10 @@ pub struct LiannuEngine {
 }
 
 /// 创建引擎句柄。`dialect_json` 为方言名（UTF-8 C 字符串）。
-/// 不变量：`dialect_json` 以 NUL 结尾（调用方保证）。
+///
+/// # Safety
+///
+/// 不变量：`dialect_json` 以 NUL 结尾且在调用期间有效（调用方保证）。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn liannu_engine_new(dialect_json: *const c_char) -> *mut LiannuEngine {
     // SAFETY: 调用方保证指针有效且以 NUL 结尾（不变量见模块注释）
@@ -45,6 +48,10 @@ pub unsafe extern "C" fn liannu_engine_new(dialect_json: *const c_char) -> *mut 
 }
 
 /// 释放引擎句柄；释放后不得再使用。
+///
+/// # Safety
+///
+/// 句柄必须由 liannu_engine_new 创建且只释放一次。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn liannu_engine_free(engine: *mut LiannuEngine) {
     // SAFETY: 句柄由 liannu_engine_new 创建，调用方保证只释放一次
@@ -55,7 +62,10 @@ pub unsafe extern "C" fn liannu_engine_free(engine: *mut LiannuEngine) {
 
 /// 判定：`sql` 为 C 字符串；输出为规范序列化报告的 C 字符串（liannu_string_free 释放）。
 /// 返回错误码；成功时 `out_report` 指向新分配的字符串。
-/// 不变量：输入以 NUL 结尾；输出由调用方通过 liannu_string_free 释放。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过 liannu_string_free 释放。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn liannu_check(
     engine: *const LiannuEngine,
@@ -95,6 +105,10 @@ pub unsafe extern "C" fn liannu_check(
 }
 
 /// 释放 liannu_check 输出的字符串。
+///
+/// # Safety
+///
+/// 指针必须由本接口分配（liannu_check）且只释放一次。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn liannu_string_free(string: *mut c_char) {
     // SAFETY: 字符串由 liannu_check 的 CString::into_raw 创建，调用方保证只释放一次
@@ -111,6 +125,10 @@ pub extern "C" fn liannu_version() -> *const c_char {
 
 /// panic 兜底：catch_unwind 包装的判定入口变体（008 任务 2.1）。
 /// panic 不穿越 C 接口：内部 panic 被捕获并转为错误码。
+///
+/// # Safety
+///
+/// 不变量与 liannu_check 相同（输入以 NUL 结尾；输出由调用方释放）。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn liannu_check_safe(
     engine: *const LiannuEngine,
