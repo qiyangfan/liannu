@@ -74,6 +74,18 @@ pub enum Command {
         #[command(subcommand)]
         action: PolicyAction,
     },
+    /// 导出内置函数登记表（按方言、按类别，带来源与登记表版本号）。
+    Functions {
+        /// 方言。
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// 按类别导出（省略时导出全部）。
+        #[arg(long, value_enum)]
+        category: Option<CategoryArg>,
+        /// JSON 输出（规范序列化）。
+        #[arg(long)]
+        json: bool,
+    },
     /// 列出方言、档位与是否默认可用（只读，不读文件）。
     Dialects {
         /// JSON 输出。
@@ -134,6 +146,23 @@ impl DialectArg {
             DialectArg::Spark => Dialect::Spark,
             DialectArg::Databricks => Dialect::Databricks,
             DialectArg::Teradata => Dialect::Teradata,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CategoryArg {
+    Pure,
+    Nondeterministic,
+    SideEffecting,
+}
+
+impl CategoryArg {
+    fn to_category(self) -> liannu::FunctionCategory {
+        match self {
+            CategoryArg::Pure => liannu::FunctionCategory::Pure,
+            CategoryArg::Nondeterministic => liannu::FunctionCategory::Nondeterministic,
+            CategoryArg::SideEffecting => liannu::FunctionCategory::SideEffecting,
         }
     }
 }
@@ -201,6 +230,14 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         },
         Command::Dialects { json } => {
             run_dialects(*json, out);
+            0
+        }
+        Command::Functions {
+            dialect,
+            category,
+            json,
+        } => {
+            run_functions(dialect.to_dialect(), *category, *json, out);
             0
         }
     }
@@ -366,10 +403,20 @@ fn run_policy_show_default(
 ) -> i32 {
     let doc = Policy::default_doc(dialect);
     if json {
-        let _ = writeln!(out, "{}", serde_json::to_string(&doc).expect("serialize"));
+        let _ = writeln!(
+            out,
+            "{}",
+            serde_json::json!({
+                "dialect": dialect.name(),
+                "tier": dialect.pack().tier.name(),
+                "registry_version": dialect.registry().version,
+                "policy": doc,
+            })
+        );
     } else {
         let _ = writeln!(out, "dialect: {}", dialect.name());
         let _ = writeln!(out, "tier: {}", dialect.pack().tier.name());
+        let _ = writeln!(out, "registry_version: {}", dialect.registry().version);
         let _ = writeln!(
             out,
             "forbidden_functions: {}",
@@ -415,6 +462,55 @@ fn run_policy_validate(policy_file: &str, out: &mut dyn Write, err: &mut dyn Wri
             let _ = writeln!(err, "error: {e}");
             2
         }
+    }
+}
+
+fn run_functions(dialect: Dialect, category: Option<CategoryArg>, json: bool, out: &mut dyn Write) {
+    let registry = dialect.registry();
+    let entries = registry.entries.iter().filter(|e| {
+        category
+            .map(|c| e.category == c.to_category())
+            .unwrap_or(true)
+    });
+    if json {
+        let rows: Vec<_> = entries
+            .map(|e| {
+                serde_json::json!({
+                    "name": e.name,
+                    "category": e.category,
+                    "source": e.source,
+                })
+            })
+            .collect();
+        let _ = writeln!(
+            out,
+            "{}",
+            serde_json::json!({
+                "dialect": dialect.name(),
+                "registry_version": registry.version,
+                "functions": rows,
+            })
+        );
+    } else {
+        let _ = writeln!(out, "dialect: {}", dialect.name());
+        let _ = writeln!(out, "registry_version: {}", registry.version);
+        for e in entries {
+            let _ = writeln!(
+                out,
+                "{:<32} {:<16} {}",
+                e.name,
+                category_word(e.category),
+                e.source
+            );
+        }
+    }
+}
+
+fn category_word(c: liannu::FunctionCategory) -> &'static str {
+    match c {
+        liannu::FunctionCategory::Pure => "pure",
+        liannu::FunctionCategory::Nondeterministic => "nondeterministic",
+        liannu::FunctionCategory::SideEffecting => "side_effecting",
     }
 }
 

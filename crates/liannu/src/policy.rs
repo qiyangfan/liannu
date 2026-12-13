@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::dialect::{allow_key, Dialect, DialectPack, NameCase};
 use crate::error::PolicyError;
 use crate::model::TableRef as ModelTableRef;
+use crate::registry::{FunctionCategory, FunctionMode};
 
 /// 调用方给的原样文档，可序列化（contracts/policy.schema.json 由它生成）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -28,6 +29,16 @@ pub struct PolicyDoc {
     /// 缺省（None）＝不校验；空清单＝全部拒绝带 schema 的表引用。
     #[serde(default)]
     pub allowed_schemas: Option<Vec<String>>,
+    /// 函数判定模式（002 D3）：缺省 deny（001 语义）；strict 为白名单。
+    #[serde(default)]
+    pub function_mode: FunctionMode,
+    /// 严格模式下是否放行结果不确定的函数（缺省不放行：结果不可复现，对审计不友好）。
+    #[serde(default)]
+    pub allow_nondeterministic: bool,
+    /// 严格模式的显式允许清单：按名（含点号限定名）、按前缀（末尾 `*`）。
+    /// 按所在 schema 放行用户自定义函数：`schema.*`。
+    #[serde(default)]
+    pub allowed_functions: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -44,11 +55,14 @@ impl Default for PolicyDoc {
             reserved_schemas: Vec::new(),
             forbidden_functions: Vec::new(),
             allowed_schemas: None,
+            function_mode: FunctionMode::Deny,
+            allow_nondeterministic: false,
+            allowed_functions: Vec::new(),
         }
     }
 }
 
-/// 禁止函数成员解析后的三种形态（design.md D10 的匹配规则）。
+/// 函数成员解析后的四种形态（001 design.md D10 的匹配规则 + 002 的 schema.* 放行）。
 #[derive(Debug, Clone)]
 enum FuncMatcher {
     /// 不含点号：与函数名末段比对（折叠小写）。
@@ -57,12 +71,18 @@ enum FuncMatcher {
     Qualified(String),
     /// 末尾带 `*`：与末段名的前缀比对（折叠小写）。
     Prefix(String),
+    /// `schema.*`：与完整限定名的前缀比对（按所在 schema 放行用户自定义函数，002 D3）。
+    QualifiedPrefix(String),
 }
 
 impl FuncMatcher {
     fn parse(member: &str) -> Self {
         if let Some(stem) = member.strip_suffix('*') {
-            FuncMatcher::Prefix(stem.to_lowercase())
+            if stem.contains('.') {
+                FuncMatcher::QualifiedPrefix(stem.to_lowercase())
+            } else {
+                FuncMatcher::Prefix(stem.to_lowercase())
+            }
         } else if member.contains('.') {
             FuncMatcher::Qualified(member.to_lowercase())
         } else {
@@ -71,23 +91,20 @@ impl FuncMatcher {
     }
 
     fn matches(&self, path: &[crate::model::Ident]) -> bool {
+        let joined: Vec<String> = path.iter().map(|i| i.text.to_lowercase()).collect();
         match self {
             FuncMatcher::Bare(bare) => path
                 .last()
                 .map(|i| i.text.to_lowercase() == *bare)
                 .unwrap_or(false),
-            FuncMatcher::Qualified(full) => {
-                // 各段折叠小写后比对
-                if path.len() < 2 {
-                    return false;
-                }
-                let joined: Vec<String> = path.iter().map(|i| i.text.to_lowercase()).collect();
-                joined.join(".") == *full
-            }
+            FuncMatcher::Qualified(full) => joined.len() >= 2 && joined.join(".") == *full,
             FuncMatcher::Prefix(stem) => path
                 .last()
                 .map(|i| i.text.to_lowercase().starts_with(stem))
                 .unwrap_or(false),
+            FuncMatcher::QualifiedPrefix(prefix) => {
+                joined.len() >= 2 && joined.join(".").starts_with(prefix.as_str())
+            }
         }
     }
 }
@@ -96,6 +113,10 @@ impl FuncMatcher {
 #[derive(Debug, Clone)]
 pub struct Policy {
     effective: Effective,
+    registry: &'static crate::registry::Registry,
+    function_mode: FunctionMode,
+    allow_nondeterministic: bool,
+    allowed_functions: Vec<FuncMatcher>,
 }
 
 #[derive(Debug, Clone)]
@@ -114,7 +135,18 @@ impl Policy {
         validate_doc(&doc)?;
         let pack = dialect.pack();
         let effective = merge_defaults(&doc, pack);
-        Ok(Policy { effective })
+        let allowed_functions = doc
+            .allowed_functions
+            .iter()
+            .map(|s| FuncMatcher::parse(s))
+            .collect();
+        Ok(Policy {
+            effective,
+            registry: dialect.registry(),
+            function_mode: doc.function_mode,
+            allow_nondeterministic: doc.allow_nondeterministic,
+            allowed_functions,
+        })
     }
 
     /// 方言默认清单的原样文档（供 `policy show-default` 导出）。
@@ -147,15 +179,50 @@ impl Policy {
                 .map(|s| s.to_string())
                 .collect(),
             allowed_schemas: None,
+            function_mode: crate::registry::FunctionMode::Deny,
+            allow_nondeterministic: false,
+            allowed_functions: Vec::new(),
         }
     }
 
     /// 禁止函数命中检查（表达式与 FROM 表函数两种位置都用它）。
+    /// 拒绝模式（默认）：拦方言默认清单与策略清单里的函数（001 语义）。
+    /// 严格模式：只放行登记表里 `pure` 的函数与策略显式允许的；`nondeterministic`
+    /// 默认不放行；不在登记表的函数拦（不认识的就拦），建议文本指向策略允许。
     pub(crate) fn forbid_func(&self, path: &[crate::model::Ident]) -> bool {
-        self.effective
+        let listed = self
+            .effective
             .forbidden_functions
             .iter()
-            .any(|m| m.matches(path))
+            .any(|m| m.matches(path));
+        match self.function_mode {
+            FunctionMode::Deny => listed,
+            FunctionMode::Strict => {
+                // 显式允许优先（按名 / 按前缀 / 按 schema.*）
+                if self.allowed_functions.iter().any(|m| m.matches(path)) {
+                    return false;
+                }
+                let last = match path.last() {
+                    Some(i) => i,
+                    None => return true,
+                };
+                let category = self.registry.category_of(&last.text);
+                match category {
+                    Some(FunctionCategory::Pure) => false,
+                    Some(FunctionCategory::Nondeterministic) => !self.allow_nondeterministic,
+                    _ => true,
+                }
+            }
+        }
+    }
+
+    /// 严格模式下被拦的函数是否「不在登记表」（建议文本据此给出允许做法）。
+    pub(crate) fn is_unknown_function(&self, path: &[crate::model::Ident]) -> bool {
+        self.function_mode == FunctionMode::Strict
+            && path
+                .last()
+                .map(|i| self.registry.category_of(&i.text).is_none())
+                .unwrap_or(false)
     }
 
     /// 保留表检查：末段精确名、保留前缀、保留 schema。

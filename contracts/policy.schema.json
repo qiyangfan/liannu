@@ -4,6 +4,19 @@
   "description": "调用方给的原样文档，可序列化（contracts/policy.schema.json 由它生成）。",
   "type": "object",
   "properties": {
+    "allow_nondeterministic": {
+      "description": "严格模式下是否放行结果不确定的函数（缺省不放行：结果不可复现，对审计不友好）。",
+      "type": "boolean",
+      "default": false
+    },
+    "allowed_functions": {
+      "description": "严格模式的显式允许清单：按名（含点号限定名）、按前缀（末尾 `*`）。\n按所在 schema 放行用户自定义函数：`schema.*`。",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
     "allowed_schemas": {
       "description": "缺省（None）＝不校验；空清单＝全部拒绝带 schema 的表引用。",
       "type": [
@@ -21,6 +34,11 @@
       "items": {
         "type": "string"
       }
+    },
+    "function_mode": {
+      "description": "函数判定模式（002 D3）：缺省 deny（001 语义）；strict 为白名单。",
+      "$ref": "#/$defs/FunctionMode",
+      "default": "deny"
     },
     "reserved_schemas": {
       "type": "array",
@@ -47,6 +65,23 @@
       "description": "缺省为 true：方言通用默认清单与调用方清单合并生效。",
       "type": "boolean",
       "default": true
+    }
+  },
+  "$defs": {
+    "FunctionMode": {
+      "description": "函数判定模式（策略选项 `function_mode`；默认拒绝模式，沿用 001 语义）。",
+      "oneOf": [
+        {
+          "description": "拒绝模式：拦登记为 `side_effecting` 的函数与策略清单里的函数。",
+          "type": "string",
+          "const": "deny"
+        },
+        {
+          "description": "严格模式（白名单）：只放行 `pure` 函数；`nondeterministic` 由策略开关决定\n（默认不放行）；调用方在策略里明确允许的函数放行（按名、按前缀）。",
+          "type": "string",
+          "const": "strict"
+        }
+      ]
     }
   }
 }

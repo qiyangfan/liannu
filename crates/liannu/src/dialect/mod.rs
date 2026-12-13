@@ -96,6 +96,26 @@ impl Dialect {
         }
     }
 
+    /// 内置函数登记表（002 D3）。编译期穷尽：加了方言不登记，这里就编译失败。
+    pub fn registry(self) -> &'static crate::registry::Registry {
+        match self {
+            Dialect::Postgres => &data::registry_pg::REGISTRY,
+            Dialect::Mysql => &data::registry_mysql::REGISTRY,
+            Dialect::Oracle => &data::registry_oracle::REGISTRY,
+            Dialect::Mssql => &data::registry_mssql::REGISTRY,
+            Dialect::Sqlite => &data::registry_sqlite::REGISTRY,
+            Dialect::Clickhouse => &data::registry_clickhouse::REGISTRY,
+            Dialect::Duckdb => &data::registry_duckdb::REGISTRY,
+            Dialect::Snowflake => &data::registry_snowflake::REGISTRY,
+            Dialect::Bigquery => &data::registry_bigquery::REGISTRY,
+            Dialect::Redshift => &data::registry_redshift_seed::REGISTRY,
+            Dialect::Hive => &data::registry_hive::REGISTRY,
+            Dialect::Spark => &data::registry_spark::REGISTRY,
+            Dialect::Databricks => &data::registry_databricks::REGISTRY,
+            Dialect::Teradata => &data::registry_teradata::REGISTRY,
+        }
+    }
+
     /// 方言登记表。编译期穷尽：加了方言不登记，这里就编译失败。
     pub fn pack(self) -> &'static DialectPack {
         match self {

@@ -209,10 +209,23 @@ impl Code {
                     .get("function")
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
-                (
-                    format!("Function \"{function}\" is not allowed."),
-                    Some(format!("Remove the call to {function}.")),
-                )
+                let unknown = params
+                    .get("unknown")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|v| v == "true");
+                if unknown {
+                    (
+                        format!("Function \"{function}\" is not in the function registry and is not allowed in strict mode."),
+                        Some(format!(
+                            "Allow it explicitly in the policy (by name, by prefix, or by schema: \"allowed_functions\")."
+                        )),
+                    )
+                } else {
+                    (
+                        format!("Function \"{function}\" is not allowed."),
+                        Some(format!("Remove the call to {function}.")),
+                    )
+                }
             }
             Code::CrossSchema => {
                 let schema = params

@@ -16,6 +16,11 @@ pub(crate) fn check(model: &StatementModel, policy: &Policy, out: &mut Vec<Findi
                 .join(".");
             let mut params: Params = Params::new();
             params.insert("function".to_string(), name.into());
+            // 严格模式下不在登记表的函数：params 标记 unknown，建议文本给出
+            // 「在策略里按名或按 schema 允许」的做法（002 specs/function-registry）
+            if policy.is_unknown_function(&func.path) {
+                params.insert("unknown".to_string(), "true".into());
+            }
             let mut finding = Finding::new(Code::ForbiddenFunc, 0, params);
             // 位置：末段的 span（取不到就省略，绝不给错位置；字节偏移由 engine 回填）
             if let Some(loc) = func.last().span {

@@ -15,6 +15,7 @@ mod error;
 mod model;
 mod parse;
 mod policy;
+mod registry;
 mod report;
 mod rules;
 mod scope;
@@ -23,6 +24,7 @@ pub use dialect::{Dialect, Evidence, Tier};
 pub use engine::{Engine, EngineOptions};
 pub use error::{EngineError, GuardError, InputError, PolicyError};
 pub use policy::{Policy, PolicyDoc};
+pub use registry::{FunctionCategory, FunctionEntry, FunctionMode, Registry};
 pub use report::{
     Code, Finding, Guarded, ParamValue, Params, Position, Report, RowFilter, Severity,
     StatementInfo, TableKind, TableRef, Verdict,
