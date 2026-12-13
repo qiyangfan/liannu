@@ -450,8 +450,11 @@ dependencies = [
 name = "liannu-python"
 version = "2.0.0"
 dependencies = [
+ "clap",
  "liannu",
+ "liannu-cli",
  "pyo3",
+ "serde_json",
 ]
 
 [[package]]

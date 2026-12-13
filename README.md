@@ -60,6 +60,34 @@ $ liannu guard --dialect postgres --filter 'tenant_id:eq' "SELECT * FROM orders"
 
 `--format json` 输出规范序列化（与 Rust 库、Python 包逐字节一致）；不带时输出人读格式。
 
+## Python 包
+
+需要 Python 3.9+（abi3 wheel 兼容多个版本）：
+
+```sh
+uv pip install liannu   # 发布后；当前从源码构建见下
+```
+
+```python
+import liannu
+
+engine = liannu.Engine("postgres")
+policy = liannu.Policy({"forbidden_functions": ["acme_*"]})
+
+report = engine.check("SELECT pg_sleep(1) FROM sys_user", policy)
+print(report["verdict"], report["code"])   # BLOCKED FORBIDDEN_FUNC
+
+try:
+    product = liannu.guard("SELECT * FROM orders", "tenant_id:eq")
+except liannu.BlockedError as e:
+    print("拒绝：", e.report["code"])
+else:
+    print(product["sql"], product["params"])
+```
+
+`liannu.check(sql, dialect=...)` 与 `liannu.guard(sql, filter, dialect=...)` 提供一步调用；
+`liannu.main([...])` 是与 Rust 二进制同一份代码的命令入口（`python -m liannu` 同效）。
+
 ## 立项时的实测数字
 
 ## 立项时的实测数字
