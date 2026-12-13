@@ -197,16 +197,21 @@ impl Policy {
     }
 
     /// schema 作用域检查：未配置不校验；空清单拒绝全部限定名。
-    /// 返回被拒的 schema 文本（原样大小写）。
+    /// 允许清单从严（design.md D5）：三段式名的 catalog 段与 schema 段都必须在
+    /// 清单里——未授权的限定段（如经外部数据库网关的 catalog）一律拒绝。
+    /// 返回被拒的限定段文本（原样大小写，catalog 段优先）。
     pub(crate) fn cross_schema(&self, table: &ModelTableRef) -> Option<String> {
         let allowed = self.effective.allowed_schemas.as_ref()?;
-        let schema = table.schema.as_ref()?;
-        let key = allow_key(self.effective.name_case, &schema.text, schema.quoted);
-        if allowed.contains(&key) {
-            None
-        } else {
-            Some(schema.text.clone())
+        for qual in [table.catalog.as_ref(), table.schema.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            let key = allow_key(self.effective.name_case, &qual.text, qual.quoted);
+            if !allowed.contains(&key) {
+                return Some(qual.text.clone());
+            }
         }
+        None
     }
 }
 
@@ -324,6 +329,7 @@ mod tests {
 
     fn table(schema: Option<&str>, name: &str) -> ModelTableRef {
         ModelTableRef {
+            catalog: None,
             schema: schema.map(ident),
             name: ident(name),
             kind: TableKind::Base,

@@ -148,12 +148,14 @@ mod tests {
             }],
             ctes: vec![],
             tables: vec![crate::model::TableRef {
+                catalog: None,
                 schema: None,
                 name: ident(main_name),
                 kind: crate::model::TableKind::Base,
             }],
             funcs: vec![],
             main_table: Some(crate::model::TableRef {
+                catalog: None,
                 schema: None,
                 name: ident(main_name),
                 kind: crate::model::TableKind::Base,

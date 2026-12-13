@@ -204,13 +204,19 @@ fn table_ref_of(name: &ObjectName) -> TableRef {
         quoted: false,
         span: None,
     });
-    // schema 段取倒数第二段（三段式的 catalog 段不参与；与第 1 代口径一致）
+    // schema 段取倒数第二段；三段式的 catalog 段单记（schema 作用域对全部限定段从严）
     let schema = if parts.len() >= 2 {
         parts.get(parts.len() - 2).cloned()
     } else {
         None
     };
+    let catalog = if parts.len() >= 3 {
+        parts.first().cloned()
+    } else {
+        None
+    };
     TableRef {
+        catalog,
         schema,
         name,
         kind: TableKind::Base,

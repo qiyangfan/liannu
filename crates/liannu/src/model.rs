@@ -115,6 +115,9 @@ pub struct Ident {
 /// 表引用。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableRef {
+    /// 三段式名的 catalog 段（`catalog.schema.table`）；两段式与单名为 None。
+    pub catalog: Option<Ident>,
+    /// schema 段（三段式的中间段、两段式的前段）。
     pub schema: Option<Ident>,
     pub name: Ident,
     pub kind: TableKind,
