@@ -1,5 +1,8 @@
 //! 连弩命令行二进制：参数与标准输入 → 库函数 run → 退出码。
 
+// 进程生命周期归入口 crate（零 IO 清单的豁免与 lib.rs 同理）。
+#![allow(clippy::disallowed_methods)]
+
 use std::io::{IsTerminal, Read};
 
 use clap::Parser;
