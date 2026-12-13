@@ -1,0 +1,16 @@
+[package]
+name = "liannu-python"
+description = "连弩 Python 绑定：pyo3 扩展模块，只做参数转换与异常映射"
+rust-version = "1.96"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "_liannu"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+liannu = { path = "../liannu", version = "2.0.0" }
+pyo3.workspace = true

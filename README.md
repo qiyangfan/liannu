@@ -19,19 +19,48 @@
 
 ## 当前状态
 
-**立项阶段（未开始实现）。** 仓库里现在是完整的立项材料：
+**实现进行中。** 立项材料与实现同时推进；openspec 下是 11 个已立项的变更（001 内核契约 →
+011 文档与发布），每个变更归档前门禁全绿。
 
 ```text
-openspec/
-├── project.md      # 宪法：12 条红线
-├── blueprint.md    # 蓝图：一弩十矢、依赖表、决策记录索引
-└── changes/        # 11 个变更：001 内核契约 → 011 文档与发布
-    ├── research.md # 调研（含官方裁判实测）
-    ├── design.md   # 设计决策
-    ├── specs/      # 需求规格（555 条要求 / 1000 个场景）
-    ├── tasks.md    # 任务清单（431 项）
-    └── probe-data/ # 实测证据（可复现）
+crates/liannu/         核心库（纯计算，零 IO）
+crates/liannu-cli/     命令行
+crates/liannu-python/  Python 绑定（pyo3）
+python/liannu/         Python 薄门面
+corpus/                一致性语料（全入口回放）
+contracts/             JSON Schema（由 Rust 类型生成）
+openspec/              宪法、蓝图、11 个变更的立项材料与实测证据
 ```
+
+## 安装与快速上手
+
+需要 Rust 工具链（1.96+）：
+
+```sh
+cargo install --path crates/liannu-cli
+```
+
+判定一条 SQL（放行 / 拦截 / 错误，退出码 0 / 1 / 2）：
+
+```sh
+$ liannu check --dialect postgres "SELECT pg_sleep(10)"
+{"contract_version":"2.0.0",...,"verdict":"BLOCKED","code":"FORBIDDEN_FUNC",...}
+
+$ liannu check --dialect mysql "SELECT * FROM t"
+{"contract_version":"2.0.0",...,"verdict":"PASS",...}
+
+$ liannu dialects
+```
+
+带行级过滤放行（谓词注入不了就拒绝，绝不静默放行）：
+
+```sh
+$ liannu guard --dialect postgres --filter 'tenant_id:eq' "SELECT * FROM orders"
+```
+
+`--format json` 输出规范序列化（与 Rust 库、Python 包逐字节一致）；不带时输出人读格式。
+
+## 立项时的实测数字
 
 ## 立项时的实测数字
 

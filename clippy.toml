@@ -1,0 +1,23 @@
+# 零 IO 红线的机器检查：核心库不得触碰文件、网络、环境变量、时钟、随机数与进程。
+# 见 project.md 红线 1 与 code-design.md 2.1 的约束说明。
+
+disallowed-types = [
+    { path = "std::fs::File", reason = "核心库零 IO：禁止文件访问" },
+    { path = "std::net::TcpStream", reason = "核心库零 IO：禁止网络访问" },
+    { path = "std::net::UdpSocket", reason = "核心库零 IO：禁止网络访问" },
+    { path = "std::process::Command", reason = "核心库零 IO：禁止进程" },
+    { path = "std::time::Instant", reason = "核心库零 IO：禁止读取时钟" },
+    { path = "std::time::SystemTime", reason = "核心库零 IO：禁止读取时钟" },
+    { path = "rand::Rng", reason = "核心库零 IO：禁止随机数" },
+]
+
+disallowed-methods = [
+    { path = "std::env::var", reason = "核心库零 IO：禁止读环境变量" },
+    { path = "std::env::var_os", reason = "核心库零 IO：禁止读环境变量" },
+    { path = "std::env::set_var", reason = "核心库零 IO：禁止写环境变量" },
+    { path = "std::fs::read", reason = "核心库零 IO：禁止文件访问" },
+    { path = "std::fs::read_to_string", reason = "核心库零 IO：禁止文件访问" },
+    { path = "std::fs::write", reason = "核心库零 IO：禁止文件访问" },
+    { path = "std::fs::canonicalize", reason = "核心库零 IO：禁止文件访问" },
+    { path = "std::process::exit", reason = "核心库零 IO：进程生命周期归入口 crate" },
+]

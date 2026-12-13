@@ -1,0 +1,18 @@
+[package]
+name = "liannu"
+description = "SQL 安全引擎核心库：解析适配、判定规则、行级过滤放行（纯计算，零 IO）"
+rust-version = "1.96"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sqlparser.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

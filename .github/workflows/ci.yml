@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: 依赖缓存
+        uses: Swatinem/rust-cache@v2
+      - name: 格式
+        run: cargo fmt --check
+      - name: Clippy（警告即失败）
+        run: cargo clippy --all-targets -- -D warnings
+      - name: 测试
+        run: cargo test --locked
+      - name: deny（许可证 / 公告 / 来源）
+        run: |
+          cargo install cargo-deny --locked
+          cargo deny check
+      # 语料回放步骤在 001 入口阶段补上：Rust、命令行、Python 三入口回放同一份语料。
+      - name: WASM 目标编译检查（零 IO 红线的机器证明）
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check --locked -p liannu --target wasm32-unknown-unknown
+
+  min-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.96.0
+      - name: 最低支持版本对核心库的编译检查
+        run: cargo check --locked -p liannu
