@@ -417,18 +417,17 @@ mod tests {
 
     #[test]
     fn option_validation_bounds() {
-        let mut options = FormatOptions::default();
-        options.indent = 0;
-        assert!(options.validate().is_err());
-        options.indent = 9;
-        assert!(options.validate().is_err());
-        options.indent = 4;
-        options.line_width = 10;
-        assert!(options.validate().is_err());
-        options.line_width = 80;
-        options.lines_between_statements = 6;
-        assert!(options.validate().is_err());
-        options.lines_between_statements = 1;
-        assert!(options.validate().is_ok());
+        let mk = |indent: usize, line_width: usize, lines_between: usize| FormatOptions {
+            indent,
+            line_width,
+            lines_between_statements: lines_between,
+            ..FormatOptions::default()
+        };
+        assert!(mk(0, 80, 1).validate().is_err());
+        assert!(mk(9, 80, 1).validate().is_err());
+        assert!(mk(4, 10, 1).validate().is_err());
+        assert!(mk(4, 1001, 1).validate().is_err());
+        assert!(mk(4, 80, 6).validate().is_err());
+        assert!(mk(4, 80, 1).validate().is_ok());
     }
 }
