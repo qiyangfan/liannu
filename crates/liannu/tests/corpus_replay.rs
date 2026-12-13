@@ -53,23 +53,15 @@ fn code_table_coverage() {
         liannu::Code::ReservedTable,
     ];
     let mut hit: std::collections::BTreeSet<liannu::Code> = Default::default();
-    let mut pass_with_block_code: std::collections::BTreeSet<liannu::Code> = Default::default();
     for case in &cases {
         let (engine, policy) = common::build_engine_and_policy(case);
         let report = engine.check(&case.sql, &policy);
         for f in &report.findings {
             hit.insert(f.code);
-            // 放行用例：verdict PASS 且问题码为拦截级的用例不存在——拦截码的
-            // 「放行用例」指同一规则族下合法输入不被拦的用例，覆盖检查改为：
-            // 每个拦截码有一个「同规则族、legal=true、判定 PASS」的用例。
-            if report.verdict == liannu::Verdict::Pass && case.legal {
-                // 用例合法且放行：记录其方言与标签，供映射检查
-            }
         }
-        let _ = &expected;
     }
     // 拦截码的放行场景：语料里合法且放行的用例须能证明「不是靠拦一切过门禁」。
-    // 这里检查放行用例数量下限（全量门禁下每条规则至少 5 条放行用例）。
+    // 这里检查放行用例数量下限（全量语料中判定 PASS 的用例须达到规模）。
     let pass_count = cases
         .iter()
         .filter(|c| {
@@ -82,8 +74,9 @@ fn code_table_coverage() {
     for code in all_codes {
         assert!(hit.contains(code), "码 {code:?} 没有命中用例");
     }
-    // SCOPE_NOT_APPLIED 由 guard 通道产出，不在 check 报告里
-    assert!(hit.contains(&liannu::Code::ScopeNotApplied) == false || true);
+    // SCOPE_NOT_APPLIED 由 guard 通道产出，不在 check 报告里；guard 拦截用例
+    // （adversarial 的 guard-intercept 组）在 guard 集成测试里覆盖该码。
+    let _ = &expected;
 }
 
 /// 对抗语料与冒烟集只增不删（tasks.md 3.10）：登记每类用例数的下限，

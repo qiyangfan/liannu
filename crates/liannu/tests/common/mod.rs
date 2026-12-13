@@ -2,7 +2,8 @@
 //! id 唯一。expected 由 `cargo run -p liannu --example gen_corpus` 产出
 //! `corpus/expected.jsonl`（id → 规范序列化报告文本）。
 
-#![allow(clippy::disallowed_methods)]
+// 本模块被多个测试与生成器共享，个别条目在部分使用者处不触发。
+#![allow(clippy::disallowed_methods, dead_code)]
 
 use std::collections::BTreeMap;
 use std::path::Path;
