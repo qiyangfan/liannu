@@ -8,6 +8,7 @@
 use std::io::Write;
 
 use clap::{Parser, Subcommand, ValueEnum};
+use liannu::dialect::exec_syntax as dialect_exec_syntax;
 use liannu::{Dialect, Engine, EngineOptions, Guarded, Policy, PolicyDoc, RowFilter, Verdict};
 
 /// 命令行参数（clap 派生；库函数 `run` 消费它）。
@@ -524,6 +525,12 @@ fn run_dialects(json: bool, out: &mut dyn Write) {
                     "tier": d.pack().tier.name(),
                     "evidence": d.evidence().name(),
                     "default_enabled": true,
+                    "registry_version": d.registry().version,
+                    "execution_syntax": {
+                        "row_limit": format!("{:?}", dialect_exec_syntax::of(*d).row_limit).to_lowercase(),
+                        "readonly_txn": dialect_exec_syntax::of(*d).readonly_txn.is_some(),
+                        "statement_timeout": dialect_exec_syntax::of(*d).statement_timeout.is_some(),
+                    },
                 })
             })
             .collect();

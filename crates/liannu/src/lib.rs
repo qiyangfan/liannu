@@ -9,7 +9,7 @@
 #![forbid(unsafe_code)]
 
 mod adapt;
-mod dialect;
+pub mod dialect;
 mod engine;
 mod error;
 mod model;

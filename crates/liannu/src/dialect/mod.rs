@@ -3,7 +3,8 @@
 //! 方言差异只进方言包（ADR-0009）：规则代码里出现方言分支即违规。14 种方言对应
 //! 解析器 0.64.0 自带的 14 种真实数据库方言；通用与标准方言不是真实数据库，不登记。
 
-pub(crate) mod data;
+pub mod data;
+pub mod exec_syntax;
 pub(crate) mod pack;
 
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,9 @@ use sqlparser::dialect::{
     SQLiteDialect, SnowflakeDialect, SparkSqlDialect, TeradataDialect,
 };
 
+pub use exec_syntax::{
+    row_limit_clause, ExecutionSyntax, RowLimitCoexist, RowLimitForm, TimeoutSyntax,
+};
 pub use pack::{allow_key, DialectPack, LexProfile, NameCase};
 
 /// 14 种方言。认证档两个（PostgreSQL、MySQL），实验档十二个。
