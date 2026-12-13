@@ -3,7 +3,7 @@
 //! 数字与口径记录在 docs/benchmarks.md（010 交付 criterion 基准框架后并入）。
 
 // 基准读语料并计时：构建期工具的文件访问与时钟（零 IO 禁令针对核心库本体）。
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
 
 use std::time::Instant;
 
