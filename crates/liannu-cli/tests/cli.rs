@@ -226,7 +226,12 @@ fn policy_show_default_matches_dialect() {
         "",
     );
     assert_eq!(code, 0);
-    let doc: liannu::PolicyDoc = serde_json::from_str(out.trim()).expect("policy doc");
+    // 导出形态：{dialect, tier, registry_version, policy}（002 D3 带登记表版本号）
+    let wrapped: serde_json::Value = serde_json::from_str(out.trim()).expect("wrapped export");
+    assert_eq!(wrapped["dialect"], "mysql");
+    assert!(wrapped["registry_version"].as_str().is_some());
+    let doc: liannu::PolicyDoc =
+        serde_json::from_value(wrapped["policy"].clone()).expect("policy doc");
     assert!(doc.forbidden_functions.contains(&"load_file".to_string()));
     assert!(doc.reserved_schemas.contains(&"mysql".to_string()));
     // 导出内容与判定时生效的默认清单一致：load_file 被默认策略拦截
