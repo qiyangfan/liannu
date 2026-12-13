@@ -109,6 +109,22 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = ExplainFormatArg::Text)]
         format: ExplainFormatArg,
     },
+    /// 格式化 SQL（005）：标准输入或文件参数；`--write` 写回文件。
+    Format {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// SQL 文件；省略时读标准输入。
+        sql_file: Option<String>,
+        /// 写回文件（与 sql_file 配合）。
+        #[arg(long)]
+        write: bool,
+        /// 只检查是否需要格式化（需要时退出 1）。
+        #[arg(long)]
+        check: bool,
+        /// 输出形态（默认人读；json 为规范形态）。
+        #[arg(long)]
+        json: bool,
+    },
     /// 从建表语句生成目录（003 任务 2.6）；解析不了的语句如实报出。
     Catalog {
         #[arg(long, value_enum)]
@@ -323,6 +339,21 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             policy_file.clone(),
             catalog.clone(),
             *format,
+            out,
+            err,
+        ),
+        Command::Format {
+            dialect,
+            sql_file,
+            write,
+            check,
+            json,
+        } => run_format(
+            dialect.to_dialect(),
+            sql_file.clone(),
+            *write,
+            *check,
+            *json,
             out,
             err,
         ),
@@ -770,6 +801,81 @@ fn run_catalog_build(
                 "error: no catalog could be built (statements unparseable are reported, not guessed)"
             );
             1
+        }
+    }
+}
+
+fn run_format(
+    dialect: Dialect,
+    sql_file: Option<String>,
+    write: bool,
+    check: bool,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let sql_file_clone = sql_file.clone();
+    let sql = match sql_file {
+        Some(path) => match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read SQL file \"{path}\": {e}");
+                return 2;
+            }
+        },
+        None => {
+            let mut buf = String::new();
+            let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf);
+            buf
+        }
+    };
+    let options = liannu::FormatOptions::default();
+    match liannu::format_sql(&sql, dialect, &options) {
+        liannu::FormatOutcome::Formatted(text) => {
+            let changed = text.trim_end() != sql.trim_end();
+            if check {
+                if changed {
+                    let _ = writeln!(err, "file would be reformatted");
+                    return 1;
+                }
+                return 0;
+            }
+            if write {
+                if let Some(path) = &sql_file_clone {
+                    if let Err(e) = std::fs::write(path, &text) {
+                        let _ = writeln!(err, "error: cannot write \"{path}\": {e}");
+                        return 2;
+                    }
+                }
+            }
+            if json {
+                let _ = writeln!(
+                    out,
+                    "{}",
+                    serde_json::json!({"formatted": text, "changed": changed})
+                );
+            } else {
+                let _ = write!(out, "{text}");
+            }
+            0
+        }
+        liannu::FormatOutcome::Passthrough { reason, detail } => {
+            // 解析失败或形态不支持：原样吐回（005 任务 5.3）
+            if json {
+                let _ = writeln!(
+                    out,
+                    "{}",
+                    serde_json::json!({"passthrough": true, "reason": reason, "detail": detail, "text": sql})
+                );
+            } else {
+                let _ = write!(out, "{sql}");
+            }
+            if reason == "invalid_options" || reason == "parse_error" {
+                let _ = writeln!(err, "error: {reason}: {detail}");
+                2
+            } else {
+                0
+            }
         }
     }
 }
