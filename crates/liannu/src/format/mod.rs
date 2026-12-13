@@ -2,7 +2,7 @@
 
 pub mod doc;
 
-use doc::{between_statements, print, Doc, FormatOptions, KeywordCase};
+use doc::{between_statements, print, Doc, FormatOptions};
 
 /// 格式化结果：可格式化（文本）或原样返回（原因）。
 #[derive(Debug, Clone, PartialEq)]
@@ -92,11 +92,6 @@ fn translate(stmt: &sqlparser::ast::Statement) -> Option<Doc> {
 
 fn kw(word: &str, words: &mut Vec<(String, bool)>) -> Doc {
     words.push((word.to_string(), true));
-    Doc::Text(word.to_string())
-}
-
-fn plain(word: &str, words: &mut Vec<(String, bool)>) -> Doc {
-    words.push((word.to_string(), false));
     Doc::Text(word.to_string())
 }
 

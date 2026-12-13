@@ -314,13 +314,18 @@ mod tests {
 
     #[test]
     fn fits_narrow_group_breaks_wide_group_fits() {
-        let mut options = FormatOptions::default();
-        options.line_width = 10;
+        let narrow = FormatOptions {
+            line_width: 10,
+            ..FormatOptions::default()
+        };
+        let wide = FormatOptions {
+            line_width: 200,
+            ..FormatOptions::default()
+        };
         let doc = Doc::Group(Box::new(doc_with_softline()));
         // 放不下：软换行变硬
-        assert!(print(&doc, &options).contains('\n'));
-        options.line_width = 200;
-        assert!(!print(&doc, &options).contains('\n'));
+        assert!(print(&doc, &narrow).contains('\n'));
+        assert!(!print(&doc, &wide).contains('\n'));
     }
 
     #[test]
@@ -387,17 +392,21 @@ mod tests {
 
     #[test]
     fn expanded_layout_breaks_all_groups() {
-        let mut options = FormatOptions::default();
-        options.layout = Layout::Expanded;
-        options.line_width = 500;
+        let options = FormatOptions {
+            layout: Layout::Expanded,
+            line_width: 500,
+            ..FormatOptions::default()
+        };
         let doc = Doc::Group(Box::new(doc_with_softline()));
         assert!(print(&doc, &options).contains('\n'), "一律断开");
     }
 
     #[test]
     fn leading_comma_mode() {
-        let mut options = FormatOptions::default();
-        options.comma_position = CommaPosition::Leading;
+        let options = FormatOptions {
+            comma_position: CommaPosition::Leading,
+            ..FormatOptions::default()
+        };
         let doc = Doc::Concat(vec![
             Doc::SoftLine,
             Doc::BreakableText(",".to_string(), ",".to_string()),
