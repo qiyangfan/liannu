@@ -68,13 +68,13 @@
 
 - **GIVEN** 一致性语料全部用例（含带行级过滤放行的用例）
 - **WHEN** 回放并收集全部问题码
-- **THEN** 每个码都在码表内，错误级的码只出现在 verdict=ERROR 的报告里，拦截级的码只出现在 verdict=BLOCKED 的报告里（内容扫描在解析失败时的例外见下）
+- **THEN** 每个码都在码表内，错误级的码只出现在 verdict=ERROR 的报告里，拦截级的码只出现在 verdict=BLOCKED 的报告里（上面两处例外除外）
 
 #### Scenario: 行级过滤未注入用拦截码表达
 
-- **GIVEN** 输入 `SELECT * FROM goods UNION SELECT * FROM goods`，带「列 create_by 等于 1 个值」的行级过滤请求放行
+- **GIVEN** 输入 `SELECT 1; SELECT * FROM goods`，带「列 create_by 等于 1 个值」的行级过滤请求放行
 - **WHEN** 放行
-- **THEN** verdict=BLOCKED，code=SCOPE_NOT_APPLIED，问题项的 params 含原因
+- **THEN** verdict=BLOCKED，code=SCOPE_NOT_APPLIED，问题项的 params 含原因 MULTI_STATEMENT
 
 #### Scenario: 解析门未过时不进拦截规则
 
@@ -84,9 +84,15 @@
 
 #### Scenario: 内容扫描的拦截级问题项出现在解析失败的报告里
 
-- **GIVEN** 一条既有语法错误、又在代码位置含零宽字符的输入
+- **GIVEN** 输入含隐藏字符且解析失败
 - **WHEN** 判定
-- **THEN** verdict=ERROR，问题清单含 code=PARSE_ERROR 与 code=HIDDEN_CHARACTER 两项
+- **THEN** verdict=ERROR，问题清单含内容扫描的拦截级问题项（与 PARSE_ERROR 并存）
+
+#### Scenario: 缺目录用错误码表达
+
+- **GIVEN** 策略含列级规则，未提供目录，输入 `SELECT * FROM members`，请求放行
+- **WHEN** 放行
+- **THEN** verdict=ERROR，code=CATALOG_REQUIRED，不含任何 SQL 文本
 
 ### Requirement: 兼容文本
 

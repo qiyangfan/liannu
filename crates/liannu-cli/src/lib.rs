@@ -109,6 +109,15 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = ExplainFormatArg::Text)]
         format: ExplainFormatArg,
     },
+    /// 配置文件驱动的判定（009 任务 3.x）：.liannu.json 的就近发现与合并。
+    Config {
+        /// 显式配置文件（缺省时自动发现 .liannu.json）。
+        #[arg(long)]
+        config: Option<String>,
+        /// 打印解析后的配置。
+        #[arg(long)]
+        show: bool,
+    },
     /// 格式化 SQL（005）：标准输入或文件参数；`--write` 写回文件。
     Format {
         #[arg(long, value_enum)]
@@ -342,6 +351,7 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             out,
             err,
         ),
+        Command::Config { config, show } => run_config(config.clone(), *show, out, err),
         Command::Format {
             dialect,
             sql_file,
@@ -803,6 +813,87 @@ fn run_catalog_build(
             1
         }
     }
+}
+
+/// .liannu.json 的结构与就近发现（009 任务 3.1/3.2；YAML 形态为持续项）。
+#[derive(Debug, Clone, Default, serde::Deserialize, serde::Serialize)]
+pub struct Config {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialect: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_file: Option<String>,
+    /// 格式化选项的子集（与 005 D6 对齐）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyword_case: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_width: Option<usize>,
+}
+
+/// 就近发现：从当前目录向上找 .liannu.json（009 任务 3.2）。
+pub fn discover_config(start: &std::path::Path) -> Option<std::path::PathBuf> {
+    let mut dir = Some(start.to_path_buf());
+    while let Some(d) = dir {
+        let candidate = d.join(".liannu.json");
+        if candidate.exists() {
+            return Some(candidate);
+        }
+        dir = d.parent().map(std::path::Path::to_path_buf);
+    }
+    None
+}
+
+fn run_config(
+    config_path: Option<String>,
+    show: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let path = match config_path {
+        Some(p) => std::path::PathBuf::from(p),
+        None => match discover_config(&std::env::current_dir().unwrap_or_default()) {
+            Some(p) => p,
+            None => {
+                let _ = writeln!(
+                    err,
+                    "error: no .liannu.json found in this directory or above"
+                );
+                return 2;
+            }
+        },
+    };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = writeln!(err, "error: cannot read config \"{}\": {e}", path.display());
+            return 2;
+        }
+    };
+    let config: Config = match serde_json::from_str(&text) {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = writeln!(
+                err,
+                "error: config \"{}\" is not valid: {e}",
+                path.display()
+            );
+            return 2;
+        }
+    };
+    if show {
+        let _ = writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&config).expect("serialize")
+        );
+    } else {
+        let _ = writeln!(out, "config: {}", path.display());
+        if let Some(d) = &config.dialect {
+            let _ = writeln!(out, "dialect: {d}");
+        }
+    }
+    0
 }
 
 fn run_format(
