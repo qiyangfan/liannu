@@ -1,6 +1,9 @@
 //! 生成 contracts/ 下的 JSON Schema（由 Rust 类型派生，入库后由测试核对逐字节一致）。
 //! 运行：`cargo run -p liannu --example gen_contracts`（在仓库根目录执行）。
 
+// 生成器写 contracts/ 是构建期工具；零 IO 禁令针对核心库本体。
+#![allow(clippy::disallowed_methods)]
+
 use schemars::generate::SchemaGenerator;
 
 fn write_schema(name: &str, schema: &schemars::Schema) {

@@ -2,6 +2,9 @@
 //! 测试核对重新生成的结果与入库文件逐字节一致（手改会被测试拦下）。
 //! 重新生成：`cargo run -p liannu --example gen_contracts`。
 
+// 测试读语料与契约文件是合法的文件访问；零 IO 禁令针对核心库本体。
+#![allow(clippy::disallowed_methods)]
+
 use schemars::generate::SchemaGenerator;
 
 fn committed(name: &str, generated: &schemars::Schema) {
