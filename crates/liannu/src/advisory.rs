@@ -96,7 +96,7 @@ pub struct AdvisoryReport {
 
 /// 内置规则的元数据清单（与 rules.md 同源；`liannu rules` 导出）。
 pub fn builtin_rules() -> &'static [RuleMetadata] {
-    &RULES
+    RULES
 }
 
 pub static RULES: &[RuleMetadata] = &[
@@ -348,7 +348,7 @@ pub static RULES: &[RuleMetadata] = &[
 ];
 
 /// 审核运行选项（004 任务 1.6：按包、按条启停与调级，阈值；按方言覆盖）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AdvisoryOptions {
     /// 停用的规则编号（精确匹配）。
     #[serde(default)]
@@ -362,17 +362,6 @@ pub struct AdvisoryOptions {
     /// 是否以迁移文件视角启用迁移安全包（默认停用）。
     #[serde(default)]
     pub migration_profile: bool,
-}
-
-impl Default for AdvisoryOptions {
-    fn default() -> Self {
-        Self {
-            disabled_rules: Vec::new(),
-            disabled_packs: Vec::new(),
-            level_overrides: std::collections::BTreeMap::new(),
-            migration_profile: false,
-        }
-    }
 }
 
 impl AdvisoryOptions {
@@ -389,7 +378,7 @@ impl AdvisoryOptions {
             return false;
         }
         let pack_tag = meta.pack.prefix().to_lowercase();
-        if self.disabled_packs.iter().any(|p| *p == pack_tag) {
+        if self.disabled_packs.contains(&pack_tag) {
             return false;
         }
         true
