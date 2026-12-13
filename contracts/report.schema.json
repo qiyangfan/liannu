@@ -4,6 +4,13 @@
   "description": "判定报告。verdict 与 code 由 findings 派生（`build` 是唯一写入点）。",
   "type": "object",
   "properties": {
+    "catalog_digest": {
+      "description": "目录摘要（BLAKE3；给了目录才出现）。",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "code": {
       "anyOf": [
         {
@@ -48,6 +55,17 @@
     },
     "reason": {
       "type": "string"
+    },
+    "resolved": {
+      "description": "归属表（003）：只在调用方请求且解析成功时出现；不带目录时与 001 逐字节相同。",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResolvedSection"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "statement_count": {
       "type": "integer",
@@ -216,6 +234,209 @@
         "offset"
       ]
     },
+    "ResolveStatus": {
+      "description": "归属状态四种（「说不清」不混进「不存在」）。",
+      "oneOf": [
+        {
+          "description": "已归属：引用落到某个来源的某个列。",
+          "type": "string",
+          "const": "resolved"
+        },
+        {
+          "description": "有歧义：本层多个来源都能提供该名字。",
+          "type": "string",
+          "const": "ambiguous"
+        },
+        {
+          "description": "未找到：所在作用域与可见来源完整，但没有该列。",
+          "type": "string",
+          "const": "not_found"
+        },
+        {
+          "description": "目录缺失：目录不在或不完整，说不清。",
+          "type": "string",
+          "const": "catalog_missing"
+        }
+      ]
+    },
+    "ResolvedColumn": {
+      "description": "一个列引用的归属记录（归属表的一行）。",
+      "type": "object",
+      "properties": {
+        "column": {
+          "description": "目录里的列名（目录命中时）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "depth": {
+          "description": "走过的路径（相关子查询向上层数；0 = 本层）。",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "index": {
+          "description": "先序遍历的引用序号（逐字节稳定）。",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "location": {
+          "description": "位置（行列从 1 计；字节偏移由 engine 回填——取不到则省略）。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "qualifier": {
+          "description": "限定段（若有）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "description": "所属作用域序号。",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "source": {
+          "description": "来源归类（resolved 时填）。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/ResolveStatus"
+        },
+        "table": {
+          "description": "归属的表 / CTE 名。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "引用文本（限定名带点）。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "scope",
+        "text",
+        "status",
+        "depth"
+      ]
+    },
+    "ResolvedSection": {
+      "description": "归属表（挂在判定报告的可选 `resolved` 段）。",
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ResolvedColumn"
+          }
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopeSummary"
+          }
+        },
+        "tables": {
+          "description": "归属表（先序）里的表引用清单（003 任务 1.8）。",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ResolvedTable"
+          }
+        }
+      },
+      "required": [
+        "scopes",
+        "columns",
+        "tables"
+      ]
+    },
+    "ResolvedTable": {
+      "description": "归属的表引用（带位置，先序）。",
+      "type": "object",
+      "properties": {
+        "catalog": {
+          "description": "目录里的表（命中时）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/SourceKind"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "schema": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ]
+    },
+    "ScopeSummary": {
+      "description": "作用域摘要。",
+      "type": "object",
+      "properties": {
+        "alias": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "parent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "index"
+      ]
+    },
     "Severity": {
       "description": "问题的两种级别。由码派生，不单独赋值；错误级只出现在 ERROR 报告里，\n拦截级只出现在 BLOCKED 报告里。",
       "oneOf": [
@@ -228,6 +449,36 @@
           "description": "错误：引擎无法完成分析（解析失败、超限、超长）。",
           "type": "string",
           "const": "error"
+        }
+      ]
+    },
+    "SourceKind": {
+      "description": "FROM 来源的五种归类。",
+      "oneOf": [
+        {
+          "description": "目录里的表。",
+          "type": "string",
+          "const": "table"
+        },
+        {
+          "description": "CTE 引用。",
+          "type": "string",
+          "const": "cte"
+        },
+        {
+          "description": "派生表（子作用域）。",
+          "type": "string",
+          "const": "derived"
+        },
+        {
+          "description": "表函数。",
+          "type": "string",
+          "const": "function"
+        },
+        {
+          "description": "无法识别（解析得了但归类不了——fail-closed 的兜底）。",
+          "type": "string",
+          "const": "unrecognized"
         }
       ]
     },

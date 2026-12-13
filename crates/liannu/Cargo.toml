@@ -13,6 +13,7 @@ serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
 thiserror.workspace = true
+blake3 = "1.8.9"
 
 [dev-dependencies]
 proptest.workspace = true

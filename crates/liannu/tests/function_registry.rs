@@ -186,7 +186,7 @@ fn strict_mode_consistent_with_export() {
 #[test]
 fn registry_generation_reproducible() {
     let dat = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../openspec/changes/002-dialect-matrix/vendor/pg_proc.dat");
+        .join("../../openspec/changes/archive/2026-12-13-002-dialect-matrix/vendor/pg_proc.dat");
     assert!(dat.exists(), "官方数据文件入库在仓内");
     // 生成器逐字节一致性由 examples/gen_registry_pg.rs 的产出核对：
     // 这里核对已入库登记表的来源标记与官方提交号一致。

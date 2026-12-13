@@ -9,16 +9,22 @@
 #![forbid(unsafe_code)]
 
 mod adapt;
+pub mod catalog;
 pub mod dialect;
 mod engine;
 mod error;
+pub mod explain;
+pub mod lineage;
 mod model;
 mod parse;
 mod policy;
+pub mod profile;
 mod registry;
 mod report;
+pub mod resolve;
 mod rules;
 mod scope;
+pub mod semantic;
 
 pub use dialect::{Dialect, Evidence, Tier};
 pub use engine::{Engine, EngineOptions};
@@ -29,6 +35,15 @@ pub use report::{
     Code, Finding, Guarded, ParamValue, Params, Position, Report, RowFilter, Severity,
     StatementInfo, TableKind, TableRef, Verdict,
 };
+
+/// 统一分析结果（003）：判定报告 + 语义问题 + 血缘 + 画像；一次解析。
+#[derive(Debug, Clone, serde::Serialize, schemars::JsonSchema)]
+pub struct Analysis {
+    pub report: Report,
+    pub semantic: Vec<crate::semantic::SemanticFinding>,
+    pub lineage: crate::lineage::LineageOutput,
+    pub profile: crate::profile::Profile,
+}
 
 /// 契约版本与引擎版本，两个数字独立演进（design.md D3）。
 pub const CONTRACT_VERSION: &str = "2.0.0";

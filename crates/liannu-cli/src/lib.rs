@@ -75,6 +75,47 @@ pub enum Command {
         #[command(subcommand)]
         action: PolicyAction,
     },
+    /// 统一分析（003）：判定 + 语义 + 血缘 + 画像，一次解析；`--catalog` 给目录 JSON。
+    Analyze {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        sql: Option<String>,
+        #[arg(long)]
+        policy_file: Option<String>,
+        /// 目录 JSON 文件（可选）。
+        #[arg(long)]
+        catalog: Option<String>,
+        /// 输出形态：json / text / markdown / mermaid。
+        #[arg(long, value_enum, default_value_t = ExplainFormatArg::Json)]
+        format: ExplainFormatArg,
+    },
+    /// 血缘（003）：`--dialect` 与 SQL；输出三种形态。
+    Lineage {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        sql: Option<String>,
+        #[arg(long, value_enum, default_value_t = ExplainFormatArg::Json)]
+        format: ExplainFormatArg,
+    },
+    /// 解释报告（003）：汇成说明（文字 / JSON / Markdown / Mermaid）。
+    Explain {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        sql: Option<String>,
+        #[arg(long)]
+        policy_file: Option<String>,
+        #[arg(long)]
+        catalog: Option<String>,
+        #[arg(long, value_enum, default_value_t = ExplainFormatArg::Text)]
+        format: ExplainFormatArg,
+    },
+    /// 从建表语句生成目录（003 任务 2.6）；解析不了的语句如实报出。
+    Catalog {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// SQL 文件（CREATE TABLE / ALTER TABLE），省略时读标准输入。
+        sql_file: Option<String>,
+    },
     /// 导出内置函数登记表（按方言、按类别，带来源与登记表版本号）。
     Functions {
         /// 方言。
@@ -149,6 +190,14 @@ impl DialectArg {
             DialectArg::Teradata => Dialect::Teradata,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ExplainFormatArg {
+    Json,
+    Text,
+    Markdown,
+    Mermaid,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -232,6 +281,53 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Command::Dialects { json } => {
             run_dialects(*json, out);
             0
+        }
+        Command::Analyze {
+            dialect,
+            sql,
+            policy_file,
+            catalog,
+            format,
+        } => run_analyze(
+            dialect.to_dialect(),
+            sql.as_deref().map(str::to_string),
+            &input.stdin,
+            policy_file.clone(),
+            catalog.clone(),
+            *format,
+            out,
+            err,
+        ),
+        Command::Lineage {
+            dialect,
+            sql,
+            format,
+        } => run_lineage(
+            dialect.to_dialect(),
+            sql.as_deref().map(str::to_string),
+            &input.stdin,
+            *format,
+            out,
+            err,
+        ),
+        Command::Explain {
+            dialect,
+            sql,
+            policy_file,
+            catalog,
+            format,
+        } => run_explain(
+            dialect.to_dialect(),
+            sql.as_deref().map(str::to_string),
+            &input.stdin,
+            policy_file.clone(),
+            catalog.clone(),
+            *format,
+            out,
+            err,
+        ),
+        Command::Catalog { dialect, sql_file } => {
+            run_catalog_build(dialect.to_dialect(), sql_file.clone(), out, err)
         }
         Command::Functions {
             dialect,
@@ -462,6 +558,218 @@ fn run_policy_validate(policy_file: &str, out: &mut dyn Write, err: &mut dyn Wri
         Err(e) => {
             let _ = writeln!(err, "error: {e}");
             2
+        }
+    }
+}
+
+fn load_sql(sql_arg: Option<String>, stdin: &str, err: &mut dyn Write) -> Option<String> {
+    sql_arg
+        .or_else(|| (!stdin.trim().is_empty()).then(|| stdin.to_string()))
+        .or_else(|| {
+            let _ = writeln!(err, "error: no SQL input (pass as argument or on stdin)");
+            None
+        })
+}
+
+fn load_catalog(path: &Option<String>, err: &mut dyn Write) -> Option<liannu::catalog::Catalog> {
+    let Some(path) = path else {
+        return None; // 未给目录：可选第二输入缺席
+    };
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = writeln!(err, "error: cannot read catalog file \"{path}\": {e}");
+            return None;
+        }
+    };
+    match liannu::catalog::Catalog::from_json(&text) {
+        Ok(c) => Some(c),
+        Err(e) => {
+            let _ = writeln!(err, "error: {e}");
+            None
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_analyze(
+    dialect: Dialect,
+    sql_arg: Option<String>,
+    stdin: &str,
+    policy_file: Option<String>,
+    catalog_path: Option<String>,
+    format: ExplainFormatArg,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let engine = match build_engine(dialect, None, None, err) {
+        Ok(e) => e,
+        Err(code) => return code,
+    };
+    let policy = match load_policy_file(&policy_file, dialect, err) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(sql) = load_sql(sql_arg, stdin, err) else {
+        return 2;
+    };
+    let catalog = load_catalog(&catalog_path, err);
+    let analysis = engine.analyze(&sql, &policy, catalog.as_ref());
+    match format {
+        ExplainFormatArg::Json => {
+            let _ = writeln!(
+                out,
+                "{}",
+                serde_json::json!({
+                    "report": analysis.report,
+                    "semantic": analysis.semantic,
+                    "lineage": analysis.lineage,
+                    "profile": analysis.profile,
+                })
+            );
+        }
+        ExplainFormatArg::Text => {
+            let explain = liannu::explain::explain(&analysis);
+            let _ = write!(out, "{}", liannu::explain::render_text(&explain));
+        }
+        ExplainFormatArg::Markdown => {
+            let explain = liannu::explain::explain(&analysis);
+            let _ = write!(out, "{}", liannu::explain::render_markdown(&explain));
+        }
+        ExplainFormatArg::Mermaid => {
+            let _ = writeln!(out, "{}", analysis.lineage.mermaid);
+        }
+    }
+    match analysis.report.verdict {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+fn run_lineage(
+    dialect: Dialect,
+    sql_arg: Option<String>,
+    stdin: &str,
+    format: ExplainFormatArg,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let analysis = match analysis_only(dialect, sql_arg, stdin, err) {
+        Some(a) => a,
+        None => return 2,
+    };
+    match format {
+        ExplainFormatArg::Json => {
+            let _ = writeln!(
+                out,
+                "{}",
+                serde_json::to_string(&analysis.lineage).expect("serialize")
+            );
+        }
+        ExplainFormatArg::Mermaid | ExplainFormatArg::Text => {
+            let _ = writeln!(out, "{}", analysis.lineage.mermaid);
+        }
+        ExplainFormatArg::Markdown => {
+            let _ = writeln!(out, "```mermaid\n{}```", analysis.lineage.mermaid);
+        }
+    }
+    0
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_explain(
+    dialect: Dialect,
+    sql_arg: Option<String>,
+    stdin: &str,
+    policy_file: Option<String>,
+    catalog_path: Option<String>,
+    format: ExplainFormatArg,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let engine = match build_engine(dialect, None, None, err) {
+        Ok(e) => e,
+        Err(code) => return code,
+    };
+    let policy = match load_policy_file(&policy_file, dialect, err) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(sql) = load_sql(sql_arg, stdin, err) else {
+        return 2;
+    };
+    let catalog = load_catalog(&catalog_path, err);
+    let analysis = engine.analyze(&sql, &policy, catalog.as_ref());
+    let explain = liannu::explain::explain(&analysis);
+    match format {
+        ExplainFormatArg::Json => {
+            let _ = writeln!(
+                out,
+                "{}",
+                serde_json::to_string(&explain).expect("serialize")
+            );
+        }
+        ExplainFormatArg::Text => {
+            let _ = write!(out, "{}", liannu::explain::render_text(&explain));
+        }
+        ExplainFormatArg::Markdown => {
+            let _ = write!(out, "{}", liannu::explain::render_markdown(&explain));
+        }
+        ExplainFormatArg::Mermaid => {
+            let _ = writeln!(out, "{}", explain.lineage_mermaid);
+        }
+    }
+    match analysis.report.verdict {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+fn analysis_only(
+    dialect: Dialect,
+    sql_arg: Option<String>,
+    stdin: &str,
+    err: &mut dyn Write,
+) -> Option<liannu::Analysis> {
+    let engine = build_engine(dialect, None, None, err).ok()?;
+    let policy = load_policy_file(&None, dialect, err).ok()?;
+    let sql = load_sql(sql_arg, stdin, err)?;
+    Some(engine.analyze(&sql, &policy, None))
+}
+
+/// 从建表语句生成目录（003 任务 2.6）：解析 CREATE TABLE / ALTER TABLE 的列与主键。
+fn run_catalog_build(
+    dialect: Dialect,
+    sql_file: Option<String>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let sql = match sql_file {
+        Some(path) => match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read SQL file \"{path}\": {e}");
+                return 2;
+            }
+        },
+        None => {
+            let mut buf = String::new();
+            let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf);
+            buf
+        }
+    };
+    let catalog = liannu::catalog::build_from_ddl(&sql, dialect.name());
+    match catalog {
+        Some(c) => {
+            let _ = writeln!(out, "{}", liannu::catalog::to_canonical_json(&c));
+            0
+        }
+        None => {
+            let _ = writeln!(
+                err,
+                "error: no catalog could be built (statements unparseable are reported, not guessed)"
+            );
+            1
         }
     }
 }

@@ -1,7 +1,8 @@
 //! 引擎门面：构造与 check / guard 两个方法，把各层串成管线（code-design 3.1 / 3.4）。
 
-use sqlparser::ast::Statement;
+use sqlparser::ast::{SetExpr, Statement};
 
+use crate::catalog::Catalog;
 use crate::dialect::{Dialect, Evidence, Tier};
 use crate::error::{EngineError, GuardError, InputError};
 use crate::model::StatementModel;
@@ -69,9 +70,19 @@ impl Engine {
 
     /// 判定：SQL 文本能引起的一切结果都在 `Report` 里，不返回 `Result`。
     pub fn check(&self, sql: &str, policy: &Policy) -> Report {
+        self.check_with_catalog(sql, policy, None)
+    }
+
+    /// 判定（带可选目录）：目录是第二个输入；不带目录时与 `check` 逐字节相同。
+    pub fn check_with_catalog(
+        &self,
+        sql: &str,
+        policy: &Policy,
+        catalog: Option<&Catalog>,
+    ) -> Report {
         let parsed = parse_gate(sql, self.dialect, &self.limits);
         let (models, findings) = self.run_rules(&parsed, policy);
-        self.build_report(sql, &models, findings)
+        self.build_report_with_extras(sql, &parsed, &models, findings, catalog)
     }
 
     /// 带行级过滤放行：只有「可执行」与「拒绝」两种结果（ADR-0005）。
@@ -155,6 +166,85 @@ impl Engine {
         })
     }
 
+    /// 统一分析入口（003）：判定 + 语义校验 + 血缘 + 画像；一次解析。
+    /// 目录可选；语义问题项不进安全结论。
+    pub fn analyze(
+        &self,
+        sql: &str,
+        policy: &Policy,
+        catalog: Option<&Catalog>,
+    ) -> crate::Analysis {
+        let parsed = parse_gate(sql, self.dialect, &self.limits);
+        let (models, findings) = self.run_rules(&parsed, policy);
+        let report = self.build_report_with_extras(sql, &parsed, &models, findings, catalog);
+        let mut semantic = Vec::new();
+        let section = match &report.resolved {
+            Some(section) => {
+                crate::semantic::check(&models, section, catalog, &mut semantic);
+                section.clone()
+            }
+            None => Default::default(),
+        };
+        // 血缘：根作用域的输出列（从归属表作用域 0 的输出推断；初版从归属表重建）
+        let stmts: Vec<Statement> = parsed.statements.iter().map(|(s, _)| s.clone()).collect();
+        let lineage_output = {
+            // 根输出列：从语法树直接取（归属表 ScopeSummary 没带输出列；
+            // 这里对第一条语句的根 SELECT 推断一次）
+            let outputs = stmts
+                .first()
+                .and_then(|stmt| {
+                    let Statement::Query(query) = stmt else {
+                        return None;
+                    };
+                    let SetExpr::Select(select) = effective_body(&query.body) else {
+                        return None;
+                    };
+                    Some(select.clone())
+                })
+                .map(|select| {
+                    let mut outs: Vec<crate::resolve::OutputColumn> = Vec::new();
+                    for item in &select.projection {
+                        match item {
+                            sqlparser::ast::SelectItem::UnnamedExpr(expr) => {
+                                let (name, src) = expr_name(expr);
+                                outs.push(crate::resolve::OutputColumn {
+                                    name,
+                                    source_table: src.0,
+                                    source_column: src.1,
+                                    is_passthrough: src.2,
+                                });
+                            }
+                            sqlparser::ast::SelectItem::ExprWithAlias { expr, alias } => {
+                                let (_n, src) = expr_name(expr);
+                                outs.push(crate::resolve::OutputColumn {
+                                    name: alias.value.clone(),
+                                    source_table: src.0,
+                                    source_column: src.1,
+                                    is_passthrough: src.2,
+                                });
+                            }
+                            _ => outs.push(crate::resolve::OutputColumn {
+                                name: "*".to_string(),
+                                source_table: None,
+                                source_column: None,
+                                is_passthrough: false,
+                            }),
+                        }
+                    }
+                    outs
+                })
+                .unwrap_or_default();
+            crate::lineage::lineage(&section, &outputs)
+        };
+        let profile = crate::profile::profile(&stmts, sql);
+        crate::Analysis {
+            report,
+            semantic,
+            lineage: lineage_output,
+            profile,
+        }
+    }
+
     /// 解析门产物 + 七条规则：models 与 findings 一起返回（guard 需要区分
     /// 「判定已拦」与「判定通过但注入不了」两种拒绝）。
     fn run_rules(&self, parsed: &Parsed, policy: &Policy) -> (Vec<StatementModel>, Vec<Finding>) {
@@ -170,11 +260,17 @@ impl Engine {
         (models, findings)
     }
 
-    fn build_report(
+    fn build_report(&self, sql: &str, models: &[StatementModel], findings: Vec<Finding>) -> Report {
+        self.build_report_with_extras(sql, &Parsed::empty(), models, findings, None)
+    }
+
+    fn build_report_with_extras(
         &self,
         sql: &str,
+        parsed: &Parsed,
         models: &[StatementModel],
         mut findings: Vec<Finding>,
+        catalog: Option<&Catalog>,
     ) -> Report {
         // 位置回填：行列号按输入文本换算（取不到位置的项保持省略）
         map_positions(&mut findings, sql);
@@ -196,7 +292,23 @@ impl Engine {
             .flat_map(|m| m.tables.iter())
             .map(public_table_ref)
             .collect();
-        Report::build(
+        // 归属表只在被请求时出现；解析失败时不出现（003 任务 1.8）
+        let mut resolved = None;
+        let mut catalog_digest = None;
+        if catalog.is_some() && !parsed.findings.is_empty() {
+            // 解析门未过：resolved 不出现
+        } else if let Some(catalog) = catalog {
+            let mut section = crate::resolve::ResolvedSection::default();
+            for stmt in parsed.statements.iter().map(|(s, _)| s) {
+                let sec = crate::resolve::resolve(stmt, Some(catalog));
+                section.columns.extend(sec.columns);
+                section.scopes.extend(sec.scopes);
+                section.tables.extend(sec.tables);
+            }
+            resolved = Some(section);
+            catalog_digest = Some(catalog.digest());
+        }
+        Report::build_with_extras(
             self.dialect,
             self.tier,
             self.evidence,
@@ -204,6 +316,8 @@ impl Engine {
             main_table,
             tables,
             findings,
+            resolved,
+            catalog_digest,
         )
     }
 }
@@ -239,6 +353,32 @@ fn same_tables(a: &[StatementModel], b: &[StatementModel]) -> bool {
                 .zip(y.tables.iter())
                 .all(|(tx, ty)| key(tx) == key(ty))
     })
+}
+
+fn expr_name(expr: &sqlparser::ast::Expr) -> (String, (Option<String>, Option<String>, bool)) {
+    match expr {
+        sqlparser::ast::Expr::Identifier(id) => {
+            (id.value.clone(), (None, Some(id.value.clone()), true))
+        }
+        sqlparser::ast::Expr::CompoundIdentifier(parts) => {
+            let last = parts.last().expect("non-empty").value.clone();
+            let table = if parts.len() >= 2 {
+                Some(parts[parts.len() - 2].value.clone())
+            } else {
+                None
+            };
+            let last_ref = last.clone();
+            (last_ref, (table, Some(last), true))
+        }
+        other => (other.to_string(), (None, None, false)),
+    }
+}
+
+fn effective_body(body: &SetExpr) -> &SetExpr {
+    match body {
+        SetExpr::Query(inner) => effective_body(&inner.body),
+        other => other,
+    }
 }
 
 fn public_table_ref(t: &crate::model::TableRef) -> TableRef {

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::to_string;
 
 use crate::dialect::{Dialect, Evidence, Tier};
+use crate::resolve::ResolvedSection;
 
 /// 问题的两种级别。由码派生，不单独赋值；错误级只出现在 ERROR 报告里，
 /// 拦截级只出现在 BLOCKED 报告里。
@@ -421,6 +422,12 @@ pub struct Report {
     pub main_table: Option<TableRef>,
     pub tables: Vec<TableRef>,
     pub findings: Vec<Finding>,
+    /// 归属表（003）：只在调用方请求且解析成功时出现；不带目录时与 001 逐字节相同。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved: Option<ResolvedSection>,
+    /// 目录摘要（BLAKE3；给了目录才出现）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog_digest: Option<String>,
 }
 
 impl Report {
@@ -432,7 +439,25 @@ impl Report {
         statements: Vec<StatementInfo>,
         main_table: Option<TableRef>,
         tables: Vec<TableRef>,
+        findings: Vec<Finding>,
+    ) -> Self {
+        Self::build_with_extras(
+            dialect, tier, evidence, statements, main_table, tables, findings, None, None,
+        )
+    }
+
+    /// 带可选扩展段的构造（resolved 与目录摘要由 analyze 入口提供）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_with_extras(
+        dialect: Dialect,
+        tier: Tier,
+        evidence: Evidence,
+        statements: Vec<StatementInfo>,
+        main_table: Option<TableRef>,
+        tables: Vec<TableRef>,
         mut findings: Vec<Finding>,
+        resolved: Option<ResolvedSection>,
+        catalog_digest: Option<String>,
     ) -> Self {
         let mut indexed: Vec<(usize, u8, Finding)> = findings
             .drain(..)
@@ -472,6 +497,8 @@ impl Report {
             main_table,
             tables,
             findings,
+            resolved,
+            catalog_digest,
         }
     }
 

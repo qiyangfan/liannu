@@ -165,7 +165,7 @@ fn first_from_factor(query: &Query) -> Option<&TableFactor> {
 
 // ── 语法树辅助 ──────────────────────────────────────────────
 
-fn ident_of(pi: &PIdent) -> Ident {
+pub(crate) fn ident_of(pi: &PIdent) -> Ident {
     Ident {
         text: pi.value.clone(),
         quoted: pi.quote_style.is_some(),
@@ -187,7 +187,7 @@ fn span_of(span: sqlparser::tokenizer::Span) -> Option<(u64, u64, u64, u64)> {
     ))
 }
 
-fn object_name_parts(name: &ObjectName) -> Vec<Ident> {
+pub(crate) fn object_name_parts(name: &ObjectName) -> Vec<Ident> {
     name.0
         .iter()
         .filter_map(|part| match part {
@@ -197,7 +197,7 @@ fn object_name_parts(name: &ObjectName) -> Vec<Ident> {
         .collect()
 }
 
-fn table_ref_of(name: &ObjectName) -> TableRef {
+pub(crate) fn table_ref_of(name: &ObjectName) -> TableRef {
     let parts = object_name_parts(name);
     let name = parts.last().cloned().unwrap_or(Ident {
         text: String::new(),
