@@ -45,6 +45,11 @@
 - **WHEN** 执行 `liannu dialects`
 - **THEN** 退出码为 0，输出恰含 `postgres`、`mysql`、`sqlite`、`duckdb`、`clickhouse`（证据等级 A）与 `oracle`、`mssql`、`snowflake`、`bigquery`、`redshift`、`hive`、`spark`、`databricks`、`teradata`（证据等级 B）
 
+#### Scenario: 列出方言与档位
+
+- **WHEN** 执行 `liannu dialects`
+- **THEN** 退出码为 0，输出含 `postgres`、`mysql`（认证、默认可用）与另外十二种方言（实验、须显式开启）：`oracle`、`mssql`、`sqlite`、`clickhouse`、`duckdb`、`snowflake`、`bigquery`、`redshift`、`hive`、`spark`、`databricks`、`teradata`
+
 #### Scenario: 支持清单随清单导出
 
 - **WHEN** 执行 `liannu dialects --json`

@@ -20,6 +20,18 @@
 - **WHEN** 统计 PostgreSQL、MySQL、SQLite、DuckDB、ClickHouse 五份语料里的合法性标注来源
 - **THEN** 全部是官方裁定，没有人工标注
 
+#### Scenario: 认证档语料齐备
+
+- **GIVEN** postgres 与 mysql 两种 001 认证档方言
+- **WHEN** 统计语料四类
+- **THEN** 原子语法、对抗、深度与真实查询都有存量（001 冻结语料）
+
+#### Scenario: 实验档冒烟集只增不删
+
+- **GIVEN** 001 冻结的实验方言冒烟集
+- **WHEN** 校验删除
+- **THEN** 删除一条用例时校验失败
+
 #### Scenario: 语料只增不删
 
 - **GIVEN** 一次改动删除了任一方言的一条语料，或未附理由地改了期望结果
@@ -35,6 +47,12 @@
 - **GIVEN** `postgres` 的 `TABLE t` 登记为已知拒绝写法
 - **WHEN** 升级解析器后该用例的 verdict 变为 PASS
 - **THEN** 回放门禁失败，更新登记后方可通过
+
+#### Scenario: 两个认证档方言都有登记
+
+- **GIVEN** 认证档为 `postgres` 与 `mysql`
+- **WHEN** 校验「已知拒绝写法」标签
+- **THEN** `postgres` 不少于 16 条、`mysql` 不少于 15 条，任一不足即校验失败
 
 #### Scenario: 登记条数与立项实测一致
 

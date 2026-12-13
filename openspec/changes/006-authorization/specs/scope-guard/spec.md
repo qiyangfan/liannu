@@ -44,6 +44,12 @@
 - **WHEN** 分别请求带行级过滤放行
 - **THEN** 结果均为拒绝，params 的原因均为 MAIN_TABLE_NOT_FOUND，结果中没有任何 SQL 文本
 
+#### Scenario: 派生表与表函数被拒绝且明示原因
+
+- **GIVEN** 输入 `SELECT * FROM (SELECT * FROM goods) s` 与 `SELECT * FROM generate_series(1, 3) g`
+- **WHEN** 分别请求带行级过滤放行
+- **THEN** 结果均为拒绝，params 的原因分别为 DERIVED_TABLE 与 TABLE_FUNCTION
+
 #### Scenario: 集合运算按策略逐表注入
 
 - **GIVEN** 策略含 goods 表的行级规则，输入 `SELECT * FROM goods UNION SELECT * FROM goods`

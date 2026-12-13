@@ -52,6 +52,12 @@
 - **WHEN** 判定
 - **THEN** verdict=BLOCKED，code=FORBIDDEN_FUNC
 
+#### Scenario: 实验档方言的默认清单拦截网络调用
+
+- **GIVEN** 已声明允许实验档，方言为 `oracle`，输入 `SELECT UTL_HTTP.REQUEST('http://x') FROM dual`
+- **WHEN** 判定
+- **THEN** verdict=BLOCKED，code=FORBIDDEN_FUNC
+
 #### Scenario: 每条默认清单成员都有来源
 
 - **WHEN** 检查 14 份方言数据文件里的默认清单

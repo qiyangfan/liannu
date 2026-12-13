@@ -110,6 +110,18 @@
 - **WHEN** 判定任意输入
 - **THEN** 报告的 dialect 为 `postgres`，dialect_tier 为 `certified`，dialect_evidence 为 `A`
 
+#### Scenario: 认证档报告
+
+- **GIVEN** 方言为 `postgres`
+- **WHEN** 判定任意输入
+- **THEN** 报告的 dialect 为 `postgres`，dialect_tier 为 `certified`
+
+#### Scenario: 实验档报告
+
+- **GIVEN** 方言为 `oracle` 且已声明允许实验档
+- **WHEN** 判定任意输入
+- **THEN** 报告的 dialect_tier 为 `experimental`
+
 #### Scenario: 没有官方裁判的方言报告
 
 - **GIVEN** 方言为 `oracle`

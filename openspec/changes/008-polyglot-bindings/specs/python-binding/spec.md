@@ -22,6 +22,12 @@ Python 包 SHALL 提供本变更 `python-api` 能力规定的接口面：引擎�
 - **WHEN** 调用 check，输入 `SELECT 1`
 - **THEN** 返回对象的 verdict 为 PASS，findings 为空
 
+#### Scenario: 报告对象带方言与档位
+
+- **GIVEN** 判定方言为 `postgres`
+- **WHEN** 构造报告对象
+- **THEN** 对象携带 dialect 与 dialect_tier（弃用政策保留字段）
+
 #### Scenario: 报告对象带方言与证据等级
 
 - **GIVEN** 以方言 `mysql` 构造的引擎

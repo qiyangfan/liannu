@@ -8,7 +8,7 @@
 
 ### Requirement: 稳定码表
 
-问题码 SHALL 取自唯一登记的码表，分两族。判定类 12 个：PARSE_ERROR、DEPTH_EXCEEDED、SQL_TOO_LARGE 为错误级；EMPTY_STATEMENT、BLOCKED_ROOT、BLOCKED_INTO、BLOCKED_NODE、BLOCKED_LOCK、FORBIDDEN_FUNC、CROSS_SCHEMA、RESERVED_TABLE、SCOPE_NOT_APPLIED 为拦截级。内容扫描 8 个由 `content-scan` 能力规定：HIDDEN_CHARACTER、CONFUSABLE_IDENTIFIER、ESCAPE_SEQUENCE、CREDENTIAL_IN_SQL、COMMENT_INSTRUCTION（这五个可以是拦截级），FULLWIDTH_PUNCTUATION、SENSITIVE_DATA、PASSWORD_ASSIGNMENT（这三个只进审核结果）。同一主版本内，已有码的含义 SHALL NOT 改变；新增码 SHALL 视为兼容变更。级别与三态的对应只有一处例外：输入解析失败时，内容扫描的拦截类问题项 SHALL 仍出现在 ERROR 报告里——看不懂的 SQL 里同样可能藏着不可见字符——此时 verdict 仍为 ERROR。
+问题码 SHALL 取自唯一登记的码表，分两族。判定类 12 个与内容扫描 8 个的完整清单见「码取自码表且级别与三态一致」场景的说明列。同一主版本内，已有码的含义 SHALL NOT 改变；新增码 SHALL 视为兼容变更。级别与三态的对应只有一处例外：输入解析失败时，内容扫描的拦截类问题项 SHALL 仍出现在 ERROR 报告里——看不懂的 SQL 里同样可能藏着不可见字符——此时 verdict 仍为 ERROR。
 
 #### Scenario: 码取自码表且级别与三态一致
 
@@ -21,6 +21,12 @@
 - **GIVEN** 输入 `SELECT * FROM goods UNION SELECT * FROM goods`，带「列 create_by 等于 1 个值」的行级过滤请求放行
 - **WHEN** 放行
 - **THEN** verdict=BLOCKED，code=SCOPE_NOT_APPLIED，问题项的 params 含原因
+
+#### Scenario: 解析门未过时不进拦截规则
+
+- **GIVEN** 输入 `SELECT pg_sleep(1) FROM WHERE`，方言默认未关闭
+- **WHEN** 判定
+- **THEN** verdict=ERROR，问题清单仅含 code=PARSE_ERROR 的一项，不含 FORBIDDEN_FUNC
 
 #### Scenario: 内容扫描的拦截级问题项出现在解析失败的报告里
 
