@@ -22,6 +22,10 @@ mod tests {
     use sqlparser::dialect::PostgreSqlDialect;
     use sqlparser::parser::Parser;
 
+    fn dialect_pack() -> &'static crate::dialect::DialectPack {
+        crate::dialect::Dialect::Postgres.pack()
+    }
+
     fn first(sql: &str) -> Statement {
         Parser::parse_sql(&PostgreSqlDialect {}, sql)
             .expect("parses")
@@ -31,7 +35,7 @@ mod tests {
     }
 
     fn kind_of(sql: &str) -> crate::model::StmtKind {
-        build_model(&first(sql)).kind
+        build_model(&first(sql), dialect_pack()).kind
     }
 
     #[test]
@@ -79,7 +83,7 @@ mod tests {
 
     #[test]
     fn finding_has_kind_param() {
-        let model = build_model(&first("VALUES (1), (2)"));
+        let model = build_model(&first("VALUES (1), (2)"), dialect_pack());
         let mut out = Vec::new();
         check(&model, &mut out);
         assert_eq!(out.len(), 1);

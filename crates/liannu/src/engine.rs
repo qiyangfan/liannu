@@ -45,7 +45,7 @@ impl Engine {
     /// 构造：方言校验、实验档显式开启、上限校验（深度上限小于 1、长度上限为 0
     /// 均为输入错误；最大整数合法）。
     pub fn new(dialect: Dialect, options: EngineOptions) -> Result<Engine, InputError> {
-        let pack = dialect.pack();
+        let _pack = dialect.pack();
         if options.max_depth < 1 {
             return Err(InputError::new(
                 "max_depth must be at least 1 (the maximum integer is legal)",

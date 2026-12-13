@@ -40,6 +40,10 @@ pub(crate) fn check(model: &StatementModel, policy: &Policy, out: &mut Vec<Findi
 
 #[cfg(test)]
 mod tests {
+    fn dialect_pack() -> &'static crate::dialect::DialectPack {
+        crate::dialect::Dialect::Postgres.pack()
+    }
+
     use super::*;
     use crate::adapt::build_model;
     use crate::dialect::Dialect;
@@ -53,7 +57,7 @@ mod tests {
             .into_iter()
             .next()
             .expect("one statement");
-        let model = build_model(&stmt);
+        let model = build_model(&stmt, dialect_pack());
         let policy = Policy::new(doc, dialect).expect("policy");
         let mut out = Vec::new();
         check(&model, &policy, &mut out);

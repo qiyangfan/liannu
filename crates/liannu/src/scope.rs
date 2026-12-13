@@ -155,6 +155,7 @@ mod tests {
                 schema: None,
                 name: ident(main_name),
                 kind: crate::model::TableKind::Base,
+                remote: false,
             }],
             funcs: vec![],
             main_table: Some(crate::model::TableRef {
@@ -162,6 +163,7 @@ mod tests {
                 schema: None,
                 name: ident(main_name),
                 kind: crate::model::TableKind::Base,
+                remote: false,
             }),
             depth: 1,
         }

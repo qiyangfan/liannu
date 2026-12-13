@@ -45,6 +45,10 @@ pub(crate) fn span_from(loc: (u64, u64, u64, u64)) -> Span {
 
 #[cfg(test)]
 mod tests {
+    fn dialect_pack() -> &'static crate::dialect::DialectPack {
+        crate::dialect::Dialect::Postgres.pack()
+    }
+
     use super::*;
     use crate::adapt::build_model;
     use crate::dialect::Dialect;
@@ -58,7 +62,7 @@ mod tests {
             .into_iter()
             .next()
             .expect("one statement");
-        let model = build_model(&stmt);
+        let model = build_model(&stmt, dialect_pack());
         let policy = Policy::new(doc, Dialect::Postgres).expect("policy");
         let mut out = Vec::new();
         check(&model, &policy, &mut out);

@@ -11,6 +11,10 @@ pub(crate) fn check(model: &StatementModel, out: &mut Vec<Finding>) {
 
 #[cfg(test)]
 mod tests {
+    fn dialect_pack() -> &'static crate::dialect::DialectPack {
+        crate::dialect::Dialect::Postgres.pack()
+    }
+
     use super::*;
     use crate::adapt::build_model;
     use sqlparser::dialect::PostgreSqlDialect;
@@ -22,7 +26,7 @@ mod tests {
             .into_iter()
             .next()
             .expect("one statement");
-        build_model(&stmt)
+        build_model(&stmt, dialect_pack())
     }
 
     fn has_into(sql: &str) -> bool {
