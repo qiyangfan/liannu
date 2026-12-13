@@ -31,6 +31,17 @@ pub enum Verdict {
     Error,
 }
 
+impl Verdict {
+    /// 对外词（与人读输出共用；与序列化形态一致）。
+    pub fn word(self) -> &'static str {
+        match self {
+            Verdict::Pass => "PASS",
+            Verdict::Blocked => "BLOCKED",
+            Verdict::Error => "ERROR",
+        }
+    }
+}
+
 /// 问题码表（固定 12 个；同一主版本内已有码不改义，新增码属兼容变更）。
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
@@ -51,6 +62,12 @@ pub enum Code {
     CrossSchema,
     ReservedTable,
     ScopeNotApplied,
+}
+
+impl std::fmt::Display for Code {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(code_word(*self))
+    }
 }
 
 impl Code {
@@ -324,6 +341,16 @@ pub enum TableKind {
     Base,
     Cte,
     Function,
+}
+
+impl Severity {
+    /// 对外词（与人读输出共用；与序列化形态一致）。
+    pub fn word(self) -> &'static str {
+        match self {
+            Severity::Block => "block",
+            Severity::Error => "error",
+        }
+    }
 }
 
 /// 问题项：码、级别、英文 message、语句序号、params；位置与修正提示尽力提供。
