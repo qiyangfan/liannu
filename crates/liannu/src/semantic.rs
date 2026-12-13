@@ -94,17 +94,19 @@ pub(crate) fn check(
     for (stmt_index, model) in statements.iter().enumerate() {
         for table_ref in &model.tables {
             // SEM.001 表不在目录里（完整性前提：所在 schema 完整才判）
-            if table_ref.kind != crate::model::TableKind::Base
-                || table_ref.schema.is_none()
-                || table_ref.remote
-            {
+            if table_ref.kind != crate::model::TableKind::Base || table_ref.remote {
                 continue;
             }
             {
-                if let crate::catalog::TableLookup::NotFound = catalog.find_table(
-                    table_ref.schema.as_ref().map(|s| s.text.as_str()),
-                    &table_ref.name.text,
-                ) {
+                // 未限定名按目录的默认 schema / 搜索路径解析（003 任务 2.x 的口径）
+                let schema_name = table_ref
+                    .schema
+                    .as_ref()
+                    .map(|s| s.text.as_str())
+                    .or(catalog.default_schema.as_deref());
+                if let crate::catalog::TableLookup::NotFound =
+                    catalog.find_table(schema_name, &table_ref.name.text)
+                {
                     let full = format!(
                         "{}.{}",
                         table_ref

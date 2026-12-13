@@ -234,6 +234,24 @@ impl Engine {
                     outs
                 })
                 .unwrap_or_default();
+            let mut outputs = outputs;
+            // 直通列的 source_table 从归属表回填（归属不了的保持 None）
+            if let Some(section) = &report.resolved {
+                for oc in outputs.iter_mut() {
+                    if oc.source_table.is_none() {
+                        if let Some(col) = &oc.source_column {
+                            for rc in &section.columns {
+                                if rc.column.as_deref() == Some(col.as_str())
+                                    && rc.status == crate::resolve::ResolveStatus::Resolved
+                                {
+                                    oc.source_table = rc.table.clone();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             crate::lineage::lineage(&section, &outputs)
         };
         let profile = crate::profile::profile(&stmts, sql);

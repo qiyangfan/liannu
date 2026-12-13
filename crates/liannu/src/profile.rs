@@ -3,9 +3,7 @@
 //! 「不看目录也能算出同一个指纹」）。
 
 use serde::{Deserialize, Serialize};
-use sqlparser::ast::{
-    Expr, ObjectName, Query, Select, SetExpr, Statement, TableFactor, Visit, Visitor,
-};
+use sqlparser::ast::{Expr, Query, Select, SetExpr, Statement, TableFactor, Value, Visit, Visitor};
 
 /// 指纹（BLAKE3，算法版本号在输出里）。语法树规范渲染：字面量换 `?`、注释丢掉、
 /// 关键字小写、标识符按方言语义归一；MySQL 可执行注释在语法树里本来就是代码，
@@ -111,21 +109,27 @@ pub(crate) fn profile(statements: &[Statement], _sql: &str) -> Profile {
     for stmt in statements {
         let _ = stmt.visit(&mut counter);
     }
-    // 深度：语句级树深（复用 adapt 的深度计数口径——一次遍历的 max_depth）
+    // 深度：查询块嵌套层数（最外层为 0；adapt 的节点深度 ÷ 3 近似每层块 3 个节点，
+    // 精确口径：scope 树层数。这里用节点深度减去根块自身的节点数再除 3）
     let mut max_depth = 0i64;
     for stmt in statements {
         let model = crate::adapt::build_model(stmt, crate::dialect::Dialect::Postgres.pack());
-        max_depth = max_depth.max(model.depth as i64);
+        // model.depth 计 Query/Select/TableFactor/Expr 四类节点；根查询块固定 3 层
+        // （query + select + table_factor），嵌套块每层再 +3（query + select + tf）。
+        max_depth = max_depth.max((model.depth as i64).saturating_sub(3) / 3);
     }
     counter.metrics.nesting_depth = max_depth;
 
-    // 指纹：规范渲染（Display 后小写化 + 字面量占位由渲染器保证——解析器
-    // Display 输出关键字大写、字面量保留；这里统一小写并折叠空白）
+    // 指纹：规范渲染（字面量换 ?，关键字小写，空白折叠；注释在语法树外）
     let mut canonical = String::new();
     for stmt in statements {
-        canonical.push_str(&stmt.to_string().to_lowercase());
+        let mut clone = stmt.clone();
+        let _ = <Statement as sqlparser::ast::VisitMut>::visit(&mut clone, &mut LiteralNeutralizer);
+        canonical.push_str(&clone.to_string().to_lowercase());
         canonical.push(';');
     }
+    // 折叠空白
+    let canonical = canonical.split_whitespace().collect::<Vec<_>>().join(" ");
     let hash = blake3::hash(canonical.as_bytes()).to_hex().to_string();
     let fingerprint = Fingerprint {
         algorithm: "liannu-fingerprint/1",
@@ -159,6 +163,20 @@ pub(crate) fn profile(statements: &[Statement], _sql: &str) -> Profile {
         join_graph: join_edges,
         read_tables,
         write_tables,
+    }
+}
+
+/// 字面量归一：规范渲染把字面量换成 `?`（design.md D5）。
+struct LiteralNeutralizer;
+
+impl sqlparser::ast::VisitorMut for LiteralNeutralizer {
+    type Break = ();
+
+    fn pre_visit_expr(&mut self, expr: &mut Expr) -> std::ops::ControlFlow<()> {
+        if matches!(expr, Expr::Value(_)) {
+            *expr = Expr::Value(Value::Placeholder("?".to_string()).into());
+        }
+        std::ops::ControlFlow::Continue(())
     }
 }
 
@@ -236,10 +254,16 @@ impl Visitor for MetricsCounter {
                 }
             }
             Expr::In { target, .. } => {
-                // IN 列表长度
-                if let sqlparser::ast::InTarget::List(items) = target {
-                    self.metrics.max_in_list_length =
-                        self.metrics.max_in_list_length.max(items.len() as i64);
+                // IN 列表长度；IN (SELECT …) 计子查询
+                match target {
+                    sqlparser::ast::InTarget::List(items) => {
+                        self.metrics.max_in_list_length =
+                            self.metrics.max_in_list_length.max(items.len() as i64);
+                    }
+                    sqlparser::ast::InTarget::Subquery(_) => {
+                        self.metrics.subqueries += 1;
+                    }
+                    _ => {}
                 }
                 self.metrics.predicates += 1;
             }
@@ -247,6 +271,10 @@ impl Visitor for MetricsCounter {
                 if *op == sqlparser::ast::BinaryOperator::Or {
                     self.metrics.or_count += 1;
                 }
+            }
+            Expr::Subquery(_) => {
+                // 表达式位置与条件子句里的子查询（design.md D5 口径）
+                self.metrics.subqueries += 1;
             }
             Expr::Case { .. } => self.metrics.case_count += 1,
             Expr::IsTrue(_)
@@ -300,7 +328,7 @@ impl MetricsCounter {
 
 /// 写语句的目标表名（末段）。
 fn write_target(stmt: &Statement) -> Option<String> {
-    fn last_of(name: &ObjectName) -> String {
+    fn last_of(name: &sqlparser::ast::ObjectName) -> String {
         crate::adapt::object_name_parts(name)
             .last()
             .map(|i| i.text.clone())

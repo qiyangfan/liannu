@@ -224,7 +224,9 @@ impl<'a> ScopeBuilder<'a> {
     /// pass ②：归类一个 FROM 项（表 / CTE / 派生表 / 表函数 / 无法识别）。
     fn classify_table_factor(&mut self, factor: &TableFactor) {
         match factor {
-            TableFactor::Table { name, args, .. } => {
+            TableFactor::Table {
+                name, args, alias, ..
+            } => {
                 let entry = if args.is_some() {
                     // 表函数（带参数的表名）——既记表引用又记函数调用（adapt 同款纪律）
                     SourceEntry {
@@ -236,7 +238,15 @@ impl<'a> ScopeBuilder<'a> {
                         catalog_missing: true,
                     }
                 } else {
-                    self.table_source(name)
+                    let mut source = self.table_source(name);
+                    if let Some(a) = alias {
+                        source.alias = Some(Ident {
+                            text: a.name.value.clone(),
+                            quoted: a.name.quote_style.is_some(),
+                            span: None,
+                        });
+                    }
+                    source
                 };
                 self.scopes[self.current].sources.push(entry);
             }
@@ -526,6 +536,7 @@ impl<'a> ScopeBuilder<'a> {
         let key = name_key(&r.text, self.case_sensitive());
         let mut scope = Some(r.scope);
         let mut depth = 0usize;
+        let mut last_single_source: Option<&SourceEntry> = None;
         while let Some(s) = scope {
             let mut hits: Vec<(&SourceEntry, &crate::catalog::Column)> = Vec::new();
             for entry in &self.scopes[s].sources {
@@ -555,12 +566,22 @@ impl<'a> ScopeBuilder<'a> {
                     depth,
                 );
             }
+            // 来源唯一时记下来：NotFound 的 SEM.002 报告需要知道「在哪张表里没找到」
+            if self.scopes[s].sources.len() == 1 {
+                last_single_source = self.scopes[s].sources.first();
+            }
             // 本层输出别名可见性：只在排序子句里可见（pass ④ 事实表的严格版——
             // 表达式位置的别名引用按未找到处理，003 任务 1.6 的方言事实落方言包后扩展）
             scope = self.scopes[s].parent;
             depth += 1;
         }
-        ResolveResult::not_found(None)
+        // 未找到：若沿途有唯一的目录来源，带上表名供 SEM.002 使用
+        match last_single_source {
+            Some(entry) if entry.catalog_table.is_some() => {
+                ResolveResult::not_found(Some(ResolveKind::from_entry(entry)))
+            }
+            _ => ResolveResult::not_found(None),
+        }
     }
 
     fn column_in_entry(&self, entry: &SourceEntry, r: &ColumnRef, depth: usize) -> ResolveResult {
