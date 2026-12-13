@@ -130,23 +130,20 @@ fn readonly_functions_not_blocked() {
 }
 
 #[test]
-fn experimental_tier_requires_opt_in() {
-    assert!(Engine::new(Dialect::Oracle, EngineOptions::default()).is_err());
-    let e = Engine::new(
-        Dialect::Oracle,
-        EngineOptions {
-            enable_experimental: true,
-            ..Default::default()
-        },
-    )
-    .expect("experimental engine");
+fn all_dialects_enabled_and_evidence_marked() {
+    // 002：实验档开关取消，14 种方言默认可用；报告带证据等级
+    let e = Engine::new(Dialect::Oracle, EngineOptions::default()).expect("oracle engine");
     let report = e.check(
         "SELECT UTL_HTTP.REQUEST('http://x') FROM dual",
         &default_policy(Dialect::Oracle),
     );
     assert_eq!(report.verdict, Verdict::Blocked);
     assert_eq!(report.code, Some(Code::ForbiddenFunc));
-    assert_eq!(report.dialect_tier, liannu::Tier::Experimental);
+    assert_eq!(report.dialect_evidence, liannu::Evidence::B);
+    let pg = engine(Dialect::Postgres);
+    let report_pg = pg.check("SELECT 1", &default_policy(Dialect::Postgres));
+    assert_eq!(report_pg.dialect_evidence, liannu::Evidence::A);
+    assert_eq!(report_pg.dialect_tier, liannu::Tier::Certified);
 }
 
 #[test]
@@ -611,4 +608,32 @@ fn placeholders_parse_or_fail() {
         e2.check("SELECT * FROM t WHERE a = ?", &p2).verdict,
         Verdict::Pass
     );
+}
+
+#[test]
+fn oracle_three_gaps_blocked() {
+    // 002 任务 1.4：seq.NEXTVAL 归一为函数调用、t@dblink 远端引用、（对照）放行用例不受影响
+    let e = engine(Dialect::Oracle);
+    let p = default_policy(Dialect::Oracle);
+    let report = e.check("SELECT my_seq.NEXTVAL FROM dual", &p);
+    assert_eq!(report.verdict, Verdict::Blocked, "{:?}", report.reason);
+    assert_eq!(report.code, Some(Code::ForbiddenFunc));
+    let report = e.check("SELECT * FROM emp@remote_db", &p);
+    assert_eq!(report.verdict, Verdict::Blocked);
+    assert_eq!(report.code, Some(Code::ReservedTable));
+    // 放行对照：普通序列相关只读（currval 也在清单里会拦——放行用例用普通查询）
+    let report = e.check("SELECT ename FROM emp", &p);
+    assert_eq!(report.verdict, Verdict::Pass, "{:?}", report.reason);
+}
+
+#[test]
+fn mssql_lock_hints_blocked() {
+    let e = engine(Dialect::Mssql);
+    let p = default_policy(Dialect::Mssql);
+    let report = e.check("SELECT * FROM t WITH (UPDLOCK)", &p);
+    assert_eq!(report.verdict, Verdict::Blocked);
+    assert_eq!(report.code, Some(Code::BlockedLock));
+    // 放行对照：普通查询不受影响
+    let report = e.check("SELECT * FROM t", &p);
+    assert_eq!(report.verdict, Verdict::Pass);
 }

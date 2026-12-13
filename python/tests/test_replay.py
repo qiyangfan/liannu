@@ -35,7 +35,6 @@ def build(case):
     limits = case.get("limits") or {}
     engine = liannu.Engine(
         case["dialect"],
-        enable_experimental=bool(limits.get("enable_experimental")),
         max_depth=limits.get("max_depth", 32),
         max_length=limits.get("max_length", 64 * 1024),
     )

@@ -59,7 +59,7 @@ pub struct Defaults {
     pub reserved_table_names: &'static [&'static str],
 }
 
-/// 方言包：档位、词法轮廓、名字比较、占位符形态、默认清单。
+/// 方言包：档位、词法轮廓、名字比较、占位符形态、默认清单与方言事实。
 #[derive(Debug)]
 pub struct DialectPack {
     pub dialect: Dialect,
@@ -71,6 +71,14 @@ pub struct DialectPack {
     /// 认得的占位符形态，只用于文档与语料；引擎不做事前替换（design.md D5）。
     pub placeholders: &'static [&'static str],
     pub defaults: Defaults,
+    /// 序列伪列名（Oracle / Snowflake：`seq.NEXTVAL` 是伪列不是函数调用——
+    /// 适配层把以这些名字结尾的复合标识符归一成同名函数调用，交给禁止函数规则）。
+    pub sequence_pseudo_columns: &'static [&'static str],
+    /// 远端引用标记（Oracle 的 `FROM t@dblink`：表名含 `@` 表示访问远端库，
+    /// 由保留表规则拒绝）。
+    pub remote_marker: bool,
+    /// 表提示是锁提示（SQL Server 的 `WITH (UPDLOCK)`：命中由行锁规则拒绝）。
+    pub lock_hints: bool,
 }
 
 impl DialectPack {

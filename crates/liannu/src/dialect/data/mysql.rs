@@ -1,6 +1,6 @@
 //! MySQL方言包（认证档）。
 //!
-//! 默认清单逐条对照官方文档核实，复核记录见 docs/contract.md。
+//! 认证档默认清单逐条对照官方文档核实，复核记录见 docs/dialect-defaults-review.md。
 
 use crate::dialect::pack::{Defaults, DialectPack, LexProfile, NameCase};
 use crate::dialect::{Dialect, Tier};
@@ -40,4 +40,7 @@ pub static PACK: DialectPack = DialectPack {
         reserved_table_prefixes: &[],
         reserved_table_names: &[],
     },
+    sequence_pseudo_columns: &[],
+    remote_marker: false,
+    lock_hints: false,
 };

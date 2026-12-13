@@ -2,7 +2,7 @@
 
 use sqlparser::ast::Statement;
 
-use crate::dialect::{Dialect, Tier};
+use crate::dialect::{Dialect, Evidence, Tier};
 use crate::error::{EngineError, GuardError, InputError};
 use crate::model::StatementModel;
 use crate::parse::gate::{parse_gate, Limits, Parsed};
@@ -14,11 +14,9 @@ use crate::report::{
 use crate::rules;
 use crate::scope::{self, Qualifier, ScopeReason};
 
-/// 引擎选项：实验档开关与上限。
+/// 引擎选项：上限。002 起十四种方言全部默认可用（实验档开关已取消，ADR-0010）。
 #[derive(Debug, Clone)]
 pub struct EngineOptions {
-    /// 实验档方言须显式开启（design.md D10；002 将取消此开关）。
-    pub enable_experimental: bool,
     /// 语法树深度上限（预扫描与语法树两层共用；默认 32）。
     pub max_depth: u32,
     /// 输入字节长度上限（默认 64 KiB）。
@@ -28,7 +26,6 @@ pub struct EngineOptions {
 impl Default for EngineOptions {
     fn default() -> Self {
         Self {
-            enable_experimental: false,
             max_depth: 32,
             max_length: 64 * 1024,
         }
@@ -38,7 +35,9 @@ impl Default for EngineOptions {
 /// 引擎：构造后不变（判定确定性，红线 3）。
 pub struct Engine {
     dialect: Dialect,
+    /// 002 起十四种方言一律 certified（tier 字段按弃用政策保留）。
     tier: Tier,
+    evidence: Evidence,
     limits: Limits,
 }
 
@@ -47,11 +46,6 @@ impl Engine {
     /// 均为输入错误；最大整数合法）。
     pub fn new(dialect: Dialect, options: EngineOptions) -> Result<Engine, InputError> {
         let pack = dialect.pack();
-        if pack.tier == Tier::Experimental && !options.enable_experimental {
-            return Err(InputError::new(format!(
-                "dialect \"{dialect}\" is experimental; pass enable_experimental to use it"
-            )));
-        }
         if options.max_depth < 1 {
             return Err(InputError::new(
                 "max_depth must be at least 1 (the maximum integer is legal)",
@@ -64,7 +58,8 @@ impl Engine {
         }
         Ok(Engine {
             dialect,
-            tier: pack.tier,
+            tier: Tier::Certified,
+            evidence: dialect.evidence(),
             limits: Limits {
                 max_length: options.max_length,
                 max_depth: options.max_depth,
@@ -201,7 +196,15 @@ impl Engine {
             .flat_map(|m| m.tables.iter())
             .map(public_table_ref)
             .collect();
-        Report::build(self.dialect, self.tier, infos, main_table, tables, findings)
+        Report::build(
+            self.dialect,
+            self.tier,
+            self.evidence,
+            infos,
+            main_table,
+            tables,
+            findings,
+        )
     }
 }
 

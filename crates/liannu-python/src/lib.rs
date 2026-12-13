@@ -37,20 +37,14 @@ struct PyEngine {
 #[pymethods]
 impl PyEngine {
     #[new]
-    #[pyo3(signature = (dialect, *, enable_experimental = false, max_depth = 32, max_length = 64 * 1024))]
-    fn new(
-        dialect: &str,
-        enable_experimental: bool,
-        max_depth: u32,
-        max_length: usize,
-    ) -> PyResult<Self> {
+    #[pyo3(signature = (dialect, *, max_depth = 32, max_length = 64 * 1024))]
+    fn new(dialect: &str, max_depth: u32, max_length: usize) -> PyResult<Self> {
         let d = Dialect::from_name(dialect).ok_or_else(|| {
             InputError::new_err(format!(
                 "unknown dialect \"{dialect}\"; see liannu.dialects()"
             ))
         })?;
         let options = EngineOptions {
-            enable_experimental,
             max_depth,
             max_length,
         };
@@ -143,7 +137,8 @@ fn dialects() -> String {
             serde_json::json!({
                 "dialect": d.name(),
                 "tier": d.pack().tier.name(),
-                "default_enabled": d.pack().is_certified(),
+                "evidence": d.evidence().name(),
+                "default_enabled": true,
             })
         })
         .collect();

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::to_string;
 
-use crate::dialect::{Dialect, Tier};
+use crate::dialect::{Dialect, Evidence, Tier};
 
 /// 问题的两种级别。由码派生，不单独赋值；错误级只出现在 ERROR 报告里，
 /// 拦截级只出现在 BLOCKED 报告里。
@@ -395,6 +395,8 @@ pub struct Report {
     pub engine_version: &'static str,
     pub dialect: Dialect,
     pub dialect_tier: Tier,
+    /// 证据等级（ADR-0010）：A 级有官方裁判做差分，B 级靠对照解析器与官方文档。
+    pub dialect_evidence: Evidence,
     pub verdict: Verdict,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<Code>,
@@ -412,6 +414,7 @@ impl Report {
     pub fn build(
         dialect: Dialect,
         tier: Tier,
+        evidence: Evidence,
         statements: Vec<StatementInfo>,
         main_table: Option<TableRef>,
         tables: Vec<TableRef>,
@@ -446,6 +449,7 @@ impl Report {
             engine_version: crate::ENGINE_VERSION,
             dialect,
             dialect_tier: tier,
+            dialect_evidence: evidence,
             verdict,
             code,
             reason,

@@ -41,9 +41,6 @@ pub enum Command {
         /// 输出格式。
         #[arg(long, value_enum, default_value_t = FormatArg::Json)]
         format: FormatArg,
-        /// 显式开启实验档方言。
-        #[arg(long)]
-        enable_experimental: bool,
         /// 语法树深度上限（默认 32）。
         #[arg(long)]
         max_depth: Option<u32>,
@@ -67,9 +64,6 @@ pub enum Command {
         /// 输出格式（JSON 为规范序列化）。
         #[arg(long, value_enum, default_value_t = FormatArg::Json)]
         format: FormatArg,
-        /// 显式开启实验档方言。
-        #[arg(long)]
-        enable_experimental: bool,
         #[arg(long)]
         max_depth: Option<u32>,
         #[arg(long)]
@@ -166,7 +160,6 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             dialect,
             policy_file,
             format,
-            enable_experimental,
             max_depth,
             max_length,
         } => run_check(
@@ -175,7 +168,6 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             dialect.to_dialect(),
             policy_file.clone(),
             *format == FormatArg::Json,
-            *enable_experimental,
             *max_depth,
             *max_length,
             out,
@@ -187,7 +179,6 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             filter,
             policy_file,
             format,
-            enable_experimental,
             max_depth,
             max_length,
         } => run_guard(
@@ -197,7 +188,6 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             filter,
             policy_file.clone(),
             *format == FormatArg::Json,
-            *enable_experimental,
             *max_depth,
             *max_length,
             out,
@@ -248,13 +238,11 @@ fn load_policy_file(
 
 fn build_engine(
     dialect: Dialect,
-    enable_experimental: bool,
     max_depth: Option<u32>,
     max_length: Option<usize>,
     err: &mut dyn Write,
 ) -> Result<Engine, i32> {
     let options = EngineOptions {
-        enable_experimental,
         max_depth: max_depth.unwrap_or(32),
         max_length: max_length.unwrap_or(64 * 1024),
     };
@@ -271,13 +259,12 @@ fn run_check(
     dialect: Dialect,
     policy_file: Option<String>,
     json: bool,
-    enable_experimental: bool,
     max_depth: Option<u32>,
     max_length: Option<usize>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let engine = match build_engine(dialect, enable_experimental, max_depth, max_length, err) {
+    let engine = match build_engine(dialect, max_depth, max_length, err) {
         Ok(e) => e,
         Err(code) => return code,
     };
@@ -290,13 +277,6 @@ fn run_check(
         let _ = writeln!(err, "error: no SQL input (pass as argument or on stdin)");
         return 2;
     };
-    // 实验档在标准错误打一行提示（design.md D10）
-    if dialect.pack().tier == liannu::Tier::Experimental {
-        let _ = writeln!(
-            err,
-            "note: dialect \"{dialect}\" is experimental; behavior is not covered by the contract"
-        );
-    }
     let report = engine.check(&sql, &policy);
     if json {
         let _ = writeln!(out, "{}", report.to_canonical_json());
@@ -317,13 +297,12 @@ fn run_guard(
     filter: &str,
     policy_file: Option<String>,
     json: bool,
-    enable_experimental: bool,
     max_depth: Option<u32>,
     max_length: Option<usize>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let engine = match build_engine(dialect, enable_experimental, max_depth, max_length, err) {
+    let engine = match build_engine(dialect, max_depth, max_length, err) {
         Ok(e) => e,
         Err(code) => return code,
     };
@@ -447,20 +426,20 @@ fn run_dialects(json: bool, out: &mut dyn Write) {
                 serde_json::json!({
                     "dialect": d.name(),
                     "tier": d.pack().tier.name(),
-                    "default_enabled": d.pack().is_certified(),
+                    "evidence": d.evidence().name(),
+                    "default_enabled": true,
                 })
             })
             .collect();
         let _ = writeln!(out, "{}", serde_json::to_string(&rows).expect("serialize"));
     } else {
         for d in Dialect::all() {
-            let pack = d.pack();
             let _ = writeln!(
                 out,
-                "{:<11} {:<12} default_enabled: {}",
+                "{:<11} {:<12} evidence: {} default_enabled: true",
                 d.name(),
-                pack.tier.name(),
-                pack.is_certified()
+                d.pack().tier.name(),
+                d.evidence().name()
             );
         }
     }

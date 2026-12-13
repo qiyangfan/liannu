@@ -59,13 +59,11 @@ class Engine:
         self,
         dialect: str,
         *,
-        enable_experimental: bool = False,
         max_depth: int = 32,
         max_length: int = 64 * 1024,
     ) -> None:
         self._inner = _liannu.PyEngine(
             dialect,
-            enable_experimental=enable_experimental,
             max_depth=max_depth,
             max_length=max_length,
         )

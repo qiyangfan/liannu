@@ -220,7 +220,17 @@ fn table_ref_of(name: &ObjectName) -> TableRef {
         schema,
         name,
         kind: TableKind::Base,
+        remote: false,
     }
+}
+
+fn parts_to_object_name(parts: &[PIdent]) -> ObjectName {
+    ObjectName(
+        parts
+            .iter()
+            .map(|i| ObjectNamePart::Identifier(PIdent::new(i.value.clone())))
+            .collect(),
+    )
 }
 
 fn func_call_of(name: &ObjectName) -> FuncCall {
@@ -231,8 +241,7 @@ fn func_call_of(name: &ObjectName) -> FuncCall {
 
 // ── 模型构建器 ──────────────────────────────────────────────
 
-#[derive(Default)]
-struct ModelBuilder {
+struct ModelBuilder<'a> {
     queries: Vec<QueryNode>,
     ctes: Vec<Ident>,
     tables: Vec<TableRef>,
@@ -240,9 +249,23 @@ struct ModelBuilder {
     /// 语法树深度（与判定同一次遍历计数，避免第二遍全树扫描）。
     depth: usize,
     max_depth: usize,
+    /// 方言包事实：伪列名、远端标记、锁提示（002 D2）。
+    pack: &'a crate::dialect::DialectPack,
 }
 
-impl ModelBuilder {
+impl<'a> ModelBuilder<'a> {
+    fn new(pack: &'a crate::dialect::DialectPack) -> Self {
+        Self {
+            queries: Vec::new(),
+            ctes: Vec::new(),
+            tables: Vec::new(),
+            funcs: Vec::new(),
+            depth: 0,
+            max_depth: 0,
+            pack,
+        }
+    }
+
     fn enter(&mut self) {
         self.depth += 1;
         self.max_depth = self.max_depth.max(self.depth);
@@ -276,7 +299,7 @@ impl ModelBuilder {
     }
 }
 
-impl Visitor for ModelBuilder {
+impl Visitor for ModelBuilder<'_> {
     type Break = ();
 
     fn pre_visit_query(&mut self, query: &Query) -> std::ops::ControlFlow<()> {
@@ -328,9 +351,26 @@ impl Visitor for ModelBuilder {
 
     fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> std::ops::ControlFlow<()> {
         self.enter();
-        if let TableFactor::Table { name, args, .. } = factor {
+        if let TableFactor::Table {
+            name,
+            args,
+            with_hints,
+            ..
+        } = factor
+        {
+            // SQL Server 的表提示是锁提示（WITH (UPDLOCK)）：记入当前查询节点的
+            // 锁清单，由行锁规则拒绝（002 D2；不加规则分支，走数据 + 事实）
+            if self.pack.lock_hints && !with_hints.is_empty() {
+                if let Some(node) = self.queries.last_mut() {
+                    node.locks.push(LockStrength::Update);
+                }
+            }
             if args.is_none() {
                 let mut r = table_ref_of(name);
+                // 远端引用标记（Oracle 的 t@dblink：表名含 @ 访问远端库）
+                if self.pack.remote_marker && r.name.text.contains('@') {
+                    r.remote = true;
+                }
                 // 名字命中 CTE 别名（折叠比对，带引号也折叠）→ Cte；否则 Base
                 if r.schema.is_none() && self.is_cte_name(&r.name.text) {
                     r.kind = TableKind::Cte;
@@ -340,6 +380,9 @@ impl Visitor for ModelBuilder {
                 // FROM 位置的表函数：表达式钩子看不到它（design.md D12 第 5 条纪律），
                 // 既记一笔表引用（Function），也记一笔函数调用
                 let mut r = table_ref_of(name);
+                if self.pack.remote_marker && r.name.text.contains('@') {
+                    r.remote = true;
+                }
                 r.kind = TableKind::Function;
                 self.tables.push(r);
                 self.funcs.push(func_call_of(name));
@@ -358,6 +401,24 @@ impl Visitor for ModelBuilder {
         if let Expr::Function(Function { name, .. }) = expr {
             self.funcs.push(func_call_of(name));
         }
+        // 序列伪列归一（Oracle 的 seq.NEXTVAL、Snowflake 的 seq.CURRVAL）：伪列在
+        // 语法树里是复合标识符不是函数调用——末段命中方言包登记的伪列名时记成
+        // 同名函数调用，交给禁止函数规则（002 D2；数据 + 事实，不加规则分支）
+        if !self.pack.sequence_pseudo_columns.is_empty() {
+            if let Expr::CompoundIdentifier(parts) = expr {
+                if let Some(last) = parts.last() {
+                    let folded = last.value.to_lowercase();
+                    if self
+                        .pack
+                        .sequence_pseudo_columns
+                        .iter()
+                        .any(|p| *p == folded)
+                    {
+                        self.funcs.push(func_call_of(&parts_to_object_name(parts)));
+                    }
+                }
+            }
+        }
         std::ops::ControlFlow::Continue(())
     }
 
@@ -367,10 +428,10 @@ impl Visitor for ModelBuilder {
     }
 }
 
-/// 一次遍历建出语句的结构模型。
-pub(crate) fn build_model(stmt: &Statement) -> StatementModel {
+/// 一次遍历建出语句的结构模型（方言包的伪列 / 远端标记 / 锁提示事实在这里用）。
+pub(crate) fn build_model(stmt: &Statement, pack: &crate::dialect::DialectPack) -> StatementModel {
     let kind = stmt_kind(stmt);
-    let mut builder = ModelBuilder::default();
+    let mut builder = ModelBuilder::new(pack);
     let _ = stmt.visit(&mut builder);
 
     // 主表：最外层有效查询 FROM 的首项。基表与 CTE 名作主表；FROM 表函数
@@ -380,6 +441,9 @@ pub(crate) fn build_model(stmt: &Statement) -> StatementModel {
         Statement::Query(query) => first_from_factor(query).and_then(|factor| match factor {
             TableFactor::Table { name, args, .. } => {
                 let mut r = table_ref_of(name);
+                if pack.remote_marker && r.name.text.contains('@') {
+                    r.remote = true;
+                }
                 if args.is_none() {
                     if r.schema.is_none()
                         && builder

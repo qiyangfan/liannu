@@ -333,6 +333,7 @@ mod tests {
             schema: schema.map(ident),
             name: ident(name),
             kind: TableKind::Base,
+            remote: false,
         }
     }
 

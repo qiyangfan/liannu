@@ -388,7 +388,9 @@ mod tests {
         .expect("parses");
         let d = parsed
             .iter()
-            .map(|stmt| crate::adapt::build_model(stmt).depth)
+            .map(|stmt| {
+                crate::adapt::build_model(stmt, crate::dialect::Dialect::Postgres.pack()).depth
+            })
             .max()
             .expect("at least one statement");
         // query(root) > select(root) > table_factor(derived b) > query(sub) > select(sub)

@@ -76,6 +76,26 @@ impl Dialect {
         }
     }
 
+    /// 证据等级：九种有官方裁判的方言为 A，五种 B 级（ADR-0010）。
+    pub fn evidence(self) -> Evidence {
+        match self {
+            Dialect::Postgres
+            | Dialect::Mysql
+            | Dialect::Sqlite
+            | Dialect::Duckdb
+            | Dialect::Clickhouse
+            | Dialect::Mssql
+            | Dialect::Hive
+            | Dialect::Spark
+            | Dialect::Bigquery => Evidence::A,
+            Dialect::Oracle
+            | Dialect::Snowflake
+            | Dialect::Redshift
+            | Dialect::Databricks
+            | Dialect::Teradata => Evidence::B,
+        }
+    }
+
     /// 方言登记表。编译期穷尽：加了方言不登记，这里就编译失败。
     pub fn pack(self) -> &'static DialectPack {
         match self {
@@ -129,7 +149,8 @@ impl std::fmt::Display for Dialect {
     }
 }
 
-/// 方言档位。002 将以证据等级取代两档（ADR-0008）。
+/// 方言档位（报告字段；002 起十四种方言一律为 certified——两档已被证据等级
+/// 取代，ADR-0010；字段按 011 的弃用政策保留两个次版本后废弃）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Tier {
@@ -142,6 +163,22 @@ impl Tier {
         match self {
             Tier::Certified => "certified",
             Tier::Experimental => "experimental",
+        }
+    }
+}
+
+/// 证据等级（ADR-0010）：A 级有官方裁判做差分，B 级靠对照解析器与官方文档。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub enum Evidence {
+    A,
+    B,
+}
+
+impl Evidence {
+    pub fn name(self) -> &'static str {
+        match self {
+            Evidence::A => "A",
+            Evidence::B => "B",
         }
     }
 }

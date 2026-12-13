@@ -19,7 +19,7 @@ mod report;
 mod rules;
 mod scope;
 
-pub use dialect::{Dialect, Tier};
+pub use dialect::{Dialect, Evidence, Tier};
 pub use engine::{Engine, EngineOptions};
 pub use error::{EngineError, GuardError, InputError, PolicyError};
 pub use policy::{Policy, PolicyDoc};

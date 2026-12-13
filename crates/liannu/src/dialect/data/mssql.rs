@@ -1,13 +1,13 @@
 //! SQL Server方言包（实验档）。
 //!
-//! 默认清单为初版（取自立项实测「只认只读拦不住」的调用），002 逐条对照官方文档核实补全。
+//! 002 起全方言 certified（ADR-0010：两档已被证据等级取代）。清单按 002 research 1.5 核实稿（初版 + 对抗评审漏项）；逐条来源与核实日期的登记持续补全。
 
 use crate::dialect::pack::{Defaults, DialectPack, LexProfile, NameCase};
 use crate::dialect::{Dialect, Tier};
 
 pub static PACK: DialectPack = DialectPack {
     dialect: Dialect::Mssql,
-    tier: Tier::Experimental,
+    tier: Tier::Certified,
     lex: LexProfile {
         hash_line_comment: false,
         dash_dash_needs_space: false,
@@ -23,9 +23,18 @@ pub static PACK: DialectPack = DialectPack {
     ident_quote: '"',
     placeholders: &[":name", "?"],
     defaults: Defaults {
-        forbidden_functions: &["openrowset", "openquery", "opendatasource", "openxml"],
+        forbidden_functions: &[
+            "openrowset",
+            "openquery",
+            "opendatasource",
+            "openxml",
+            "xp_cmdshell",
+        ],
         reserved_schemas: &["sys", "information_schema"],
         reserved_table_prefixes: &[],
         reserved_table_names: &[],
     },
+    sequence_pseudo_columns: &[],
+    remote_marker: false,
+    lock_hints: true,
 };

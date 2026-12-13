@@ -121,6 +121,8 @@ pub struct TableRef {
     pub schema: Option<Ident>,
     pub name: Ident,
     pub kind: TableKind,
+    /// 表名含远端引用标记（Oracle 的 `t@dblink`）。
+    pub remote: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

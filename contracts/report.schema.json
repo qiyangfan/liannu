@@ -20,6 +20,10 @@
     "dialect": {
       "$ref": "#/$defs/Dialect"
     },
+    "dialect_evidence": {
+      "description": "证据等级（ADR-0010）：A 级有官方裁判做差分，B 级靠对照解析器与官方文档。",
+      "$ref": "#/$defs/Evidence"
+    },
     "dialect_tier": {
       "$ref": "#/$defs/Tier"
     },
@@ -71,6 +75,7 @@
     "engine_version",
     "dialect",
     "dialect_tier",
+    "dialect_evidence",
     "verdict",
     "reason",
     "statement_count",
@@ -115,6 +120,14 @@
         "spark",
         "databricks",
         "teradata"
+      ]
+    },
+    "Evidence": {
+      "description": "证据等级（ADR-0010）：A 级有官方裁判做差分，B 级靠对照解析器与官方文档。",
+      "type": "string",
+      "enum": [
+        "A",
+        "B"
       ]
     },
     "Finding": {
@@ -287,7 +300,7 @@
       ]
     },
     "Tier": {
-      "description": "方言档位。002 将以证据等级取代两档（ADR-0008）。",
+      "description": "方言档位（报告字段；002 起十四种方言一律为 certified——两档已被证据等级\n取代，ADR-0010；字段按 011 的弃用政策保留两个次版本后废弃）。",
       "type": "string",
       "enum": [
         "certified",

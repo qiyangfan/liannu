@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 KONGMING = Path("/Users/solvela/workspace/longzhong/kongming")
-PROBE = ROOT / "openspec/changes/001-foundation/probe-data"
+PROBE = ROOT / "openspec/changes/archive/2026-12-13-001-foundation/probe-data"
 CASES = ROOT / "corpus/cases"
 
 # 第 1 代（kongming）的清单——迁移用例时按原语义带进策略，保证期望可对照。
@@ -593,6 +593,22 @@ def migrate_adversarial():
         "SELECT * FROM iceberg_scan('bucket/t')", exp_policy, exp_limits)
     add("duckdb", ["adversarial", "review-exp-list"], False,
         "SELECT * FROM read_xlsx('a.xlsx')", exp_policy, exp_limits)
+
+    # 002 任务 1.4：三类漏网写法的补法（先写用例再实现，绿侧为 BLOCKED）
+    add("oracle", ["adversarial", "gap-fix"], False, "SELECT my_seq.NEXTVAL FROM dual",
+        exp_policy, exp_limits)
+    add("oracle", ["adversarial", "gap-fix"], False, "SELECT my_seq.CURRVAL FROM dual",
+        exp_policy, exp_limits)
+    add("oracle", ["adversarial", "gap-fix"], False, "SELECT * FROM emp@remote_db",
+        exp_policy, exp_limits)
+    add("oracle", ["adversarial", "gap-fix"], True, "SELECT ename FROM emp",
+        exp_policy, exp_limits)
+    add("mssql", ["adversarial", "gap-fix"], False, "SELECT * FROM t WITH (UPDLOCK)",
+        exp_policy, exp_limits)
+    add("mssql", ["adversarial", "gap-fix"], True, "SELECT * FROM t",
+        exp_policy, exp_limits)
+    add("snowflake", ["adversarial", "gap-fix"], False, "SELECT my_seq.NEXTVAL",
+        exp_policy, exp_limits)
 
     # guard 的拦截用例（不可注入的四种原因各至少一条；期望由生成器产出）
     guard_policy = gen1_policy()

@@ -13,6 +13,19 @@ pub(crate) fn check(model: &StatementModel, policy: &Policy, out: &mut Vec<Findi
         if table.schema.is_none() && table.kind == crate::model::TableKind::Cte {
             continue;
         }
+        // 远端引用标记（Oracle 的 FROM t@dblink）：访问远端库，保留表规则拒绝，
+        // params 注明 remote（002 D2）
+        if table.remote {
+            let mut params: Params = Params::new();
+            params.insert("table".to_string(), table.name.text.clone().into());
+            params.insert("remote".to_string(), "dblink".into());
+            let mut finding = Finding::new(Code::ReservedTable, 0, params);
+            if let Some(loc) = table.name.span {
+                finding = finding.with_location(crate::rules::func::span_from(loc));
+            }
+            out.push(finding);
+            continue;
+        }
         if let Some(hit) = policy.hit_reserved_table(table) {
             let mut params: Params = Params::new();
             params.insert("table".to_string(), hit.into());

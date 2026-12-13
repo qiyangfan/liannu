@@ -26,7 +26,6 @@ fn check(dialect: DialectArg, sql: &str) -> Command {
         dialect,
         policy_file: None,
         format: FormatArg::Json,
-        enable_experimental: false,
         max_depth: None,
         max_length: None,
     }
@@ -46,29 +45,28 @@ fn three_state_exit_codes() {
     let (code, out, _) = run_cmd(check(DialectArg::Postgres, "SELECT FROM WHERE"), "");
     assert_eq!(code, 1);
     assert!(out.contains("\"verdict\":\"ERROR\""));
-    // 2 用法错误：方言未登记（实验档未开启）
-    let (code, _, err) = run_cmd(check(DialectArg::Oracle, "SELECT 1"), "");
-    assert_eq!(code, 2);
-    assert!(err.contains("experimental"));
+    // 002 起实验档开关已取消：十四种方言全部默认可用（Oracle 判定成功退出 0）
+    let (code, out, _) = run_cmd(check(DialectArg::Oracle, "SELECT 1 FROM dual"), "");
+    assert_eq!(code, 0);
+    assert!(out.contains("\"verdict\":\"PASS\""));
     // 2 用法错误：未知方言在 clap 层拒绝（value_enum）；库层对非法方言同样退出 2
 }
 
 #[test]
-fn dialect_required_and_experimental_opt_in() {
-    // 实验档显式开启后：输出含 dialect_tier 且标准错误有提示
+fn all_dialects_default_enabled() {
+    // 002：14 种方言默认可用；报告带证据等级
     let command = Command::Check {
         sql: Some("SELECT 1 FROM dual".to_string()),
         dialect: DialectArg::Oracle,
         policy_file: None,
         format: FormatArg::Json,
-        enable_experimental: true,
         max_depth: None,
         max_length: None,
     };
-    let (code, out, err) = run_cmd(command, "");
-    assert_eq!(code, 0, "{err}");
-    assert!(out.contains("\"dialect_tier\":\"experimental\""));
-    assert!(err.contains("note: dialect \"oracle\" is experimental"));
+    let (code, out, _) = run_cmd(command, "");
+    assert_eq!(code, 0);
+    assert!(out.contains("\"dialect_tier\":\"certified\""));
+    assert!(out.contains("\"dialect_evidence\":\"B\""));
 }
 
 #[test]
@@ -78,7 +76,6 @@ fn stdin_input_works() {
         dialect: DialectArg::Postgres,
         policy_file: None,
         format: FormatArg::Json,
-        enable_experimental: false,
         max_depth: None,
         max_length: None,
     };
@@ -95,7 +92,6 @@ fn stdin_input_works() {
         dialect: DialectArg::Postgres,
         policy_file: None,
         format: FormatArg::Json,
-        enable_experimental: false,
         max_depth: None,
         max_length: None,
     };
@@ -111,7 +107,6 @@ fn text_format_includes_position() {
         dialect: DialectArg::Postgres,
         policy_file: None,
         format: FormatArg::Text,
-        enable_experimental: false,
         max_depth: None,
         max_length: None,
     };
@@ -124,7 +119,16 @@ fn text_format_includes_position() {
 
 #[test]
 fn error_text_is_english_without_stack() {
-    let (code, _, err) = run_cmd(check(DialectArg::Oracle, "SELECT 1"), "");
+    // 用法错误改用非法上限触发（002 取消实验档开关后构造不再因方言失败）
+    let command = Command::Check {
+        sql: Some("SELECT 1".to_string()),
+        dialect: DialectArg::Postgres,
+        policy_file: None,
+        format: FormatArg::Json,
+        max_depth: Some(0),
+        max_length: None,
+    };
+    let (code, _, err) = run_cmd(command, "");
     assert_eq!(code, 2);
     assert!(!err.contains("panicked"));
     assert!(!err.contains("backtrace"));
@@ -148,7 +152,6 @@ fn guard_filter_parsing_and_exit_codes() {
             filter: bad.to_string(),
             policy_file: None,
             format: FormatArg::Json,
-            enable_experimental: false,
             max_depth: None,
             max_length: None,
         };
@@ -166,7 +169,6 @@ fn guard_filter_parsing_and_exit_codes() {
         filter: "dept_id:in:3".to_string(),
         policy_file: None,
         format: FormatArg::Json,
-        enable_experimental: false,
         max_depth: None,
         max_length: None,
     };
@@ -182,7 +184,6 @@ fn guard_filter_parsing_and_exit_codes() {
         filter: "create_by:eq".to_string(),
         policy_file: None,
         format: FormatArg::Json,
-        enable_experimental: false,
         max_depth: None,
         max_length: None,
     };
@@ -247,8 +248,9 @@ fn dialects_command_lists_all_and_reads_no_files() {
     for name in ["postgres", "mysql", "oracle", "teradata"] {
         assert!(out.contains(name), "{name}");
     }
-    assert!(out.matches("certified").count() == 2);
-    assert!(out.matches("experimental").count() == 12);
+    assert!(out.matches("certified").count() == 14);
+    assert!(out.matches("evidence: A").count() == 9);
+    assert!(out.matches("evidence: B").count() == 5);
 }
 
 #[test]
@@ -311,7 +313,6 @@ fn cli_corpus_replay() {
             dialect,
             policy_file: None,
             format: FormatArg::Json,
-            enable_experimental: enable,
             max_depth,
             max_length,
         };

@@ -98,9 +98,6 @@ pub fn build_engine_and_policy(case: &CaseFile) -> (liannu::Engine, liannu::Poli
         if let Some(v) = limits.get("max_length").and_then(|v| v.as_u64()) {
             options.max_length = v as usize;
         }
-        if let Some(true) = limits.get("enable_experimental").and_then(|v| v.as_bool()) {
-            options.enable_experimental = true;
-        }
     }
     let engine = liannu::Engine::new(dialect, options).expect("engine");
     let doc: liannu::PolicyDoc = match &case.policy {

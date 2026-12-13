@@ -88,7 +88,7 @@ pub(crate) fn parse_gate(sql: &str, dialect: Dialect, limits: &Limits) -> Parsed
     // 深度超限在此拒绝（预扫描只看括号，括号外的深链在此受控拒绝）
     let mut models = Vec::with_capacity(statements.len());
     for stmt in &statements {
-        let model = crate::adapt::build_model(stmt);
+        let model = crate::adapt::build_model(stmt, pack);
         if model.depth > limits.max_depth as usize {
             let mut params: Params = Params::new();
             params.insert("limit".to_string(), limits.max_depth.into());
