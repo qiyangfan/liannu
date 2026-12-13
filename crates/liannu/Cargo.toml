@@ -16,3 +16,5 @@ thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+# 差分裁判（ADR-0003）：只作开发期依赖，不进运行时依赖
+pg_query = "18.1.0"
