@@ -2,7 +2,7 @@
 
 ## Purpose
 
-格式化选项：八个选项、固定默认值、越界与未知选项一律被拒。选项只影响排版，不影响任何判定结果。
+格式化器的选项集合定义：八个选项（keyword_case、indent、indent_style、line_width、comma_position、layout、lines_between_statements、newline）的合法取值、固定默认值与校验规则。未知选项与越界取值一律被拒（与策略文件同一口径）。选项只影响排版输出，不影响任何判定结果；不提供标识符大小写选项——改标识符大小写会改变大小写敏感方言下的引用目标（ADR-0033）。
 
 ## Requirements
 

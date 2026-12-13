@@ -28,6 +28,12 @@
 - **WHEN** 判定
 - **THEN** verdict=ERROR，问题清单仅含 code=PARSE_ERROR 的一项，不含 FORBIDDEN_FUNC
 
+#### Scenario: 内容扫描的拦截级问题项出现在解析失败的报告里
+
+- **GIVEN** 输入含隐藏字符且解析失败
+- **WHEN** 判定
+- **THEN** verdict=ERROR，问题清单含内容扫描的拦截级问题项（与 PARSE_ERROR 并存）
+
 #### Scenario: 缺目录用错误码表达
 
 - **GIVEN** 策略含列级规则，未提供目录，输入 `SELECT * FROM members`，请求放行
