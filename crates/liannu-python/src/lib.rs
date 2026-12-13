@@ -194,7 +194,7 @@ fn parse_filter_py(filter: &str) -> PyResult<RowFilter> {
 #[pyfunction]
 fn cli_main(args: Vec<String>, stdin: String) -> PyResult<(i32, String, String)> {
     let cli = <liannu_cli::Cli as clap::Parser>::try_parse_from(
-        std::iter::once("liannu".to_string()).chain(args.into_iter()),
+        std::iter::once("liannu".to_string()).chain(args),
     )
     .map_err(|e| InputError::new_err(e.to_string()))?;
     let input = liannu_cli::CliInput {
