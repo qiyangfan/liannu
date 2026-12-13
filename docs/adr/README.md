@@ -28,6 +28,15 @@
 | [ADR-0031](ADR-0031-comment-anchoring.md) | 注释锚定 | 已接受 | 2026-12-13 |
 | [ADR-0032](ADR-0032-template-placeholders.md) | 模板占位符 | 已接受 | 2026-12-13 |
 | [ADR-0033](ADR-0033-format-options.md) | 选项与默认值 | 已接受 | 2026-12-13 |
+| [ADR-0019](ADR-0019-structure-index.md) | 结构索引与纯函数规则 | 已接受 | 2026-12-13 |
+| [ADR-0020](ADR-0020-rule-packs.md) | 规则包、编号与级别 | 已接受 | 2026-12-13 |
+| [ADR-0021](ADR-0021-safety-advisory-split.md) | 安全结论与审核结果分开 | 已接受 | 2026-12-13 |
+| [ADR-0022](ADR-0022-declarative-custom-rules.md) | 声明式自定义规则 | 已接受 | 2026-12-13 |
+| [ADR-0023](ADR-0023-linear-content-scan.md) | 线性时间的内容扫描器 | 已接受 | 2026-12-13 |
+| [ADR-0024](ADR-0024-fix-categories.md) | 两类修正与复检 | 已接受 | 2026-12-13 |
+| [ADR-0025](ADR-0025-unified-analysis.md) | 统一分析入口 | 已接受 | 2026-12-13 |
+| [ADR-0026](ADR-0026-output-sarif.md) | 输出格式与 SARIF | 已接受 | 2026-12-13 |
+| [ADR-0027](ADR-0027-baseline-exemptions.md) | 基线与豁免 | 已接受 | 2026-12-13 |
 
 后续 ADR 随变更归档追加：001 交付 ADR-0001~0009；002 交付 0010~0012；003 交付 0013~0018；
 004 交付 0019~0027；005 交付 0028~0033；006 交付 0034~0039；007 交付 0040~0043；
