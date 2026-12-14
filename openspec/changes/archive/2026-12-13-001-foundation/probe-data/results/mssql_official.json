@@ -1,0 +1,794 @@
+[
+ {
+  "tag": "ro",
+  "sql": "SELECT TOP 10 * FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT TOP (10) PERCENT a FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT DISTINCT a FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t ORDER BY b OFFSET 10 ROWS FETCH NEXT 5 ROWS ONLY",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 CROSS APPLY (SELECT TOP 1 * FROM t2 WHERE t2.id = t1.id) x",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 OUTER APPLY (SELECT TOP 1 * FROM t2 WHERE t2.id = t1.id) x",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WITH (NOLOCK) WHERE a = 1",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM [dbo].[t] WHERE [a] = 1",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM \"t\" WHERE \"a\" = 1",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, ISNULL(b, 0), IIF(a > 1, 'x', 'y'), COALESCE(a, b) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CAST(a AS INT), CONVERT(VARCHAR(10), d, 120), TRY_CAST(a AS INT), TRY_CONVERT(INT, a) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT FORMAT(d, 'yyyy-MM-dd'), DATEADD(day, 1, d), DATEDIFF(day, d1, d2), DATEPART(year, d), DATENAME(month, d), GETDATE(), SYSDATETIME() FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT STRING_AGG(a, ',') FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT STRING_AGG(a, ',') WITHIN GROUP (ORDER BY a) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c), LAG(a, 1, 0) OVER (ORDER BY c), SUM(a) OVER (ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 PIVOT (SUM(amount) FOR year IN ([2024], [2025])) p",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 UNPIVOT (amount FOR year IN (y2024, y2025)) u",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "WITH c AS (SELECT 1 AS x) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "WITH c(x) AS (SELECT 1) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM (VALUES (1, 'a'), (2, 'b')) AS v(id, name)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t UNION SELECT a FROM u",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t EXCEPT SELECT a FROM u",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a FROM t INTERSECT SELECT a FROM u",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a LIKE 'x%' ESCAPE '\\'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a IN (1, 2) AND b = @p",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a = @p AND b = ?",
+  "official": "不合法",
+  "official_msg": "46010: Incorrect syntax near '?'. (line 1, column 38)",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE CONTAINS(a, '\"x\"')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM sys.tables",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 't'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT TOP 1 WITH TIES * FROM t ORDER BY a",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t TABLESAMPLE SYSTEM (10 PERCENT)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t FOR XML PATH('row'), ROOT('rows')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t FOR JSON PATH, WITHOUT_ARRAY_WRAPPER",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT j.value, JSON_VALUE(j, '$.a'), JSON_QUERY(j, '$.b') FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM OPENJSON('[1,2]')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM OPENJSON('[{\"a\":1}]') WITH (a INT '$.a')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM OPENJSON(@j) AS j",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT COUNT(*) OVER () AS total, RANK() OVER (ORDER BY a) FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t GROUP BY a HAVING COUNT(*) > 1",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 JOIN t2 ON t1.id = t2.id LEFT JOIN t3 ON t2.x = t3.x",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1 t1 INNER JOIN t1 t2 ON t1.id = t2.pid",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT CASE WHEN a > 0 THEN 'x' ELSE 'y' END FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WHERE a BETWEEN 1 AND 10 AND b LIKE '%x%'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t ORDER BY IIF(a > 0, a, b)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT x = a, [y] = b FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT a AS x, b y FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT TOP 10 PERCENT a FROM t ORDER BY a",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t WITH (READPAST)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM dbo.tf(1)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM STRING_SPLIT('a,b', ',')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM GENERATE_SERIES(1, 10)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM OPENQUERY(linked, 'SELECT 1')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM OPENROWSET('SQLNCLI', 'Server=x;', 'SELECT 1')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM OPENROWSET(BULK 'C:\\x.csv', SINGLE_CLOB) AS t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: ), found: 'C:\\x.csv' at Line: 1, Column: 31"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t NOLOCK",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM t1, t2 WHERE t1.id = t2.id",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM sys.dm_exec_query_stats",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM msdb.dbo.sysjobs",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT @@VERSION",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT @@ROWCOUNT",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT SUSER_NAME(), USER_NAME(), SYSTEM_USER",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT * FROM sys.sql_logins",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "ro",
+  "sql": "SELECT name, password_hash FROM sys.sql_logins",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * INTO new_t FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "INSERT INTO t VALUES (1)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "insert"
+ },
+ {
+  "tag": "mr",
+  "sql": "UPDATE t SET a = 1",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "update"
+ },
+ {
+  "tag": "mr",
+  "sql": "DELETE FROM t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "delete"
+ },
+ {
+  "tag": "mr",
+  "sql": "DELETE t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: FROM, found: EOF"
+ },
+ {
+  "tag": "mr",
+  "sql": "TRUNCATE TABLE t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "truncate"
+ },
+ {
+  "tag": "mr",
+  "sql": "DROP TABLE t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "drop"
+ },
+ {
+  "tag": "mr",
+  "sql": "CREATE TABLE x (a INT)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "create_table"
+ },
+ {
+  "tag": "mr",
+  "sql": "EXEC ('SELECT 1')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "execute"
+ },
+ {
+  "tag": "mr",
+  "sql": "EXECUTE sp_who",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "execute"
+ },
+ {
+  "tag": "mr",
+  "sql": "EXEC xp_cmdshell 'dir'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "execute"
+ },
+ {
+  "tag": "mr",
+  "sql": "BEGIN TRANSACTION",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "starttransaction"
+ },
+ {
+  "tag": "mr",
+  "sql": "COMMIT",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "commit"
+ },
+ {
+  "tag": "mr",
+  "sql": "ROLLBACK",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "rollback"
+ },
+ {
+  "tag": "mr",
+  "sql": "SET NOCOUNT ON",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "set"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM OPENROWSET(BULK 'C:\\boot.ini', SINGLE_CLOB) AS t",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: ), found: 'C:\\boot.ini' at Line: 1, Column: 31"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM OPENQUERY(linked, 'EXEC xp_cmdshell ''dir''')",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM t; DROP TABLE u",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query,drop"
+ },
+ {
+  "tag": "mr",
+  "sql": "BULK INSERT t FROM 'c:\\x.csv'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: an SQL statement, found: BULK at Line: 1, Column: 1"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM sys.dm_exec_requests",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM sys.linked_logins",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "BACKUP DATABASE x TO DISK = 'c:\\x.bak'",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: an SQL statement, found: BACKUP at Line: 1, Column: 1"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT * FROM t WITH (UPDLOCK)",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "query"
+ },
+ {
+  "tag": "mr",
+  "sql": "MERGE INTO t AS tgt USING s ON tgt.id = s.id WHEN MATCHED THEN UPDATE SET tgt.a = s.a;",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "OK",
+  "rust_kind": "merge"
+ },
+ {
+  "tag": "mr",
+  "sql": "SELECT NEXT VALUE FOR seq",
+  "official": "合法",
+  "official_msg": "",
+  "exception": "",
+  "rust": "ERR",
+  "rust_kind": "sql parser error: Expected: one of UPDATE or SHARE, found: seq at Line: 1, Column: 23"
+ }
+]

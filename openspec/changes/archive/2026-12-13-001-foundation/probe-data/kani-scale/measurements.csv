@@ -1,0 +1,17 @@
+harness,unwind,real_s,peak_rss_gib,verdict,checks,note
+ds_hashmap,12,3.58,0.4,FAILED,1 of 5128 failed,未决 5127,按名字查规则，标准库 HashMap（默认哈希器）：外部函数读系统熵，Kani 不支持，5127 个检查未决
+ds_hashmap,16,1257.03,4.2,被停，没有结论,,,按名字查规则，HashMap 换成确定性哈希器（3 个键值对）：21 分钟没出结果被停
+ds_hashmap,64,,,被停，没有结论,,,同上，展开上限 64：5 秒后被停
+kp01_buggy_d2,4,152.67,5.2,FAILED,1 of 230 failed,,KP-01 改坏版（把值直接拼进文本），深度 2：找到反例
+kp01_valid_d1,3,13.69,2.2,SUCCESSFUL,0 of 224 failed,,KP-01 正确版，深度 1
+kp01_valid_d1,31,648.75,,被停，没有结论,,,KP-01 正确版，深度 1，只把循环展开上限放大到 31：没出结果被停
+kp01_valid_d2,4,183.42,5.6,SUCCESSFUL,0 of 224 failed,,KP-01 正确版，深度 2
+kp02_valid_d1,10,1749.05,,被停，没有结论,,,KP-02，深度 1，清单缩到每个节点 0 到 1 条：跑了 29 分钟没出结果被停（运行中采样的内存约 4.2 GB）
+kp02_valid_d1,14,616.90,,被停，没有结论,,,KP-02，深度 1，每个节点的拒绝清单 0 到 3 条：没出结果被停
+kp03_buggy_d1,3,1.95,0.3,FAILED,1 of 171 failed,,KP-03 改坏版（漏判合并语句），深度 1：找到反例
+kp03_buggy_d2,4,12.98,2.0,FAILED,1 of 171 failed,,KP-03 改坏版，深度 2：找到反例
+kp03_valid_d1,3,3.25,0.5,SUCCESSFUL,0 of 185 failed,,KP-03 正确版，深度 1
+kp03_valid_d2,4,18.48,3.1,SUCCESSFUL,0 of 185 failed,,KP-03 正确版，深度 2
+kp03_valid_d3,5,531.96,8.6,SUCCESSFUL,0 of 185 failed,,KP-03 正确版，深度 3（单独跑的这一次；此前与别的任务并行跑过一次，603 秒、5.7 GB）
+kp03_valid_d4,6,4.40,,被停，没有结论,,,KP-03 正确版，深度 4：启动几秒后被停，没有数字
+smoke,5,3.28,0.1,SUCCESSFUL,0 of 1 failed,,冒烟：一条最简单的性质

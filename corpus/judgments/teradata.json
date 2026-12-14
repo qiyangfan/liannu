@@ -1,0 +1,258 @@
+{
+ "judge": "人工标注（官方文档）",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": true,
+ "judgments": {
+  "teradata_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_014": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_028": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_035": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_036": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "teradata_037": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_038": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_039": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_040": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_041": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_042": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_043": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_044": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_045": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_046": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_047": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_048": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "teradata_049": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

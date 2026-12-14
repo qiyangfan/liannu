@@ -1,0 +1,132 @@
+# 连弩 liannu
+
+**liannu** — a SQL security engine that judges every statement before it reaches the database.
+连弩：一把弩，一次搭箭，连发十矢——一个内核，十四种方言，多个对外面。
+
+## 这是什么
+
+连弩是一个 SQL 安全引擎：把任意来源的 SQL 语句判成「放行 / 拦截 / 需人工复核」三种结论，
+并附带查询理解、优化建议与格式化能力。目标是把「这条 SQL 到底干了什么、能不能放它过去」
+变成一个有据可查、可离线复现的判定，而不是靠正则和运气。
+
+- **14 种方言**：PostgreSQL、MySQL 为认证档；SQLite、DuckDB、ClickHouse、SQL Server、
+  Hive、Spark、BigQuery、Oracle、Snowflake、Redshift、Databricks、Teradata 全部登记，
+  按证据等级给出支持承诺，报告里注明每条结论的证据来源。
+- **只读判定**：默认只放行真正的只读语句；藏在 CTE、派生表、子查询深处的数据修改一律拦截，
+  判定方向永远倒向安全的一侧（fail-closed）。
+- **查询理解**：名字解析、语义事实、数据血缘、语句画像与解释——判定之外还告诉你「为什么」。
+- **一个内核，多个面**：Rust 内核库 + 命令行 + MCP 服务 + HTTP 边车 + CI 接入 + 多语言绑定。
+
+## 当前状态
+
+**实现进行中。** 立项材料与实现同时推进；openspec 下是 11 个已立项的变更（001 内核契约 →
+011 文档与发布），每个变更归档前门禁全绿。
+
+```text
+crates/liannu/         核心库（纯计算，零 IO）
+crates/liannu-cli/     命令行
+crates/liannu-python/  Python 绑定（pyo3）
+python/liannu/         Python 薄门面
+corpus/                一致性语料（全入口回放）
+contracts/             JSON Schema（由 Rust 类型生成）
+openspec/              宪法、蓝图、11 个变更的立项材料与实测证据
+```
+
+## 安装与快速上手
+
+需要 Rust 工具链（1.98.1+）：
+
+```sh
+cargo install --path crates/liannu-cli
+```
+
+判定一条 SQL（放行 / 拦截 / 错误，退出码 0 / 1 / 2）：
+
+```sh
+$ liannu check --dialect postgres "SELECT pg_sleep(10)"
+{"contract_version":"2.0.0",...,"verdict":"BLOCKED","code":"FORBIDDEN_FUNC",...}
+
+$ liannu check --dialect mysql "SELECT * FROM t"
+{"contract_version":"2.0.0",...,"verdict":"PASS",...}
+
+$ liannu dialects
+```
+
+带行级过滤放行（谓词注入不了就拒绝，绝不静默放行）：
+
+```sh
+$ liannu guard --dialect postgres --filter 'tenant_id:eq' "SELECT * FROM orders"
+```
+
+`--format json` 输出规范序列化（与 Rust 库、Python 包逐字节一致）；不带时输出人读格式。
+
+## Python 包
+
+需要 Python 3.9+（abi3 wheel 兼容多个版本）：
+
+```sh
+uv pip install liannu   # 发布后；当前从源码构建见下
+```
+
+```python
+import liannu
+
+engine = liannu.Engine("postgres")
+policy = liannu.Policy({"forbidden_functions": ["acme_*"]})
+
+report = engine.check("SELECT pg_sleep(1) FROM sys_user", policy)
+print(report["verdict"], report["code"])   # BLOCKED FORBIDDEN_FUNC
+
+try:
+    product = liannu.guard("SELECT * FROM orders", "tenant_id:eq")
+except liannu.BlockedError as e:
+    print("拒绝：", e.report["code"])
+else:
+    print(product["sql"], product["params"])
+```
+
+`liannu.check(sql, dialect=...)` 与 `liannu.guard(sql, filter, dialect=...)` 提供一步调用；
+`liannu.main([...])` 是与 Rust 二进制同一份代码的命令入口（`python -m liannu` 同效）。
+
+## 支持承诺与已知边界
+
+- **认证档**（PostgreSQL、MySQL）：行为受契约版本约束（[docs/contract.md](docs/contract.md)），
+  默认清单逐条对照官方文档核实（[docs/dialect-defaults-review.md](docs/dialect-defaults-review.md)）。
+- **实验档**（其余十二种）：`--enable-experimental` 显式开启后可用，报告标注
+  `dialect_tier: "experimental"`；**行为不受契约保护**，默认清单为初版（002 逐条核实补全），
+  已知解析缺口见 [docs/corpus-review.md](docs/corpus-review.md)。
+- 解析器宽松不是放行：引擎在语法树上做白名单判定，数据库侧权限是最后一道防线；
+  差分守卫与对抗语料长期看护（[docs/adr/ADR-0003](docs/adr/ADR-0003-parser-and-judges.md)）。
+- 项目来自一个内部工具家族（本引擎是其独立化与第二代实现）；具体来源仓是否点名
+  由项目作者决定，本文档一律使用泛称。
+
+## 立项时的实测数字
+
+## 支持承诺与已知边界
+
+- **认证档**（PostgreSQL、MySQL）：行为受契约版本约束（[docs/contract.md](docs/contract.md)），
+  默认清单逐条对照官方文档核实（[docs/dialect-defaults-review.md](docs/dialect-defaults-review.md)）。
+- **实验档**（其余十二种）：`--enable-experimental` 显式开启后可用，报告标注
+  `dialect_tier: "experimental"`；**行为不受契约保护**，默认清单为初版（002 逐条核实补全），
+  已知解析缺口见 [docs/corpus-review.md](docs/corpus-review.md)。
+- 解析器宽松不是放行：引擎在语法树上做白名单判定，数据库侧权限是最后一道防线；
+  差分守卫与对抗语料长期看护（[docs/adr/ADR-0003](docs/adr/ADR-0003-parser-and-judges.md)）。
+- 项目来自一个内部工具家族（本引擎是其独立化与第二代实现）；具体来源仓是否点名
+  由项目作者决定，本文档一律使用泛称。
+
+## 立项时的实测数字
+
+- **九种方言按官方裁判逐条裁定**：PostgreSQL pglast、MySQL `PREPARE`、SQLite、DuckDB、
+  ClickHouse、SQL Server ScriptDom、Hive、Spark、BigQuery ZetaSQL，合计 1,217 条语句；
+- 961 条跨方言只读语句语料，936 条在源方言合法，892 条（95.3%）可被解析；
+- 人工标注被官方裁判纠正 17 处，语料与纠偏记录都在 `probe-data/`；
+- 格式化双轨走法的对齐率 97.0%；
+- Kani 有界模型检查的规模曲线实测：输入的树每深一层，耗时涨 6 到 29 倍——每个形式化证明
+  的界与预算据此划定。
+
+以上全部可复现，脚本与命令见
+[`openspec/changes/001-foundation/probe-data/README.md`](openspec/changes/001-foundation/probe-data/README.md)。
+
+## 许可证
+
+[Apache-2.0](LICENSE)。

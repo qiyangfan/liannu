@@ -1,0 +1,273 @@
+{
+ "judge": "ZetaSQL 2025.12.1 Parser.parseScript",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": false,
+ "judgments": {
+  "bigquery_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_012": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_014": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_015": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_035": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_036": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_037": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "bigquery_038": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_039": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_040": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_041": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_042": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_043": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_044": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_045": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_046": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_047": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_048": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_049": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_050": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_051": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "bigquery_052": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "liannu"
+description = "SQL 安全引擎核心库：解析适配、判定规则、行级过滤放行（纯计算，零 IO）"
+rust-version = "1.98.1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sqlparser.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+blake3 = "1.8.9"
+
+[dev-dependencies]
+proptest.workspace = true
+# 差分裁判（ADR-0003）：只作开发期依赖，不进运行时依赖
+pg_query = "18.1.0"

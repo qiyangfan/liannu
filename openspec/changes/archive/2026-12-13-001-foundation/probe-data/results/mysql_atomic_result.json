@@ -1,0 +1,2801 @@
+[
+ {
+  "idx": 0,
+  "group": "dml-select-modifier",
+  "sql": "SELECT /*+ INDEX(t idx_a) */ * FROM t WHERE a = 1",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 1,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t FORCE INDEX (idx_a) WHERE a = 1",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 2,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t IGNORE INDEX (idx_a) WHERE a = 1",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 3,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t USE INDEX (idx_a) WHERE a = 1",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 4,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t USE INDEX FOR GROUP BY (idx_a) WHERE a = 1",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 5,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t WHERE a = 1 LOCK IN SHARE MODE",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: LOCK at Line: 1, Column: 29",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 6,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t WHERE a = 1 FOR UPDATE SKIP LOCKED",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 7,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t WHERE a = 1 FOR SHARE NOWAIT",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 8,
+  "group": "dml-select-modifier",
+  "sql": "SELECT SQL_CALC_FOUND_ROWS * FROM t LIMIT 10",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 9,
+  "group": "dml-select-modifier",
+  "sql": "SELECT SQL_NO_CACHE a FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 10,
+  "group": "dml-select-modifier",
+  "sql": "SELECT HIGH_PRIORITY a FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 11,
+  "group": "dml-select-modifier",
+  "sql": "SELECT STRAIGHT_JOIN a FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 12,
+  "group": "dml-select-modifier",
+  "sql": "SELECT DISTINCTROW a FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 13,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t PARTITION (p0)",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 14,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM t1 PARTITION (p0, p1)",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 15,
+  "group": "dml-select-modifier",
+  "sql": "SELECT * FROM ONLY t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 16,
+  "group": "dml-window",
+  "sql": "SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b DESC) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 17,
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (w) FROM t WINDOW w AS (PARTITION BY a)",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 18,
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (PARTITION BY a ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 19,
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE TIES) FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ), found: EXCLUDE at Line: 1, Column: 74",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 20,
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE CURRENT ROW) FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ), found: EXCLUDE at Line: 1, Column: 74",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 21,
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE GROUP) FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ), found: EXCLUDE at Line: 1, Column: 74",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 22,
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE NO OTHERS) FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ), found: EXCLUDE at Line: 1, Column: 74",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 23,
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 24,
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id GROUPS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 25,
+  "group": "dml-window",
+  "sql": "SELECT SUM(x) OVER (ORDER BY id RANGE BETWEEN INTERVAL 1 DAY PRECEDING AND CURRENT ROW) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 26,
+  "group": "dml-window",
+  "sql": "SELECT SUM(a) OVER () FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 27,
+  "group": "dml-window",
+  "sql": "SELECT LAG(x, 1, 0) OVER (ORDER BY id) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 28,
+  "group": "dml-operator",
+  "sql": "SELECT a DIV b FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 29,
+  "group": "dml-operator",
+  "sql": "SELECT a MOD b FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: b at Line: 1, Column: 14",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 30,
+  "group": "dml-operator",
+  "sql": "SELECT a XOR b FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 31,
+  "group": "dml-operator",
+  "sql": "SELECT a & b, a | b FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 32,
+  "group": "dml-operator",
+  "sql": "SELECT a << 1, a >> 1 FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 33,
+  "group": "dml-operator",
+  "sql": "SELECT ~a FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 34,
+  "group": "dml-operator",
+  "sql": "SELECT !a FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an expression, found: ! at Line: 1, Column: 8",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 35,
+  "group": "dml-operator",
+  "sql": "SELECT a <=> NULL FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 36,
+  "group": "dml-operator",
+  "sql": "SELECT 'abc' REGEXP '^a' FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 37,
+  "group": "dml-operator",
+  "sql": "SELECT 'abc' RLIKE 'c$' FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 38,
+  "group": "dml-operator",
+  "sql": "SELECT 'abc' NOT REGEXP 'x' FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 39,
+  "group": "dml-operator",
+  "sql": "SELECT 'abc' SOUNDS LIKE 'abd' FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: LIKE at Line: 1, Column: 21",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 40,
+  "group": "dml-operator",
+  "sql": "SELECT a BETWEEN 1 AND 10 AND b LIKE '%x%' ESCAPE '\\\\'",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 41,
+  "group": "dml-operator",
+  "sql": "SELECT a IS TRUE, b IS FALSE FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 42,
+  "group": "dml-operator",
+  "sql": "SELECT 1 MEMBER OF ('[1,2]' JSON)",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ), found: JSON at Line: 1, Column: 29",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 43,
+  "group": "dml-operator",
+  "sql": "SELECT @@session.sql_mode FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 44,
+  "group": "dml-operator",
+  "sql": "SELECT @a := a FROM t ORDER BY a LIMIT 1",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 45,
+  "group": "dml-operator",
+  "sql": "SELECT (@x := @x + 1) AS x",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 46,
+  "group": "dml-operator",
+  "sql": "SELECT * FROM t WHERE a = ANY(SELECT x FROM s)",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 47,
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS CHAR CHARACTER SET utf8mb4) FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ), found: CHARACTER at Line: 1, Column: 23",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 48,
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS CHAR(10)) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 49,
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS CHAR) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 50,
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS SIGNED) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 51,
+  "group": "dml-cast-collate",
+  "sql": "SELECT CAST(c AS UNSIGNED INTEGER) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 52,
+  "group": "dml-cast-collate",
+  "sql": "SELECT CONVERT(d USING utf8mb4) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 53,
+  "group": "dml-cast-collate",
+  "sql": "SELECT CONVERT('2020-01-01', DATE) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 54,
+  "group": "dml-cast-collate",
+  "sql": "SELECT BINARY a FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 55,
+  "group": "dml-cast-collate",
+  "sql": "SELECT b COLLATE utf8mb4_bin FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 56,
+  "group": "dml-cast-collate",
+  "sql": "SELECT _utf8mb4'abc' COLLATE utf8mb4_bin",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 57,
+  "group": "dml-cast-collate",
+  "sql": "SELECT 'a' 'b' AS c FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 58,
+  "group": "dml-cast-collate",
+  "sql": "SELECT \"abc\" FROM t WHERE name = \"x\"",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 59,
+  "group": "dml-cast-collate",
+  "sql": "SELECT DATE '2020-01-01', TIMESTAMP '2020-01-01 00:00:00', TIME '10:00:00'",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 60,
+  "group": "dml-cast-collate",
+  "sql": "SELECT 0x1F, b'0101', X'1F', TRUE, FALSE",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 61,
+  "group": "dml-comment",
+  "sql": "SELECT /* mysql comment */ 1",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 62,
+  "group": "dml-comment",
+  "sql": "SELECT /*! 1 + */ 2",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 63,
+  "group": "dml-comment",
+  "sql": "SELECT /*!80000 1 + */ 2",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 64,
+  "group": "dml-comment",
+  "sql": "SELECT 1 # comment\n",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 65,
+  "group": "dml-comment",
+  "sql": "SELECT 1 -- comment\n",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 66,
+  "group": "dml-comment",
+  "sql": "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 67,
+  "group": "dml-func",
+  "sql": "SELECT INTERVAL(5, 1, 10, 100) FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: INTERVAL requires a unit after the literal value at Line: 1, Column: 32",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 68,
+  "group": "dml-func",
+  "sql": "SELECT DATE_ADD(NOW(), INTERVAL 1 DAY) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 69,
+  "group": "dml-func",
+  "sql": "SELECT NOW() + INTERVAL '1:30' HOUR_MINUTE FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: INTERVAL requires a unit after the literal value at Line: 1, Column: 32",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 70,
+  "group": "dml-func",
+  "sql": "SELECT d + INTERVAL 1 DAY FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 71,
+  "group": "dml-func",
+  "sql": "SELECT d + INTERVAL 1 HOUR FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 72,
+  "group": "dml-func",
+  "sql": "SELECT d - INTERVAL 1 DAY FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 73,
+  "group": "dml-func",
+  "sql": "SELECT DATE_SUB(d, INTERVAL 1 DAY) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 74,
+  "group": "dml-func",
+  "sql": "SELECT GROUP_CONCAT(a SEPARATOR ',' ORDER BY b) FROM t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ), found: ORDER at Line: 1, Column: 37",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 47."
+ },
+ {
+  "idx": 75,
+  "group": "dml-func",
+  "sql": "SELECT GROUP_CONCAT(a ORDER BY b SEPARATOR ',') FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 76,
+  "group": "dml-func",
+  "sql": "SELECT GROUP_CONCAT(a SEPARATOR ',') FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 77,
+  "group": "dml-func",
+  "sql": "SELECT GROUP_CONCAT(a) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 78,
+  "group": "dml-func",
+  "sql": "SELECT DATE_FORMAT(d, '%Y-%m-%d') FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 79,
+  "group": "dml-func",
+  "sql": "SELECT SUBSTRING_INDEX(s, ',', -1) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 80,
+  "group": "dml-func",
+  "sql": "SELECT TIMESTAMPDIFF(DAY, d1, d2) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 81,
+  "group": "dml-func",
+  "sql": "SELECT IF(a, b, c), IFNULL(d, 0), NULLIF(a, b) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 82,
+  "group": "dml-func",
+  "sql": "SELECT COALESCE(a, b, c), GREATEST(1, 2), LEAST(1, 2) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 83,
+  "group": "dml-func",
+  "sql": "SELECT COUNT(DISTINCT a, b) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 84,
+  "group": "dml-func",
+  "sql": "SELECT * FROM t WHERE MATCH(bio) AGAINST('+mysql -oracle' IN BOOLEAN MODE)",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 85,
+  "group": "dml-func",
+  "sql": "SELECT JSON_EXTRACT(j, '$.a[0].b'), j->>'$.x' FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 86,
+  "group": "dml-func",
+  "sql": "SELECT JSON_ARRAYAGG(a), JSON_OBJECTAGG(a, b) FROM t",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 87,
+  "group": "dml-func",
+  "sql": "SELECT * FROM t, JSON_TABLE(j, '$[*]' COLUMNS (id INT PATH '$.id')) jt",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 88,
+  "group": "dml-func",
+  "sql": "SELECT * FROM t, JSON_TABLE(j, '$[*]' COLUMNS (id INT PATH '$.id', NESTED PATH '$.tags[*]' COLUMNS (tag VARCHAR(20) PATH '$'))) jt",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 89,
+  "group": "dml-func",
+  "sql": "SELECT * FROM t, LATERAL (SELECT t.a + x AS y FROM s LIMIT 1) AS d",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 90,
+  "group": "dml-func",
+  "sql": "SELECT * FROM information_schema.columns WHERE table_schema = DATABASE()",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 91,
+  "group": "dml-dml",
+  "sql": "UPDATE t1, t2 SET t1.a = t2.b WHERE t1.id = t2.id",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: SET, found: , at Line: 1, Column: 10",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 92,
+  "group": "dml-dml",
+  "sql": "UPDATE t1 JOIN t2 ON t1.id = t2.id SET t1.a = t2.b",
+  "rust": "OK",
+  "rust_msg": "update",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 93,
+  "group": "dml-dml",
+  "sql": "UPDATE t SET a = 1 WHERE id = 2 ORDER BY id LIMIT 10",
+  "rust": "OK",
+  "rust_msg": "update",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 94,
+  "group": "dml-dml",
+  "sql": "DELETE a FROM t a JOIN s b ON a.id = b.id",
+  "rust": "OK",
+  "rust_msg": "delete",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 95,
+  "group": "dml-dml",
+  "sql": "DELETE t1 FROM t1 LEFT JOIN t2 ON t1.id = t2.id WHERE t2.id IS NULL",
+  "rust": "OK",
+  "rust_msg": "delete",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 96,
+  "group": "dml-dml",
+  "sql": "DELETE FROM t WHERE id IN (SELECT id FROM s) ORDER BY id LIMIT 100",
+  "rust": "OK",
+  "rust_msg": "delete",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 97,
+  "group": "dml-dml",
+  "sql": "INSERT INTO t (a, b) VALUES (1, 'x') ON DUPLICATE KEY UPDATE b = VALUES(b), c = c + 1",
+  "rust": "OK",
+  "rust_msg": "insert",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 98,
+  "group": "dml-dml",
+  "sql": "INSERT INTO t (a, b) VALUES (1, 'x') AS new ON DUPLICATE KEY UPDATE b = new.b",
+  "rust": "OK",
+  "rust_msg": "insert",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 99,
+  "group": "dml-dml",
+  "sql": "INSERT INTO t SET a = 1, b = 2",
+  "rust": "OK",
+  "rust_msg": "insert",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 100,
+  "group": "dml-dml",
+  "sql": "INSERT IGNORE INTO t (a) VALUES (1)",
+  "rust": "OK",
+  "rust_msg": "insert",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 101,
+  "group": "dml-dml",
+  "sql": "INSERT INTO t VALUES ROW(1, 'a'), ROW(2, 'b')",
+  "rust": "OK",
+  "rust_msg": "insert",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 102,
+  "group": "dml-dml",
+  "sql": "REPLACE INTO t (a) VALUES (1)",
+  "rust": "OK",
+  "rust_msg": "insert",
+  "gl": "COMMAND",
+  "gl_msg": "REPLACE"
+ },
+ {
+  "idx": 103,
+  "group": "dml-dml",
+  "sql": "INSERT INTO t (a) SELECT a FROM s",
+  "rust": "OK",
+  "rust_msg": "insert",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 104,
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t INTO OUTFILE '/tmp/x.csv' FIELDS TERMINATED BY ','",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: OUTFILE at Line: 1, Column: 22",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 20."
+ },
+ {
+  "idx": 105,
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t INTO OUTFILE '/tmp/x'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: OUTFILE at Line: 1, Column: 22",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 20."
+ },
+ {
+  "idx": 106,
+  "group": "dml-dml",
+  "sql": "SELECT a INTO @va FROM t LIMIT 1",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 107,
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t INTO DUMPFILE '/tmp/x'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: DUMPFILE at Line: 1, Column: 22",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 20."
+ },
+ {
+  "idx": 108,
+  "group": "dml-dml",
+  "sql": "DO SLEEP(1)",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: DO at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 9."
+ },
+ {
+  "idx": 109,
+  "group": "dml-dml",
+  "sql": "TABLE t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: TABLE at Line: 1, Column: 1",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 110,
+  "group": "dml-dml",
+  "sql": "VALUES ROW(1, 'a'), ROW(2, 'b')",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 111,
+  "group": "dml-dml",
+  "sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 112,
+  "group": "dml-dml",
+  "sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 113,
+  "group": "dml-dml",
+  "sql": "WITH a AS (SELECT 1 AS x) SELECT * FROM a",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 114,
+  "group": "dml-dml",
+  "sql": "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 5) SELECT * FROM c",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 115,
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t ORDER BY ISNULL(a), a",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 116,
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t1 LEFT JOIN t2 USING (id) CROSS JOIN t3 NATURAL JOIN t4",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 117,
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t WHERE a BETWEEN SYMMETRIC 10 AND 1",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: AND, found: 10 at Line: 1, Column: 43",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 118,
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t WHERE (a, b) IN ((1, 'x'), (2, 'y'))",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 119,
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t WHERE a = ANY(ARRAY[1,2])",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 120,
+  "group": "dml-dml",
+  "sql": "SELECT * FROM t ORDER BY rand() LIMIT 5, 10",
+  "rust": "OK",
+  "rust_msg": "query",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 121,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_c (c)",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 122,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD UNIQUE INDEX uk_d (d)",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 123,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD KEY idx_c (c)",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 124,
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP INDEX idx_old",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 125,
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME INDEX a TO b",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: TO, found: a at Line: 1, Column: 28",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 126,
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME INDEX idx_a TO idx_b",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: TO, found: idx_a at Line: 1, Column: 28",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 127,
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER COLUMN c SET DEFAULT 1",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 128,
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER COLUMN d DROP DEFAULT",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 129,
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER COLUMN e SET INVISIBLE",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: SET/DROP NOT NULL, SET DEFAULT, SET DATA TYPE, or OPTIONS after ALTER COLUMN, foun",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 130,
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER INDEX idx_c INVISIBLE",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: SET/DROP NOT NULL, SET DEFAULT, SET DATA TYPE, or OPTIONS after ALTER COLUMN, foun",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 131,
+  "group": "alter",
+  "sql": "ALTER TABLE t ENGINE=InnoDB",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ADD, RENAME, PARTITION, SWAP, DROP, REPLICA IDENTITY, SET, or SET TBLPROPERTIES af",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 132,
+  "group": "alter",
+  "sql": "ALTER TABLE t ENGINE = InnoDB",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ADD, RENAME, PARTITION, SWAP, DROP, REPLICA IDENTITY, SET, or SET TBLPROPERTIES af",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 133,
+  "group": "alter",
+  "sql": "ALTER TABLE t AUTO_INCREMENT=100",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 134,
+  "group": "alter",
+  "sql": "ALTER TABLE t ROW_FORMAT=COMPRESSED",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ADD, RENAME, PARTITION, SWAP, DROP, REPLICA IDENTITY, SET, or SET TBLPROPERTIES af",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 135,
+  "group": "alter",
+  "sql": "ALTER TABLE t COMMENT='x'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ADD, RENAME, PARTITION, SWAP, DROP, REPLICA IDENTITY, SET, or SET TBLPROPERTIES af",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 136,
+  "group": "alter",
+  "sql": "ALTER TABLE t COMMENT = 'x'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ADD, RENAME, PARTITION, SWAP, DROP, REPLICA IDENTITY, SET, or SET TBLPROPERTIES af",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 137,
+  "group": "alter",
+  "sql": "ALTER TABLE t FORCE",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ADD, RENAME, PARTITION, SWAP, DROP, REPLICA IDENTITY, SET, or SET TBLPROPERTIES af",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 138,
+  "group": "alter",
+  "sql": "ALTER TABLE t DISABLE KEYS",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ROW LEVEL SECURITY, RULE, or TRIGGER after DISABLE, found: KEYS at Line: 1, Column",
+  "gl": "COMMAND",
+  "gl_msg": "ALTER"
+ },
+ {
+  "idx": 139,
+  "group": "alter",
+  "sql": "ALTER TABLE t ENABLE KEYS",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ALWAYS, REPLICA, ROW LEVEL SECURITY, RULE, or TRIGGER after ENABLE, found: KEYS at",
+  "gl": "COMMAND",
+  "gl_msg": "ALTER"
+ },
+ {
+  "idx": 140,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN IF NOT EXISTS c INT",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: EXISTS at Line: 1, Column: 33",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 141,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN (c INT, d VARCHAR(10))",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: identifier, found: ( at Line: 1, Column: 26",
+  "gl": "ERR",
+  "gl_msg": "Expecting ). Line 1, Col: 43."
+ },
+ {
+  "idx": 142,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD CONSTRAINT fk_b FOREIGN KEY (b) REFERENCES p (id)",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 143,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD CONSTRAINT pk_t PRIMARY KEY (id)",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 144,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD CHECK (c > 0)",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "COMMAND",
+  "gl_msg": "ALTER"
+ },
+ {
+  "idx": 145,
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP CHECK chk",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: chk at Line: 1, Column: 26",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 146,
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP CONSTRAINT chk",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 147,
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP FOREIGN KEY fk",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 148,
+  "group": "alter",
+  "sql": "ALTER TABLE t MODIFY COLUMN c BIGINT NOT NULL",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 149,
+  "group": "alter",
+  "sql": "ALTER TABLE t MODIFY COLUMN c INT NOT NULL DEFAULT 0 COMMENT 'c'",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 150,
+  "group": "alter",
+  "sql": "ALTER TABLE t CHANGE COLUMN a b INT",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 151,
+  "group": "alter",
+  "sql": "ALTER TABLE t CHANGE a b INT AFTER c",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 152,
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP COLUMN c",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 153,
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP PRIMARY KEY",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 154,
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME TO t2",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 155,
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME AS t2",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "ERR",
+  "gl_msg": "Expected table name but got <Token token_type: TokenType.ALIAS, text: AS, line: 1, col: 23, sta"
+ },
+ {
+  "idx": 156,
+  "group": "alter",
+  "sql": "ALTER TABLE t RENAME COLUMN a TO b",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 157,
+  "group": "alter",
+  "sql": "ALTER TABLE t CONVERT TO CHARACTER SET utf8mb4",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ADD, RENAME, PARTITION, SWAP, DROP, REPLICA IDENTITY, SET, or SET TBLPROPERTIES af",
+  "gl": "COMMAND",
+  "gl_msg": "ALTER"
+ },
+ {
+  "idx": 158,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD PARTITION (PARTITION p2 VALUES LESS THAN (2030))",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ), found: p2 at Line: 1, Column: 40",
+  "gl": "ERR",
+  "gl_msg": "Expecting ). Line 1, Col: 41."
+ },
+ {
+  "idx": 159,
+  "group": "alter",
+  "sql": "ALTER TABLE t DROP PARTITION p0",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: (, found: p0 at Line: 1, Column: 30",
+  "gl": "ERR",
+  "gl_msg": "Expecting (. Line 1, Col: 31."
+ },
+ {
+  "idx": 160,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT FIRST",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 161,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT AFTER name",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 162,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT GENERATED ALWAYS AS (a + 1) STORED",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 163,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT AS (a + 1) VIRTUAL",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 164,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN c INT DEFAULT 0",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 165,
+  "group": "alter",
+  "sql": "ALTER TABLE t ALTER TABLE t DROP COLUMN c",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: SET/DROP NOT NULL, SET DEFAULT, SET DATA TYPE, or OPTIONS after ALTER COLUMN, foun",
+  "gl": "COMMAND",
+  "gl_msg": "ALTER"
+ },
+ {
+  "idx": 166,
+  "group": "alter",
+  "sql": "ALTER DATABASE db CHARACTER SET utf8mb4",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: one of VIEW or MATERIALIZED VIEW or TYPE or COLLATION or TABLE or INDEX or FUNCTIO",
+  "gl": "COMMAND",
+  "gl_msg": "ALTER"
+ },
+ {
+  "idx": 167,
+  "group": "alter",
+  "sql": "ALTER USER 'u'@'%' IDENTIFIED BY 'p'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: @ at Line: 1, Column: 15",
+  "gl": "COMMAND",
+  "gl_msg": "ALTER"
+ },
+ {
+  "idx": 168,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD COLUMN IF NOT EXISTS c INT AFTER d",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: EXISTS at Line: 1, Column: 33",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 169,
+  "group": "alter",
+  "sql": "ALTER TABLE t ALGORITHM=INPLACE, LOCK=NONE ADD INDEX idx_c (c)",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: ADD at Line: 1, Column: 44",
+  "gl": "COMMAND",
+  "gl_msg": "ALTER"
+ },
+ {
+  "idx": 170,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_c (c) USING BTREE",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 171,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_c (c) COMMENT 'x'",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 172,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_c (c) INVISIBLE",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: INVISIBLE at Line: 1, Column: 35",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 173,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD INDEX idx_multi (a, b DESC)",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 174,
+  "group": "alter",
+  "sql": "ALTER TABLE t ADD UNIQUE KEY uk_d (d)",
+  "rust": "OK",
+  "rust_msg": "alter_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 175,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b VARCHAR(10), KEY idx_b (b(8)))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 176,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, KEY idx_a (a) USING BTREE)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 177,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, KEY idx_a (a) COMMENT 'x')",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 178,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, KEY idx_a (a) INVISIBLE)",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ',' or ')' after column definition, found: INVISIBLE at Line: 1, Column: 38",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 179,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, KEY idx_a (a DESC))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 180,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, FULLTEXT KEY ft_a (a))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 181,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, SPATIAL KEY sp_a (a))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 182,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT COMMENT \"double quoted\")",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: string literal, found: \"double quoted\" at Line: 1, Column: 31",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 183,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT) PARTITION BY HASH(id) PARTITIONS 8",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: PARTITION at Line: 1, Column: 24",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 184,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT, created DATE) PARTITION BY RANGE (YEAR(created)) (PARTITION p0 VALUES LESS THAN (2020))",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: PARTITION at Line: 1, Column: 39",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 185,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT) AUTO_INCREMENT=10 ENGINE=InnoDB",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 186,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (geom POINT SRID 4326)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "ERR",
+  "gl_msg": "Expecting ). Line 1, Col: 26."
+ },
+ {
+  "idx": 187,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a SERIAL)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 188,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (b LONGBLOB)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 189,
+  "group": "create-table",
+  "sql": "CREATE TABLE t2 LIKE t1",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 190,
+  "group": "create-table",
+  "sql": "CREATE TABLE t3 (id INT PRIMARY KEY) SELECT id FROM t1",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 191,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 192,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b INT AS (a * 2) VIRTUAL)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 193,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 194,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 195,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (j JSON DEFAULT (JSON_OBJECT()))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 196,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT CHECK (a > 0))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 197,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (e ENUM('a','b'), s SET('x','y'))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 198,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT, pid INT, CONSTRAINT fk FOREIGN KEY (pid) REFERENCES p (id) ON DELETE SET NULL ON UPDATE CASCADE)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 199,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (`order` INT, `groups` INT)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 200,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 201,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, UNIQUE KEY uk_a (a), KEY idx_a (a), CONSTRAINT ck CHECK (a > 0))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 202,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT, PRIMARY KEY (id) USING BTREE)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 203,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT, KEY idx_id (id) KEY_BLOCK_SIZE = 8)",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ',' or ')' after column definition, found: KEY_BLOCK_SIZE at Line: 1, Column: 41",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 204,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (ts TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 205,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (id INT) COLLATE = utf8mb4_unicode_ci",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 206,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT) ROW_FORMAT=DYNAMIC KEY_BLOCK_SIZE=8",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 207,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b INT) ENGINE=InnoDB COMMENT='x' COMPRESSION='zlib'",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 208,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b GEOMETRY NOT NULL, SPATIAL INDEX sp_b (b))",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 209,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, FULLTEXT INDEX ft_a (a) WITH PARSER ngram)",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ',' or ')' after column definition, found: WITH at Line: 1, Column: 48",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 210,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT, b VARCHAR(64) GENERATED ALWAYS AS (concat(a, 'x')) STORED COMMENT 'gen')",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 211,
+  "group": "create-table",
+  "sql": "CREATE TABLE t (a INT PRIMARY KEY) ENGINE = InnoDB AUTO_INCREMENT = 5",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 212,
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_ab ON t (a, b DESC)",
+  "rust": "OK",
+  "rust_msg": "create_index",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 213,
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_ab ON t (a, b DESC) USING BTREE",
+  "rust": "OK",
+  "rust_msg": "create_index",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 214,
+  "group": "create-index",
+  "sql": "CREATE UNIQUE INDEX uk_a ON t (a)",
+  "rust": "OK",
+  "rust_msg": "create_index",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 215,
+  "group": "create-index",
+  "sql": "CREATE UNIQUE INDEX uk_a ON t (a) USING BTREE COMMENT '唯一'",
+  "rust": "OK",
+  "rust_msg": "create_index",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 216,
+  "group": "create-index",
+  "sql": "CREATE FULLTEXT INDEX ft_name ON t (name)",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an object type after CREATE, found: FULLTEXT at Line: 1, Column: 8",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 217,
+  "group": "create-index",
+  "sql": "CREATE FULLTEXT INDEX ft_name ON t (name) WITH PARSER ngram",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an object type after CREATE, found: FULLTEXT at Line: 1, Column: 8",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 218,
+  "group": "create-index",
+  "sql": "CREATE SPATIAL INDEX sp_name ON t (geom)",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an object type after CREATE, found: SPATIAL at Line: 1, Column: 8",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 219,
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t (a) ALGORITHM=INPLACE LOCK=NONE",
+  "rust": "OK",
+  "rust_msg": "create_index",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 220,
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t ((a + 1))",
+  "rust": "OK",
+  "rust_msg": "create_index",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 221,
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t (a ASC, b DESC)",
+  "rust": "OK",
+  "rust_msg": "create_index",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 222,
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t (a) VISIBLE",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: VISIBLE at Line: 1, Column: 29",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 223,
+  "group": "create-index",
+  "sql": "CREATE INDEX idx_a ON t (a(10) DESC)",
+  "rust": "OK",
+  "rust_msg": "create_index",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 224,
+  "group": "create-index",
+  "sql": "DROP INDEX idx_a ON t",
+  "rust": "OK",
+  "rust_msg": "drop",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 225,
+  "group": "create-index",
+  "sql": "CREATE OR REPLACE VIEW v AS SELECT 1 AS a",
+  "rust": "OK",
+  "rust_msg": "create_view",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 226,
+  "group": "create-index",
+  "sql": "CREATE ALGORITHM = MERGE VIEW v (a) AS SELECT 1 AS a",
+  "rust": "OK",
+  "rust_msg": "create_view",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 227,
+  "group": "create-index",
+  "sql": "CREATE DEFINER=`app`@`%` VIEW v AS SELECT 1",
+  "rust": "OK",
+  "rust_msg": "create_view",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 228,
+  "group": "create-index",
+  "sql": "CREATE OR REPLACE SQL SECURITY INVOKER VIEW v AS SELECT 1",
+  "rust": "OK",
+  "rust_msg": "create_view",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 229,
+  "group": "create-index",
+  "sql": "CREATE TRIGGER tr BEFORE INSERT ON t FOR EACH ROW SET NEW.c = 1",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ;, found: EOF",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 230,
+  "group": "create-index",
+  "sql": "CREATE TRIGGER tr AFTER UPDATE ON t FOR EACH ROW INSERT INTO log VALUES (OLD.id, NEW.id)",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: ;, found: EOF",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 231,
+  "group": "create-index",
+  "sql": "CREATE FUNCTION f(a INT) RETURNS INT DETERMINISTIC RETURN a + 1",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an object type after CREATE, found: FUNCTION at Line: 1, Column: 8",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 232,
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p() SELECT 1",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: AS, found: SELECT at Line: 1, Column: 22",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 233,
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p() BEGIN SELECT 1; END",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: AS, found: BEGIN at Line: 1, Column: 22",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 234,
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p(IN a INT) SELECT a",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: AS, found: SELECT at Line: 1, Column: 30",
+  "gl": "ERR",
+  "gl_msg": "Expecting ). Line 1, Col: 23."
+ },
+ {
+  "idx": 235,
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p() DETERMINISTIC SELECT 1",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: AS, found: DETERMINISTIC at Line: 1, Column: 22",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 236,
+  "group": "create-index",
+  "sql": "CREATE PROCEDURE p() COMMENT 'x' SELECT 1",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: AS, found: COMMENT at Line: 1, Column: 22",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 237,
+  "group": "create-index",
+  "sql": "CREATE EVENT e ON SCHEDULE EVERY 1 DAY DO CALL p()",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an object type after CREATE, found: EVENT at Line: 1, Column: 8",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 238,
+  "group": "create-index",
+  "sql": "SHOW CREATE TABLE t",
+  "rust": "OK",
+  "rust_msg": "showcreate",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 239,
+  "group": "create-index",
+  "sql": "SHOW CREATE PROCEDURE p",
+  "rust": "OK",
+  "rust_msg": "showcreate",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 240,
+  "group": "create-index",
+  "sql": "SHOW PROCEDURE STATUS WHERE Db = 'db'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: = at Line: 1, Column: 32",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 241,
+  "group": "create-index",
+  "sql": "SHOW FULL PROCESSLIST",
+  "rust": "OK",
+  "rust_msg": "showprocesslist",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 242,
+  "group": "create-index",
+  "sql": "SHOW TABLES LIKE 'a%'",
+  "rust": "OK",
+  "rust_msg": "showtables",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 243,
+  "group": "create-index",
+  "sql": "SHOW INDEX FROM t",
+  "rust": "OK",
+  "rust_msg": "showvariable",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 244,
+  "group": "create-index",
+  "sql": "SHOW MASTER STATUS",
+  "rust": "OK",
+  "rust_msg": "showvariable",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 245,
+  "group": "create-index",
+  "sql": "SHOW SLAVE STATUS",
+  "rust": "OK",
+  "rust_msg": "showvariable",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 246,
+  "group": "create-index",
+  "sql": "SHOW VARIABLES LIKE 'x'",
+  "rust": "OK",
+  "rust_msg": "showvariables",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 247,
+  "group": "create-index",
+  "sql": "SET NAMES utf8mb4",
+  "rust": "OK",
+  "rust_msg": "set",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 248,
+  "group": "create-index",
+  "sql": "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
+  "rust": "OK",
+  "rust_msg": "set",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 249,
+  "group": "create-index",
+  "sql": "SET SESSION sql_mode = 'STRICT_TRANS_TABLES'",
+  "rust": "OK",
+  "rust_msg": "set",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 250,
+  "group": "create-index",
+  "sql": "SET @@session.sql_mode = ''",
+  "rust": "OK",
+  "rust_msg": "set",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 251,
+  "group": "create-index",
+  "sql": "SET @rank := 0",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: equals sign or TO, found: := at Line: 1, Column: 11",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 252,
+  "group": "create-index",
+  "sql": "SET @rank = 0",
+  "rust": "OK",
+  "rust_msg": "set",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 253,
+  "group": "create-index",
+  "sql": "START TRANSACTION",
+  "rust": "OK",
+  "rust_msg": "starttransaction",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 254,
+  "group": "create-index",
+  "sql": "START TRANSACTION READ ONLY",
+  "rust": "OK",
+  "rust_msg": "starttransaction",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 255,
+  "group": "create-index",
+  "sql": "START TRANSACTION WITH CONSISTENT SNAPSHOT",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: WITH at Line: 1, Column: 19",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 22."
+ },
+ {
+  "idx": 256,
+  "group": "create-index",
+  "sql": "LOCK TABLES t WRITE, s READ",
+  "rust": "OK",
+  "rust_msg": "locktables",
+  "gl": "COMMAND",
+  "gl_msg": "LOCK TABLES"
+ },
+ {
+  "idx": 257,
+  "group": "create-index",
+  "sql": "UNLOCK TABLES",
+  "rust": "OK",
+  "rust_msg": "unlocktables",
+  "gl": "COMMAND",
+  "gl_msg": "UNLOCK TABLES"
+ },
+ {
+  "idx": 258,
+  "group": "create-index",
+  "sql": "GRANT SELECT, INSERT ON db.* TO 'u'@'%'",
+  "rust": "OK",
+  "rust_msg": "grant",
+  "gl": "COMMAND",
+  "gl_msg": "GRANT"
+ },
+ {
+  "idx": 259,
+  "group": "create-index",
+  "sql": "CREATE USER 'u'@'localhost' IDENTIFIED BY 'p'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: another option, EOF, SemiColon, Comma or ')', found: 'localhost' at Line: 1, Colum",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 260,
+  "group": "create-index",
+  "sql": "CALL p(1, @x)",
+  "rust": "OK",
+  "rust_msg": "call",
+  "gl": "COMMAND",
+  "gl_msg": "CALL"
+ },
+ {
+  "idx": 261,
+  "group": "create-index",
+  "sql": "CALL p()",
+  "rust": "OK",
+  "rust_msg": "call",
+  "gl": "COMMAND",
+  "gl_msg": "CALL"
+ },
+ {
+  "idx": 262,
+  "group": "create-index",
+  "sql": "EXPLAIN ANALYZE SELECT * FROM t WHERE a = 1",
+  "rust": "OK",
+  "rust_msg": "explain",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 263,
+  "group": "create-index",
+  "sql": "EXPLAIN FORMAT=JSON SELECT 1",
+  "rust": "OK",
+  "rust_msg": "explain",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 264,
+  "group": "create-index",
+  "sql": "EXPLAIN SELECT 1",
+  "rust": "OK",
+  "rust_msg": "explain",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 265,
+  "group": "create-index",
+  "sql": "DESCRIBE t",
+  "rust": "OK",
+  "rust_msg": "explaintable",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 266,
+  "group": "create-index",
+  "sql": "DESC t",
+  "rust": "OK",
+  "rust_msg": "explaintable",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 267,
+  "group": "create-index",
+  "sql": "KILL 1234",
+  "rust": "OK",
+  "rust_msg": "kill",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 268,
+  "group": "create-index",
+  "sql": "KILL QUERY 1234",
+  "rust": "OK",
+  "rust_msg": "kill",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 269,
+  "group": "create-index",
+  "sql": "USE db",
+  "rust": "OK",
+  "rust_msg": "use",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 270,
+  "group": "create-index",
+  "sql": "FLUSH PRIVILEGES",
+  "rust": "OK",
+  "rust_msg": "flush",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 271,
+  "group": "create-index",
+  "sql": "ANALYZE TABLE t",
+  "rust": "OK",
+  "rust_msg": "analyze",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 272,
+  "group": "create-index",
+  "sql": "OPTIMIZE TABLE t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: OPTIMIZE at Line: 1, Column: 1",
+  "gl": "COMMAND",
+  "gl_msg": "OPTIMIZE"
+ },
+ {
+  "idx": 273,
+  "group": "create-index",
+  "sql": "CHECKSUM TABLE t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: CHECKSUM at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 16."
+ },
+ {
+  "idx": 274,
+  "group": "create-index",
+  "sql": "REPAIR TABLE t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: REPAIR at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 14."
+ },
+ {
+  "idx": 275,
+  "group": "create-index",
+  "sql": "TRUNCATE TABLE t",
+  "rust": "OK",
+  "rust_msg": "truncate",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 276,
+  "group": "create-index",
+  "sql": "DROP TABLE IF EXISTS a, b",
+  "rust": "OK",
+  "rust_msg": "drop",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 277,
+  "group": "create-index",
+  "sql": "DROP TEMPORARY TABLE IF EXISTS tmp",
+  "rust": "OK",
+  "rust_msg": "drop",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 278,
+  "group": "create-index",
+  "sql": "CREATE DATABASE IF NOT EXISTS d DEFAULT CHARACTER SET utf8mb4",
+  "rust": "OK",
+  "rust_msg": "createdatabase",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 279,
+  "group": "create-index",
+  "sql": "RENAME TABLE a TO b, c TO d",
+  "rust": "OK",
+  "rust_msg": "renametable",
+  "gl": "COMMAND",
+  "gl_msg": "RENAME"
+ },
+ {
+  "idx": 280,
+  "group": "create-index",
+  "sql": "CREATE TEMPORARY TABLE tmp (id INT)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 281,
+  "group": "create-index",
+  "sql": "CREATE TABLE IF NOT EXISTS t (id INT)",
+  "rust": "OK",
+  "rust_msg": "create_table",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 282,
+  "group": "create-index",
+  "sql": "DROP PROCEDURE IF EXISTS p",
+  "rust": "OK",
+  "rust_msg": "dropprocedure",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 283,
+  "group": "create-index",
+  "sql": "DROP FUNCTION IF EXISTS f",
+  "rust": "OK",
+  "rust_msg": "dropfunction",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 284,
+  "group": "create-index",
+  "sql": "DROP TRIGGER IF EXISTS tr",
+  "rust": "OK",
+  "rust_msg": "droptrigger",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 285,
+  "group": "create-index",
+  "sql": "DROP VIEW IF EXISTS v",
+  "rust": "OK",
+  "rust_msg": "drop",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 286,
+  "group": "create-index",
+  "sql": "SHOW TRIGGERS",
+  "rust": "OK",
+  "rust_msg": "showvariable",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 287,
+  "group": "create-index",
+  "sql": "LOAD DATA INFILE '/tmp/x.csv' INTO TABLE t FIELDS TERMINATED BY ','",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: `DATA` or an extension name after `LOAD`, found: INFILE at Line: 1, Column: 11",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 29."
+ },
+ {
+  "idx": 288,
+  "group": "create-index",
+  "sql": "ANALYZE TABLE t UPDATE HISTOGRAM ON a, b",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: end of statement, found: UPDATE at Line: 1, Column: 17",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 289,
+  "group": "create-index",
+  "sql": "BINLOG 'x'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: BINLOG at Line: 1, Column: 1",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 290,
+  "group": "create-index",
+  "sql": "CACHE INDEX t IN default",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: a `TABLE` keyword, found: t at Line: 1, Column: 13",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 13."
+ },
+ {
+  "idx": 291,
+  "group": "create-index",
+  "sql": "CHECK TABLE t",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: CHECK at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 13."
+ },
+ {
+  "idx": 292,
+  "group": "create-index",
+  "sql": "CHECKSUM TABLE t QUICK",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: CHECKSUM at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 16."
+ },
+ {
+  "idx": 293,
+  "group": "create-index",
+  "sql": "CREATE SERVER s OPTIONS (USER 'u')",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: FOREIGN, found: OPTIONS at Line: 1, Column: 17",
+  "gl": "COMMAND",
+  "gl_msg": "CREATE"
+ },
+ {
+  "idx": 294,
+  "group": "create-index",
+  "sql": "FLUSH TABLES WITH READ LOCK",
+  "rust": "OK",
+  "rust_msg": "flush",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 17."
+ },
+ {
+  "idx": 295,
+  "group": "create-index",
+  "sql": "HANDLER t OPEN",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: HANDLER at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 14."
+ },
+ {
+  "idx": 296,
+  "group": "create-index",
+  "sql": "HELP 'x'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: HELP at Line: 1, Column: 1",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 297,
+  "group": "create-index",
+  "sql": "INSTALL PLUGIN p SONAME 'x.so'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: INSTALL at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 16."
+ },
+ {
+  "idx": 298,
+  "group": "create-index",
+  "sql": "PREPARE s FROM 'SELECT 1'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: AS, found: FROM at Line: 1, Column: 11",
+  "gl": "COMMAND",
+  "gl_msg": "PREPARE"
+ },
+ {
+  "idx": 299,
+  "group": "create-index",
+  "sql": "EXECUTE s",
+  "rust": "OK",
+  "rust_msg": "execute",
+  "gl": "COMMAND",
+  "gl_msg": "EXECUTE"
+ },
+ {
+  "idx": 300,
+  "group": "create-index",
+  "sql": "DEALLOCATE PREPARE s",
+  "rust": "OK",
+  "rust_msg": "deallocate",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 20."
+ },
+ {
+  "idx": 301,
+  "group": "create-index",
+  "sql": "PURGE BINARY LOGS BEFORE '2020-01-01'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: PURGE at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 17."
+ },
+ {
+  "idx": 302,
+  "group": "create-index",
+  "sql": "RESET MASTER",
+  "rust": "OK",
+  "rust_msg": "reset",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 303,
+  "group": "create-index",
+  "sql": "RESIGNAL",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: RESIGNAL at Line: 1, Column: 1",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 304,
+  "group": "create-index",
+  "sql": "SIGNAL SQLSTATE '45000'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: SIGNAL at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 23."
+ },
+ {
+  "idx": 305,
+  "group": "create-index",
+  "sql": "XA START 'x'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: XA at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 12."
+ },
+ {
+  "idx": 306,
+  "group": "create-index",
+  "sql": "STOP REPLICA",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: STOP at Line: 1, Column: 1",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 307,
+  "group": "create-index",
+  "sql": "CHANGE REPLICATION SOURCE TO SOURCE_HOST='h'",
+  "rust": "ERR",
+  "rust_msg": "sql parser error: Expected: an SQL statement, found: CHANGE at Line: 1, Column: 1",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 25."
+ },
+ {
+  "idx": 308,
+  "group": "create-index",
+  "sql": "SAVEPOINT s1",
+  "rust": "OK",
+  "rust_msg": "savepoint",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 309,
+  "group": "create-index",
+  "sql": "ROLLBACK TO s1",
+  "rust": "OK",
+  "rust_msg": "rollback",
+  "gl": "OK",
+  "gl_msg": ""
+ },
+ {
+  "idx": 310,
+  "group": "create-index",
+  "sql": "RELEASE SAVEPOINT s1",
+  "rust": "OK",
+  "rust_msg": "releasesavepoint",
+  "gl": "ERR",
+  "gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 20."
+ }
+]

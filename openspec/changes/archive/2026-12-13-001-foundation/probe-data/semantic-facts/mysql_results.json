@@ -1,0 +1,270 @@
+{
+ "strict": {
+  "group_alias": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "group_ordinal": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "group_same_expr": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "group_non_selected": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "select_ungrouped": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1055 (42000) at line 1: Expression #2 of SELECT list is not in GROUP BY clause and contains nonaggregated column 'audit.t.y' which is not functionally dependent on columns in GROUP BY clause; th",
+   "version": "8.4.13"
+  },
+  "fd_pk": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "order_alias": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "order_ordinal": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "distinct_order_non_selected": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 3065 (HY000) at line 1: Expression #1 of ORDER BY clause is not in SELECT list, references column 'audit.t.y' which is not in SELECT list; this is incompatible with DISTINCT",
+   "version": "8.4.13"
+  },
+  "having_agg_no_group": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1140 (42000) at line 1: In aggregated query without GROUP BY, expression #1 of SELECT list contains nonaggregated column 'audit.t.x'; this is incompatible with sql_mode=only_full_group_by",
+   "version": "8.4.13"
+  },
+  "having_nonagg_no_group": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "where_alias_input_absent": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1054 (42S22) at line 1: Unknown column 'z' in 'where clause'",
+   "version": "8.4.13"
+  },
+  "having_alias": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "group_alias_input_conflict": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1052 (23000) at line 1: Column 'y' in group statement is ambiguous",
+   "version": "8.4.13"
+  },
+  "union_col_count": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1222 (21000) at line 1: The used SELECT statements have a different number of columns",
+   "version": "8.4.13"
+  },
+  "fd_join": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "fd_subquery": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "where_alias_input_exists": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "group_alias_input_conflict_single": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1055 (42000) at line 1: Expression #1 of SELECT list is not in GROUP BY clause and contains nonaggregated column 'audit.t.x' which is not functionally dependent on columns in GROUP BY clause; th",
+   "version": "8.4.13"
+  },
+  "order_alias_input_conflict": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13"
+  },
+  "unquoted_name_case": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1146 (42S02) at line 1: Table 'audit.T' doesn't exist lower_case_table_names=0",
+   "version": "8.4.13"
+  },
+  "quoted_name_exact": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1146 (42S02) at line 1: Table 'audit.T' doesn't exist lower_case_table_names=0",
+   "version": "8.4.13"
+  }
+ },
+ "loose": {
+  "group_alias": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "group_ordinal": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "group_same_expr": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "group_non_selected": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "select_ungrouped": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "fd_pk": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "order_alias": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "order_ordinal": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "distinct_order_non_selected": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "having_agg_no_group": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "having_nonagg_no_group": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "where_alias_input_absent": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1054 (42S22) at line 1: Unknown column 'z' in 'where clause'",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "having_alias": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "group_alias_input_conflict": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1052 (23000) at line 1: Column 'y' in group statement is ambiguous",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "union_col_count": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1222 (21000) at line 1: The used SELECT statements have a different number of columns",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "fd_join": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "fd_subquery": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "where_alias_input_exists": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "group_alias_input_conflict_single": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "order_alias_input_conflict": {
+   "verdict": "接受",
+   "evidence": "实测",
+   "detail": "",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "unquoted_name_case": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1146 (42S02) at line 1: Table 'audit.T' doesn't exist lower_case_table_names=0",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  },
+  "quoted_name_exact": {
+   "verdict": "拒绝",
+   "evidence": "实测",
+   "detail": "ERROR 1146 (42S02) at line 1: Table 'audit.T' doesn't exist lower_case_table_names=0",
+   "version": "8.4.13 (sql_mode 无 ONLY_FULL_GROUP_BY)"
+  }
+ }
+}

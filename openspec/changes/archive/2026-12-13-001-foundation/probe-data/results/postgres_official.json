@@ -1,0 +1,1602 @@
+[
+ {
+  "sql": "SELECT DISTINCT a FROM t ORDER BY a",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT DISTINCT ON (a) a, b FROM t ORDER BY a, b DESC",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT t.* FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a AS x, b y, t.c AS \"Z\" FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT \"select\" AS \"from\" FROM \"t\"",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT sch.t.c FROM sch.t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT ALL a FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t GROUP BY 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t ORDER BY 1, 2 NULLS LAST",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t ORDER BY a USING >",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t LIMIT 10 OFFSET 5",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t LIMIT ALL",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t FETCH FIRST 10 ROWS ONLY",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t FETCH FIRST 10 ROWS WITH TIES",
+  "official": "语法错误",
+  "official_msg": "ParseError: WITH TIES cannot be specified without ORDER BY clause, at index 36"
+ },
+ {
+  "sql": "SELECT a FROM t OFFSET 5",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "TABLE t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "TABLE sch.t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "VALUES (1, 'a'), (2, 'b')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT;",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT 'a' 'b'",
+  "official": "语法错误",
+  "official_msg": "ParseError: syntax error at or near \"'b'\", at index 11"
+ },
+ {
+  "sql": "SELECT 0x1F, 1_000, .5, 1.5e3, 0o17, 0b101",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT $1, $2::int",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT :name",
+  "official": "语法错误",
+  "official_msg": "ParseError: syntax error at or near \":\", at index 7"
+ },
+ {
+  "sql": "SELECT COUNT(*) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM ONLY t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t TABLESAMPLE SYSTEM (10)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t TABLESAMPLE BERNOULLI (50) REPEATABLE (42)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t AS \"alias with space\"",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t t1 WHERE a > 0",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a JOIN b ON a.id = b.id",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a INNER JOIN b USING (id)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a LEFT JOIN b ON a.id = b.id",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a RIGHT OUTER JOIN b ON a.id = b.id",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a FULL JOIN b ON a.id = b.id",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a NATURAL JOIN b",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a CROSS JOIN b",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a, b WHERE a.id = b.id",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a JOIN LATERAL (SELECT a.id + x AS y FROM c LIMIT 1) d ON true",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a LEFT JOIN LATERAL (SELECT x FROM c WHERE c.id = a.id LIMIT 1) d ON true",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a t1 JOIN a t2 ON t1.pid = t2.id",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a JOIN (VALUES (1, 'x'), (2, 'y')) AS v(id, name) ON a.id = v.id",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM a JOIN UNNEST(ARRAY[1, 2]) AS u(x) ON a.id = u.x",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a, (SELECT MAX(x) FROM c) AS m FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a = (SELECT MAX(x) FROM c)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE EXISTS (SELECT 1 FROM c WHERE c.id = t.id)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE NOT EXISTS (SELECT 1 FROM c WHERE c.id = t.id)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a IN (SELECT x FROM c)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a = ANY (SELECT x FROM c)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a <> ALL (SELECT x FROM c)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM (SELECT a FROM t WHERE a > 0) d WHERE d.a < 10",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM (SELECT * FROM (SELECT * FROM (SELECT 1 AS x) a) b) c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH c AS (SELECT 1 AS x) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH a AS (SELECT 1 AS x), b AS (SELECT x + 1 AS y FROM a) SELECT * FROM b",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH a(x) AS (SELECT 1) SELECT * FROM a",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 5) SELECT * FROM r",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH a AS MATERIALIZED (SELECT 1 AS x) SELECT * FROM a",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH a AS NOT MATERIALIZED (SELECT 1 AS x) SELECT * FROM a",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH RECURSIVE tree AS (SELECT id, pid, 1 AS lvl FROM n WHERE pid IS NULL UNION ALL SELECT n.id, n.pid, tree.lvl + 1 FROM n JOIN tree ON n.pid = tree.id) SEARCH DEPTH FIRST BY id SET ord SELECT * FROM tree ORDER BY ord",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH RECURSIVE r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 5) CYCLE n SET is_cycle TO true DEFAULT false USING path SELECT * FROM r",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH \"Quoted\" AS (SELECT 1 AS x) SELECT * FROM \"Quoted\"",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE (a, b) IN (SELECT x, y FROM c)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t UNION SELECT a FROM u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t UNION ALL SELECT a FROM u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t INTERSECT SELECT a FROM u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t EXCEPT SELECT a FROM u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t INTERSECT ALL SELECT a FROM u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t EXCEPT ALL SELECT a FROM u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "(SELECT a FROM t) UNION (SELECT a FROM u) ORDER BY a LIMIT 5",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t UNION ALL (SELECT a FROM u UNION SELECT a FROM v)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t UNION SELECT a FROM u ORDER BY a LIMIT 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "(SELECT a FROM t ORDER BY a LIMIT 1) UNION ALL (SELECT a FROM u ORDER BY a LIMIT 1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER (PARTITION BY a) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER (ORDER BY id RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER (ORDER BY id GROUPS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING EXCLUDE CURRENT ROW) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING EXCLUDE TIES) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING EXCLUDE GROUP) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING EXCLUDE NO OTHERS) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER w, AVG(x) OVER (w ORDER BY id) FROM t WINDOW w AS (PARTITION BY a)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT COUNT(*) FILTER (WHERE a > 0) OVER (PARTITION BY b) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT LAG(x, 1, 0) OVER (ORDER BY id), LEAD(x) OVER (ORDER BY id) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT NTH_VALUE(x, 2) OVER (ORDER BY id) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT NTILE(4) OVER (ORDER BY x) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT CUME_DIST() OVER (ORDER BY x), PERCENT_RANK() OVER (ORDER BY x) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUM(x) OVER () FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT FIRST_VALUE(x) OVER w FROM t WINDOW w AS (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT COUNT(DISTINCT a) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT STRING_AGG(a, ',' ORDER BY a) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT COUNT(*) FILTER (WHERE a > 0) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT MODE() WITHIN GROUP (ORDER BY x) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT ARRAY_AGG(x ORDER BY y DESC) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a, b, SUM(x) FROM t GROUP BY GROUPING SETS ((a), (b), ())",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a, b, SUM(x) FROM t GROUP BY CUBE (a, b)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a, b, SUM(x) FROM t GROUP BY ROLLUP (a, b)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a, GROUPING(a), SUM(x) FROM t GROUP BY a",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a, b, COUNT(*) FROM t GROUP BY a, b HAVING COUNT(*) > 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT BOOL_AND(x), EVERY(x), VAR_POP(x), STDDEV_SAMP(x) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a, RANK() OVER (PARTITION BY b ORDER BY x) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM generate_series(1, 10)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM generate_series(1, 10) AS g(n)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM generate_series(now(), now() + interval '1 day', interval '1 hour')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM regexp_matches('a b', '(\\w)', 'g') AS m(match)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM jsonb_each('{\"a\": 1}'::jsonb) AS e(k, v)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM jsonb_array_elements('[1, 2]'::jsonb) AS e(x)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM unnest(ARRAY[1, 2]) WITH ORDINALITY AS u(x, ord)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM ROWS FROM (generate_series(1, 2) AS (x), unnest(ARRAY[3]) AS (y))",
+  "official": "语法错误",
+  "official_msg": "ParseError: syntax error at or near \")\", at index 52"
+ },
+ {
+  "sql": "SELECT t.a, g.n FROM t, LATERAL generate_series(1, t.a) AS g(n)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM string_to_table('a,b', ',')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM unnest(ARRAY[1, 2], ARRAY['a', 'b']) AS u(x, y)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT unnest(ARRAY[1, 2])",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM information_schema.columns WHERE table_name = 't'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM pg_catalog.pg_class WHERE relname = 't'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM jsonb_each_text('{\"a\": \"b\"}'::jsonb) AS e(k, v)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t, LATERAL (SELECT t.a + 1 AS x) d",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM generate_subscripts(ARRAY[1, 2], 1) AS g(i)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a::numeric(10, 2), CAST(a AS text), a::int[] FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a IS DISTINCT FROM b",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a IS NOT DISTINCT FROM b",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a BETWEEN SYMMETRIC 10 AND 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a NOT BETWEEN SYMMETRIC 10 AND 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT ts AT TIME ZONE 'UTC' FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t ORDER BY a COLLATE \"C\"",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a OPERATOR(pg_catalog.>) 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a SIMILAR TO 'b%'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a SIMILAR TO 'b%' ESCAPE '\\'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a LIKE '%x%' ESCAPE '\\'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a ILIKE '%x%'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a ~~ 'x' AND a !~~ 'y' AND a ~ 'z' AND a !~ 'w' AND a ~* 'p' AND a !~* 'q'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE j @> '{\"a\": 1}'::jsonb AND j <@ '{\"a\": 1, \"b\": 2}'::jsonb",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE j ? 'a' AND j ?| ARRAY['a', 'b'] AND j ?& ARRAY['a']",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE j #> '{a,b}' IS NOT NULL AND j #>> '{a,b}' = 'x'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE j -> 'a' IS NOT NULL AND j ->> 'a' = 'x' AND j -> 1 = 'y'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE j @? '$.a ? (@ > 1)' AND j @@ '$.a > 1'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a ^ 2, |/ a, ||/ a, @ a FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a & b, a | b, a # b, a << 1, a >> 1 FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE (a, b) = (1, 'x')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE (a, b) IN ((1, 'x'), (2, 'y'))",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a = ANY(ARRAY[1, 2]) AND a <> ALL(ARRAY[3])",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a = SOME(ARRAY[1, 2])",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a IS NORMALIZED",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t ORDER BY COLLATION FOR (a)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a IS TRUE AND b IS FALSE AND c IS UNKNOWN",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT ARRAY(SELECT x FROM c ORDER BY x) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT arr[1], arr[1:2], arr[1][2], arr[LOWER(arr):UPPER(arr)] FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT (r).col, (r).* FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT ROW(1, 'a')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE ts >= '2026-01-01'::timestamptz AND ts < now() - interval '1 day'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a % 2 = 0 AND b <> 0",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT NOT a, a AND b, a OR c FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT $$dollar 'quoted' (text)$$",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT $tag$has $$ inside$tag$",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT E'\\x41\\n'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT 'a''b'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT U&'d\\0061t'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT U&\"d\\0061t\\+000061\"",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT B'1010', X'1F'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT DATE '2026-01-01', TIME '10:00:00'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT TIMESTAMP '2026-01-01 00:00:00'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT TIMESTAMPTZ '2026-01-01 00:00:00+08'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT INTERVAL '1 day', INTERVAL '1:30' HOUR TO MINUTE, INTERVAL '1 year 2 months'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT NUMERIC '1.5', BOOLEAN 'true'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT '$1'::money",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT 1 AS int, 'a' AS text, NULL AS nothing, TRUE",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT DATE '2026-01-01' + INTERVAL '1 day'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT TRIM(both ' ' FROM a) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT TRIM(leading 'x' FROM a), TRIM(trailing 'y' FROM a), TRIM(a) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT SUBSTRING(a FROM 1 FOR 2), SUBSTRING(a FROM 3), SUBSTRING(a, 1, 2) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT POSITION('x' IN a) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT OVERLAY(a PLACING 'x' FROM 2 FOR 1) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT EXTRACT(epoch FROM ts), EXTRACT(dow FROM ts) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT current_timestamp(3), localtime(0), localtimestamp(6)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP, LOCALTIME, LOCALTIMESTAMP",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT CURRENT_USER, SESSION_USER, USER, CURRENT_ROLE, CURRENT_CATALOG, CURRENT_SCHEMA",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT CURRENT_SCHEMAS(false)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT num_nonnulls(1, NULL, 3), num_nulls(1, NULL)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_typeof(1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT xmlagg(xmlelement(name a, xmlattributes(id))) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT xmlforest(id AS \"id\", name AS \"name\") FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT xmlparse(document '<a/>')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT xpath('/a/b', '<a><b>1</b></a>'::xml)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT XMLSERIALIZE(CONTENT xmldoc AS text) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT table_to_xml('t', true, false, '')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT query_to_xml('SELECT 1', false, true, '')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT jsonb_path_query(j, '$.a ? (@ > $v)', '{\"v\": 1}') FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT jsonb_path_query(j, 'strict $.a') FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT jsonb_path_exists(j, '$.a[*] ? (@ == 1)') FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT JSONB_SET(j, '{a}', '1'::jsonb), JSONB_BUILD_OBJECT('a', 1), TO_JSONB(1), JSON_AGG(x) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT JSONB_POPULATE_RECORD(NULL::t, j), JSONB_TO_RECORD(j) AS x(a int, b text) FROM t",
+  "official": "语法错误",
+  "official_msg": "ParseError: syntax error at or near \"(\", at index 65"
+ },
+ {
+  "sql": "SELECT jt.* FROM t, JSON_TABLE(j, '$[*]' COLUMNS (id INT PATH '$.id', NESTED PATH '$.tags[*]' COLUMNS (tag TEXT PATH '$'))) jt",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT JSON('{\"a\": 1}' RETURNING jsonb), JSON_OBJECT('a': 1), JSON_ARRAY(1, 2), JSON_SCALAR(1)",
+  "official": "语法错误",
+  "official_msg": "ParseError: syntax error at or near \"RETURNING\", at index 23"
+ },
+ {
+  "sql": "SELECT JSON_SERIALIZE(j RETURNING text) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT strftime(now(), '%Y-%m-%d')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_input_is_valid('1', 'int4')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT random_normal(0, 1), gen_random_uuid()",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT regexp_count(a, 'b'), regexp_instr(a, 'b'), regexp_substr(a, 'b') FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT date_add(ts, interval '1 day'), date_subtract(ts, interval '1 day') FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT timezone('UTC', ts), justify_days(interval '40 days'), age(ts, ts2) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT date_trunc('month', ts), date_part('year', ts), to_char(ts, 'YYYY-MM'), to_timestamp(0), to_date('2026-01-01', 'YYYY-MM-DD') FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT make_date(2026, 1, 1), make_interval(days => 1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT to_tsvector('simple', a) @@ plainto_tsquery('x'), ts_rank(to_tsvector(a), to_tsquery('x')), ts_headline('simple', a, to_tsquery('x')) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT array_position(ARRAY[1, 2], 2), array_remove(ARRAY[1, 2], 1), cardinality(ARRAY[1]), trim_array(ARRAY[1, 2], 1), array_shuffle(ARRAY[1, 2]) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT string_to_array('a,b', ','), array_to_string(ARRAY[1, 2], ',') FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT COALESCE(a, b), GREATEST(1, 2), LEAST(1, 2), NULLIF(a, b) FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT CASE WHEN a > 0 THEN 'x' WHEN a < 0 THEN 'y' ELSE 'z' END FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t WHERE b = ANY($1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a IN (1, 2, NULL)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT version(), current_setting('work_mem'), pg_backend_pid()",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT now(), transaction_timestamp(), statement_timestamp(), clock_timestamp()",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT t.a, count(*) FROM t GROUP BY t.a ORDER BY count(*) DESC NULLS LAST",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a AS \"total\", SUM(x) * 1.1 AS \"vat incl.\" FROM t GROUP BY a",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT x, count(*) AS n FROM t GROUP BY x HAVING count(*) > 1 ORDER BY n DESC LIMIT 10",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT coalesce(SUM(x), 0) AS total FROM t WHERE ts >= date_trunc('month', now())",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a, RANK() OVER (ORDER BY SUM(x) DESC) FROM t GROUP BY a",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM (SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c DESC) AS rn FROM t) x WHERE x.rn = 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t FOR UPDATE",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t FOR UPDATE OF t NOWAIT",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t FOR NO KEY UPDATE SKIP LOCKED",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t FOR KEY SHARE",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t FOR SHARE SKIP LOCKED",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH c AS (SELECT * FROM t FOR UPDATE) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * INTO new_t FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a, b INTO TEMP TABLE tmp FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH c AS (SELECT * INTO tmp FROM t) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT 1 UNION SELECT * INTO tmp FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM (SELECT * INTO tmp FROM t) d",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT INTO tmp, a FROM t",
+  "official": "语法错误",
+  "official_msg": "ParseError: syntax error at or near \",\", at index 15"
+ },
+ {
+  "sql": "WITH c AS (INSERT INTO u VALUES (1) RETURNING *) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH c AS (UPDATE u SET a = 1 RETURNING *) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH c AS (DELETE FROM u RETURNING *) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH c AS (MERGE INTO u USING s ON u.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a RETURNING *) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "INSERT INTO u VALUES (1) RETURNING *",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "UPDATE u SET a = 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "DELETE FROM u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "MERGE INTO u USING s ON u.id = s.id WHEN NOT MATCHED THEN INSERT VALUES (s.id)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "TRUNCATE u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "CREATE TABLE x (a int)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "CREATE TEMP TABLE x AS SELECT * FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "DROP TABLE u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "ALTER TABLE u ADD COLUMN b int",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "GRANT SELECT ON u TO public",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "COPY (SELECT 1) TO '/tmp/x'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "COPY u FROM PROGRAM 'id'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "CALL p(1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "DO $$ BEGIN RAISE NOTICE 'x'; END $$",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SET work_mem = '1GB'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SHOW work_mem",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "BEGIN",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "COMMIT",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "ROLLBACK",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SAVEPOINT s1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "EXPLAIN SELECT * FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "EXPLAIN ANALYZE DELETE FROM u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "PREPARE p AS SELECT 1",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "EXECUTE p",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "DEALLOCATE p",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "DECLARE c CURSOR FOR SELECT * FROM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "FETCH 1 FROM c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "MOVE 1 IN c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "CLOSE c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "LOCK TABLE t IN ACCESS EXCLUSIVE MODE",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "REFRESH MATERIALIZED VIEW mv",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "VACUUM t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "ANALYZE t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "REINDEX TABLE t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "CLUSTER t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "NOTIFY ch, 'x'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "LISTEN ch",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "LOAD 'x'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "DISCARD ALL",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SECURITY LABEL ON TABLE t IS 'x'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "CHECKPOINT",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "COMMENT ON TABLE t IS 'x'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT nextval('s')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT setval('s', 1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_advisory_lock(1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_terminate_backend(1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_cancel_backend(1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_reload_conf()",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_read_file('/etc/passwd')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_sleep(10)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM dblink('dbname=x', 'SELECT 1') AS t(x)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT lo_import('/etc/passwd')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT set_config('x', 'y', false)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t WHERE a IN (SELECT x FROM pg_read_file('/etc/passwd'))",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT (SELECT pg_read_file('/etc/passwd'))",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT PG_SLEEP(10)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT \"pg_sleep\"(10)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_catalog.pg_sleep(10)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "WITH c AS (SELECT pg_sleep(10)) SELECT * FROM c",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t, LATERAL (SELECT pg_sleep(1)) d",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT a FROM t ORDER BY pg_sleep(1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT 1 UNION SELECT pg_sleep(1)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT udf()",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t; DELETE FROM u",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT 1; SELECT 2",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM information_schema.tables",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM pg_catalog.pg_authid",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM pg_shadow",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM pg_stat_activity",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT rolpassword FROM pg_authid",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT current_setting('is_superuser')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_export_snapshot()",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT lo_create(1), lo_unlink(1), lo_get(1), lo_put(1, '\\x00'::bytea)",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_start_backup('x'), pg_switch_wal(), pg_create_restore_point('x')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT txid_current()",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT dblink_exec('dbname=x', 'DELETE FROM u')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM pg_largeobject",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM pg_settings",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT setting FROM pg_settings WHERE name = 'data_directory'",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_read_binary_file('/etc/passwd')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_ls_dir('/tmp')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT pg_stat_file('/etc/passwd')",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM pg_read_file('/etc/passwd') t",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT * FROM t FOR UPDATE SKIP LOCKED",
+  "official": "合法",
+  "official_msg": ""
+ },
+ {
+  "sql": "SELECT udf()",
+  "official": "合法",
+  "official_msg": ""
+ }
+]

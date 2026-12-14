@@ -1,0 +1,1143 @@
+//! 连弩命令行入口：库函数化（参数与标准输入 → 退出码），命令行、Python 包的
+//! `liannu` 命令入口与 007 的 MCP/HTTP 共用同一份代码；表面层不做判定逻辑。
+
+// 零 IO 禁令（红线 1）针对核心库；入口 crate 按架构读策略文件与标准输入，
+// 在此显式豁免（工作区级的 clippy 禁用清单对所有 crate 生效）。
+#![allow(clippy::disallowed_methods)]
+
+use std::io::Write;
+
+use clap::{Parser, Subcommand, ValueEnum};
+use liannu::dialect::exec_syntax as dialect_exec_syntax;
+use liannu::{Dialect, Engine, EngineOptions, Guarded, Policy, PolicyDoc, RowFilter, Verdict};
+
+/// 命令行参数（clap 派生；库函数 `run` 消费它）。
+#[derive(Debug, Parser)]
+#[command(
+    name = "liannu",
+    about = "SQL 安全引擎：在执行前给出确定性的判定（放行 / 拦截 / 错误）",
+    version = VERSION_LINE
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// `--version` 输出两个版本号（tasks.md 6.4）：引擎版本与契约版本，
+/// 两个数字独立演进（design.md D3）。
+pub const VERSION_LINE: &str = concat!("engine ", env!("CARGO_PKG_VERSION"), "\ncontract 2.0.0");
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum Command {
+    /// 判定一条 SQL：放行（0）、拦截或错误（1）、用法或输入错误（2）。
+    Check {
+        /// SQL 文本；省略时从标准输入读取。
+        sql: Option<String>,
+        /// 方言（必填）。
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// 策略 JSON 文件；省略时只用方言默认清单。
+        #[arg(long)]
+        policy_file: Option<String>,
+        /// 输出格式。
+        #[arg(long, value_enum, default_value_t = FormatArg::Json)]
+        format: FormatArg,
+        /// 语法树深度上限（默认 32）。
+        #[arg(long)]
+        max_depth: Option<u32>,
+        /// 输入字节长度上限（默认 64 KiB）。
+        #[arg(long)]
+        max_length: Option<usize>,
+    },
+    /// 带行级过滤放行：可执行（0，输出产物 SQL 与参数名）、拒绝（1）、用法错误（2）。
+    Guard {
+        /// SQL 文本；省略时从标准输入读取。
+        sql: Option<String>,
+        /// 方言（必填）。
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// 行级过滤条件：`列名:eq`（等于 1 个值）或 `列名:in:个数`（个数 1–1000）。
+        #[arg(long)]
+        filter: String,
+        /// 策略 JSON 文件；省略时只用方言默认清单。
+        #[arg(long)]
+        policy_file: Option<String>,
+        /// 输出格式（JSON 为规范序列化）。
+        #[arg(long, value_enum, default_value_t = FormatArg::Json)]
+        format: FormatArg,
+        #[arg(long)]
+        max_depth: Option<u32>,
+        #[arg(long)]
+        max_length: Option<usize>,
+    },
+    /// 策略子命令：导出方言默认清单、校验策略文档。
+    Policy {
+        #[command(subcommand)]
+        action: PolicyAction,
+    },
+    /// 统一分析（003）：判定 + 语义 + 血缘 + 画像，一次解析；`--catalog` 给目录 JSON。
+    Analyze {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        sql: Option<String>,
+        #[arg(long)]
+        policy_file: Option<String>,
+        /// 目录 JSON 文件（可选）。
+        #[arg(long)]
+        catalog: Option<String>,
+        /// 输出形态：json / text / markdown / mermaid。
+        #[arg(long, value_enum, default_value_t = ExplainFormatArg::Json)]
+        format: ExplainFormatArg,
+    },
+    /// 血缘（003）：`--dialect` 与 SQL；输出三种形态。
+    Lineage {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        sql: Option<String>,
+        #[arg(long, value_enum, default_value_t = ExplainFormatArg::Json)]
+        format: ExplainFormatArg,
+    },
+    /// 解释报告（003）：汇成说明（文字 / JSON / Markdown / Mermaid）。
+    Explain {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        sql: Option<String>,
+        #[arg(long)]
+        policy_file: Option<String>,
+        #[arg(long)]
+        catalog: Option<String>,
+        #[arg(long, value_enum, default_value_t = ExplainFormatArg::Text)]
+        format: ExplainFormatArg,
+    },
+    /// 配置文件驱动的判定（009 任务 3.x）：.liannu.json 的就近发现与合并。
+    Config {
+        /// 显式配置文件（缺省时自动发现 .liannu.json）。
+        #[arg(long)]
+        config: Option<String>,
+        /// 打印解析后的配置。
+        #[arg(long)]
+        show: bool,
+    },
+    /// 格式化 SQL（005）：标准输入或文件参数；`--write` 写回文件。
+    Format {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// SQL 文件；省略时读标准输入。
+        sql_file: Option<String>,
+        /// 写回文件（与 sql_file 配合）。
+        #[arg(long)]
+        write: bool,
+        /// 只检查是否需要格式化（需要时退出 1）。
+        #[arg(long)]
+        check: bool,
+        /// 输出形态（默认人读；json 为规范形态）。
+        #[arg(long)]
+        json: bool,
+    },
+    /// 从建表语句生成目录（003 任务 2.6）；解析不了的语句如实报出。
+    Catalog {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// SQL 文件（CREATE TABLE / ALTER TABLE），省略时读标准输入。
+        sql_file: Option<String>,
+    },
+    /// 导出内置函数登记表（按方言、按类别，带来源与登记表版本号）。
+    Functions {
+        /// 方言。
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// 按类别导出（省略时导出全部）。
+        #[arg(long, value_enum)]
+        category: Option<CategoryArg>,
+        /// JSON 输出（规范序列化）。
+        #[arg(long)]
+        json: bool,
+    },
+    /// 列出方言、档位与是否默认可用（只读，不读文件）。
+    Dialects {
+        /// JSON 输出。
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum PolicyAction {
+    /// 导出方言默认清单（档位随清单给出）。
+    ShowDefault {
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// JSON 输出（规范序列化）；默认人读格式。
+        #[arg(long)]
+        json: bool,
+    },
+    /// 校验策略文档（从文件读取），合法退出 0，非法退出 2。
+    Validate {
+        /// 策略 JSON 文件路径。
+        policy_file: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum DialectArg {
+    Postgres,
+    Mysql,
+    Oracle,
+    Mssql,
+    Sqlite,
+    Clickhouse,
+    Duckdb,
+    Snowflake,
+    Bigquery,
+    Redshift,
+    Hive,
+    Spark,
+    Databricks,
+    Teradata,
+}
+
+impl DialectArg {
+    fn to_dialect(self) -> Dialect {
+        match self {
+            DialectArg::Postgres => Dialect::Postgres,
+            DialectArg::Mysql => Dialect::Mysql,
+            DialectArg::Oracle => Dialect::Oracle,
+            DialectArg::Mssql => Dialect::Mssql,
+            DialectArg::Sqlite => Dialect::Sqlite,
+            DialectArg::Clickhouse => Dialect::Clickhouse,
+            DialectArg::Duckdb => Dialect::Duckdb,
+            DialectArg::Snowflake => Dialect::Snowflake,
+            DialectArg::Bigquery => Dialect::Bigquery,
+            DialectArg::Redshift => Dialect::Redshift,
+            DialectArg::Hive => Dialect::Hive,
+            DialectArg::Spark => Dialect::Spark,
+            DialectArg::Databricks => Dialect::Databricks,
+            DialectArg::Teradata => Dialect::Teradata,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ExplainFormatArg {
+    Json,
+    Text,
+    Markdown,
+    Mermaid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CategoryArg {
+    Pure,
+    Nondeterministic,
+    SideEffecting,
+}
+
+impl CategoryArg {
+    fn to_category(self) -> liannu::FunctionCategory {
+        match self {
+            CategoryArg::Pure => liannu::FunctionCategory::Pure,
+            CategoryArg::Nondeterministic => liannu::FunctionCategory::Nondeterministic,
+            CategoryArg::SideEffecting => liannu::FunctionCategory::SideEffecting,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum FormatArg {
+    Json,
+    Text,
+}
+
+/// 运行参数的归一形态（测试与外部入口直接构造，不经过 clap）。
+#[derive(Debug, Clone)]
+pub struct CliInput {
+    pub command: Command,
+    /// 标准输入内容（SQL 文本，当子命令未给位置参数时使用）。
+    pub stdin: String,
+}
+
+/// 库函数入口：输出写到给定句柄，返回退出码（0 放行/可执行，1 拒绝，2 用法或输入错误）。
+pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    match &input.command {
+        Command::Check {
+            sql,
+            dialect,
+            policy_file,
+            format,
+            max_depth,
+            max_length,
+        } => run_check(
+            sql.as_deref().map(str::to_string),
+            &input.stdin,
+            dialect.to_dialect(),
+            policy_file.clone(),
+            *format == FormatArg::Json,
+            *max_depth,
+            *max_length,
+            out,
+            err,
+        ),
+        Command::Guard {
+            sql,
+            dialect,
+            filter,
+            policy_file,
+            format,
+            max_depth,
+            max_length,
+        } => run_guard(
+            sql.as_deref().map(str::to_string),
+            &input.stdin,
+            dialect.to_dialect(),
+            filter,
+            policy_file.clone(),
+            *format == FormatArg::Json,
+            *max_depth,
+            *max_length,
+            out,
+            err,
+        ),
+        Command::Policy { action } => match action {
+            PolicyAction::ShowDefault { dialect, json } => {
+                run_policy_show_default(dialect.to_dialect(), *json, out, err)
+            }
+            PolicyAction::Validate { policy_file } => run_policy_validate(policy_file, out, err),
+        },
+        Command::Dialects { json } => {
+            run_dialects(*json, out);
+            0
+        }
+        Command::Analyze {
+            dialect,
+            sql,
+            policy_file,
+            catalog,
+            format,
+        } => run_analyze(
+            dialect.to_dialect(),
+            sql.as_deref().map(str::to_string),
+            &input.stdin,
+            policy_file.clone(),
+            catalog.clone(),
+            *format,
+            out,
+            err,
+        ),
+        Command::Lineage {
+            dialect,
+            sql,
+            format,
+        } => run_lineage(
+            dialect.to_dialect(),
+            sql.as_deref().map(str::to_string),
+            &input.stdin,
+            *format,
+            out,
+            err,
+        ),
+        Command::Explain {
+            dialect,
+            sql,
+            policy_file,
+            catalog,
+            format,
+        } => run_explain(
+            dialect.to_dialect(),
+            sql.as_deref().map(str::to_string),
+            &input.stdin,
+            policy_file.clone(),
+            catalog.clone(),
+            *format,
+            out,
+            err,
+        ),
+        Command::Config { config, show } => run_config(config.clone(), *show, out, err),
+        Command::Format {
+            dialect,
+            sql_file,
+            write,
+            check,
+            json,
+        } => run_format(
+            dialect.to_dialect(),
+            sql_file.clone(),
+            &input.stdin,
+            *write,
+            *check,
+            *json,
+            out,
+            err,
+        ),
+        Command::Catalog { dialect, sql_file } => run_catalog_build(
+            dialect.to_dialect(),
+            sql_file.clone(),
+            &input.stdin,
+            out,
+            err,
+        ),
+        Command::Functions {
+            dialect,
+            category,
+            json,
+        } => {
+            run_functions(dialect.to_dialect(), *category, *json, out);
+            0
+        }
+    }
+}
+
+fn load_policy_file(
+    path: &Option<String>,
+    dialect: Dialect,
+    err: &mut dyn Write,
+) -> Result<Policy, i32> {
+    match path {
+        None => {
+            let doc = PolicyDoc::default();
+            Policy::new(doc, dialect).map_err(|e| {
+                let _ = writeln!(err, "error: {e}");
+                2
+            })
+        }
+        Some(path) => {
+            let text = std::fs::read_to_string(path).map_err(|e| {
+                let _ = writeln!(err, "error: cannot read policy file \"{path}\": {e}");
+                2
+            })?;
+            let doc: PolicyDoc = serde_json::from_str(&text).map_err(|e| {
+                let _ = writeln!(err, "error: policy file is not valid JSON: {e}");
+                2
+            })?;
+            Policy::new(doc, dialect).map_err(|e| {
+                let _ = writeln!(err, "error: {e}");
+                2
+            })
+        }
+    }
+}
+
+fn build_engine(
+    dialect: Dialect,
+    max_depth: Option<u32>,
+    max_length: Option<usize>,
+    err: &mut dyn Write,
+) -> Result<Engine, i32> {
+    let options = EngineOptions {
+        max_depth: max_depth.unwrap_or(32),
+        max_length: max_length.unwrap_or(64 * 1024),
+    };
+    Engine::new(dialect, options).map_err(|e| {
+        let _ = writeln!(err, "error: {e}");
+        2
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_check(
+    sql_arg: Option<String>,
+    stdin: &str,
+    dialect: Dialect,
+    policy_file: Option<String>,
+    json: bool,
+    max_depth: Option<u32>,
+    max_length: Option<usize>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let engine = match build_engine(dialect, max_depth, max_length, err) {
+        Ok(e) => e,
+        Err(code) => return code,
+    };
+    let policy = match load_policy_file(&policy_file, dialect, err) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(sql) = sql_arg.or_else(|| (!stdin.trim().is_empty()).then(|| stdin.to_string()))
+    else {
+        let _ = writeln!(err, "error: no SQL input (pass as argument or on stdin)");
+        return 2;
+    };
+    let report = engine.check(&sql, &policy);
+    if json {
+        let _ = writeln!(out, "{}", report.to_canonical_json());
+    } else {
+        let _ = write!(out, "{}", format_text(&report));
+    }
+    match report.verdict {
+        Verdict::Pass => 0,
+        Verdict::Blocked | Verdict::Error => 1,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_guard(
+    sql_arg: Option<String>,
+    stdin: &str,
+    dialect: Dialect,
+    filter: &str,
+    policy_file: Option<String>,
+    json: bool,
+    max_depth: Option<u32>,
+    max_length: Option<usize>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let engine = match build_engine(dialect, max_depth, max_length, err) {
+        Ok(e) => e,
+        Err(code) => return code,
+    };
+    let policy = match load_policy_file(&policy_file, dialect, err) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let row_filter = match parse_filter(filter) {
+        Ok(f) => f,
+        Err(e) => {
+            let _ = writeln!(err, "error: {e}");
+            return 2;
+        }
+    };
+    let Some(sql) = sql_arg.or_else(|| (!stdin.trim().is_empty()).then(|| stdin.to_string()))
+    else {
+        let _ = writeln!(err, "error: no SQL input (pass as argument or on stdin)");
+        return 2;
+    };
+    if dialect.pack().tier == liannu::Tier::Experimental {
+        let _ = writeln!(
+            err,
+            "note: dialect \"{dialect}\" is experimental; behavior is not covered by the contract"
+        );
+    }
+    match engine.guard(&sql, &policy, &row_filter) {
+        Ok(guarded) => {
+            if json {
+                // 产物规范序列化单一来源（红线 5；评审发现 E-P2-15：CLI 与 Python
+                // 各自手拼 JSON 的形态废除）
+                let _ = writeln!(out, "{}", guarded.to_canonical_json());
+            } else {
+                match &guarded {
+                    Guarded::Execute { sql, params } => {
+                        let _ = writeln!(out, "execute");
+                        let _ = writeln!(out, "sql: {sql}");
+                        let _ = writeln!(out, "params: {}", params.join(", "));
+                    }
+                    Guarded::Blocked(report) => {
+                        let _ = write!(out, "{}", format_text(report));
+                    }
+                }
+            }
+            match guarded {
+                Guarded::Execute { .. } => 0,
+                Guarded::Blocked(_) => 1,
+            }
+        }
+        Err(e) => {
+            let _ = writeln!(err, "error: {e}");
+            2
+        }
+    }
+}
+
+/// 方言默认清单的规范 JSON（CLI `policy show-default --json` 与 Python 门面
+/// 共用——评审发现 E-P3-17：两端形状一致不再是注释声明）。
+pub fn default_policy_json(dialect: Dialect) -> String {
+    #[derive(serde::Serialize)]
+    struct Wrapped<'a> {
+        dialect: String,
+        tier: String,
+        registry_version: &'static str,
+        policy: &'a PolicyDoc,
+    }
+    let doc = Policy::default_doc(dialect);
+    serde_json::to_string(&Wrapped {
+        dialect: dialect.name().to_string(),
+        tier: dialect.pack().tier.name().to_string(),
+        registry_version: dialect.registry().version,
+        policy: &doc,
+    })
+    .expect("default policy serialization cannot fail")
+}
+
+/// 方言清单的规范 JSON（CLI `dialects --json` 与 Python 门面共用；行限语法
+/// 走 serde 的 snake_case，不再 Debug 小写化——评审发现 E-P2-13）。
+pub fn dialects_json() -> String {
+    #[derive(serde::Serialize)]
+    struct Row<'a> {
+        dialect: String,
+        tier: String,
+        evidence: String,
+        default_enabled: bool,
+        registry_version: &'static str,
+        execution_syntax: &'a dialect_exec_syntax::ExecutionSyntax,
+    }
+    let rows: Vec<Row> = Dialect::all()
+        .iter()
+        .map(|d| Row {
+            dialect: d.name().to_string(),
+            tier: d.pack().tier.name().to_string(),
+            evidence: d.evidence().name().to_string(),
+            default_enabled: true,
+            registry_version: d.registry().version,
+            execution_syntax: dialect_exec_syntax::of(*d),
+        })
+        .collect();
+    serde_json::to_string(&rows).expect("dialects serialization cannot fail")
+}
+
+fn run_policy_show_default(
+    dialect: Dialect,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    if json {
+        let _ = writeln!(out, "{}", default_policy_json(dialect));
+    } else {
+        let doc = Policy::default_doc(dialect);
+        let _ = writeln!(out, "dialect: {}", dialect.name());
+        let _ = writeln!(out, "tier: {}", dialect.pack().tier.name());
+        let _ = writeln!(out, "registry_version: {}", dialect.registry().version);
+        let _ = writeln!(
+            out,
+            "forbidden_functions: {}",
+            doc.forbidden_functions.join(", ")
+        );
+        let _ = writeln!(out, "reserved_schemas: {}", doc.reserved_schemas.join(", "));
+        let _ = writeln!(
+            out,
+            "reserved_table_prefixes: {}",
+            doc.reserved_table_prefixes.join(", ")
+        );
+        let _ = writeln!(
+            out,
+            "reserved_table_names: {}",
+            doc.reserved_table_names.join(", ")
+        );
+    }
+    let _ = err;
+    0
+}
+
+fn run_policy_validate(policy_file: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let text = match std::fs::read_to_string(policy_file) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = writeln!(err, "error: cannot read policy file \"{policy_file}\": {e}");
+            return 2;
+        }
+    };
+    let doc: PolicyDoc = match serde_json::from_str(&text) {
+        Ok(d) => d,
+        Err(e) => {
+            let _ = writeln!(err, "error: policy file is not valid JSON: {e}");
+            return 2;
+        }
+    };
+    match Policy::new(doc, Dialect::Postgres) {
+        Ok(_) => {
+            let _ = writeln!(out, "policy is valid");
+            0
+        }
+        Err(e) => {
+            let _ = writeln!(err, "error: {e}");
+            2
+        }
+    }
+}
+
+fn load_sql(sql_arg: Option<String>, stdin: &str, err: &mut dyn Write) -> Option<String> {
+    sql_arg
+        .or_else(|| (!stdin.trim().is_empty()).then(|| stdin.to_string()))
+        .or_else(|| {
+            let _ = writeln!(err, "error: no SQL input (pass as argument or on stdin)");
+            None
+        })
+}
+
+/// 目录加载：None=未提供（可选第二输入缺席）；Err=显式提供的目录读不了或
+/// 解析不了——显式输入缺席即失败退出 2，不静默当「无目录」继续判定
+/// （评审发现 E-P2-12，红线 2 fail-closed）。
+fn load_catalog(
+    path: &Option<String>,
+    err: &mut dyn Write,
+) -> Result<Option<liannu::catalog::Catalog>, ()> {
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = writeln!(err, "error: cannot read catalog file \"{path}\": {e}");
+            return Err(());
+        }
+    };
+    match liannu::catalog::Catalog::from_json(&text) {
+        Ok(c) => Ok(Some(c)),
+        Err(e) => {
+            let _ = writeln!(err, "error: {e}");
+            Err(())
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_analyze(
+    dialect: Dialect,
+    sql_arg: Option<String>,
+    stdin: &str,
+    policy_file: Option<String>,
+    catalog_path: Option<String>,
+    format: ExplainFormatArg,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let engine = match build_engine(dialect, None, None, err) {
+        Ok(e) => e,
+        Err(code) => return code,
+    };
+    let policy = match load_policy_file(&policy_file, dialect, err) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(sql) = load_sql(sql_arg, stdin, err) else {
+        return 2;
+    };
+    let catalog = match load_catalog(&catalog_path, err) {
+        Ok(c) => c,
+        Err(()) => return 2,
+    };
+    let analysis = engine.analyze(&sql, &policy, catalog.as_ref());
+    match format {
+        ExplainFormatArg::Json => {
+            // 规范序列化单一来源：字段声明序、含 advisory 段（评审发现 E-P2-10；
+            // lint-cli 规格要求 analyze 输出含 advisories）
+            let _ = writeln!(out, "{}", analysis.to_canonical_json());
+        }
+        ExplainFormatArg::Text => {
+            let explain = liannu::explain::explain(&analysis);
+            let _ = write!(out, "{}", liannu::explain::render_text(&explain));
+        }
+        ExplainFormatArg::Markdown => {
+            let explain = liannu::explain::explain(&analysis);
+            let _ = write!(out, "{}", liannu::explain::render_markdown(&explain));
+        }
+        ExplainFormatArg::Mermaid => {
+            let _ = writeln!(out, "{}", analysis.lineage.mermaid);
+        }
+    }
+    match analysis.report.verdict {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+fn run_lineage(
+    dialect: Dialect,
+    sql_arg: Option<String>,
+    stdin: &str,
+    format: ExplainFormatArg,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let analysis = match analysis_only(dialect, sql_arg, stdin, err) {
+        Some(a) => a,
+        None => return 2,
+    };
+    match format {
+        ExplainFormatArg::Json => {
+            let _ = writeln!(
+                out,
+                "{}",
+                serde_json::to_string(&analysis.lineage).expect("serialize")
+            );
+        }
+        ExplainFormatArg::Mermaid | ExplainFormatArg::Text => {
+            let _ = writeln!(out, "{}", analysis.lineage.mermaid);
+        }
+        ExplainFormatArg::Markdown => {
+            let _ = writeln!(out, "```mermaid\n{}```", analysis.lineage.mermaid);
+        }
+    }
+    0
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_explain(
+    dialect: Dialect,
+    sql_arg: Option<String>,
+    stdin: &str,
+    policy_file: Option<String>,
+    catalog_path: Option<String>,
+    format: ExplainFormatArg,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let engine = match build_engine(dialect, None, None, err) {
+        Ok(e) => e,
+        Err(code) => return code,
+    };
+    let policy = match load_policy_file(&policy_file, dialect, err) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(sql) = load_sql(sql_arg, stdin, err) else {
+        return 2;
+    };
+    let catalog = match load_catalog(&catalog_path, err) {
+        Ok(c) => c,
+        Err(()) => return 2,
+    };
+    let analysis = engine.analyze(&sql, &policy, catalog.as_ref());
+    let explain = liannu::explain::explain(&analysis);
+    match format {
+        ExplainFormatArg::Json => {
+            let _ = writeln!(
+                out,
+                "{}",
+                serde_json::to_string(&explain).expect("serialize")
+            );
+        }
+        ExplainFormatArg::Text => {
+            let _ = write!(out, "{}", liannu::explain::render_text(&explain));
+        }
+        ExplainFormatArg::Markdown => {
+            let _ = write!(out, "{}", liannu::explain::render_markdown(&explain));
+        }
+        ExplainFormatArg::Mermaid => {
+            let _ = writeln!(out, "{}", explain.lineage_mermaid);
+        }
+    }
+    match analysis.report.verdict {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+fn analysis_only(
+    dialect: Dialect,
+    sql_arg: Option<String>,
+    stdin: &str,
+    err: &mut dyn Write,
+) -> Option<liannu::Analysis> {
+    let engine = build_engine(dialect, None, None, err).ok()?;
+    let policy = load_policy_file(&None, dialect, err).ok()?;
+    let sql = load_sql(sql_arg, stdin, err)?;
+    Some(engine.analyze(&sql, &policy, None))
+}
+
+/// 从建表语句生成目录（003 任务 2.6）：解析 CREATE TABLE / ALTER TABLE 的列与主键。
+fn run_catalog_build(
+    dialect: Dialect,
+    sql_file: Option<String>,
+    stdin: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    // 未给文件时用传入的标准输入（评审发现 E-P1-4：绕过 CliInput.stdin 会让
+    // Python 门面等入口的管道输入失效）
+    let sql = match sql_file {
+        Some(path) => match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read SQL file \"{path}\": {e}");
+                return 2;
+            }
+        },
+        None => stdin.to_string(),
+    };
+    let catalog = liannu::catalog::build_from_ddl(&sql, dialect.name());
+    match catalog {
+        Some(c) => {
+            let _ = writeln!(out, "{}", liannu::catalog::to_canonical_json(&c));
+            0
+        }
+        None => {
+            let _ = writeln!(
+                err,
+                "error: no catalog could be built (statements unparseable are reported, not guessed)"
+            );
+            1
+        }
+    }
+}
+
+/// .liannu.json 的结构与就近发现（009 任务 3.1/3.2；YAML 形态为持续项）。
+#[derive(Debug, Clone, Default, serde::Deserialize, serde::Serialize)]
+pub struct Config {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialect: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_file: Option<String>,
+    /// 格式化选项的子集（与 005 D6 对齐）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyword_case: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_width: Option<usize>,
+}
+
+/// 就近发现：从当前目录向上找 .liannu.json（009 任务 3.2）。
+pub fn discover_config(start: &std::path::Path) -> Option<std::path::PathBuf> {
+    let mut dir = Some(start.to_path_buf());
+    while let Some(d) = dir {
+        let candidate = d.join(".liannu.json");
+        if candidate.exists() {
+            return Some(candidate);
+        }
+        dir = d.parent().map(std::path::Path::to_path_buf);
+    }
+    None
+}
+
+fn run_config(
+    config_path: Option<String>,
+    show: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let path = match config_path {
+        Some(p) => std::path::PathBuf::from(p),
+        None => match discover_config(&std::env::current_dir().unwrap_or_default()) {
+            Some(p) => p,
+            None => {
+                let _ = writeln!(
+                    err,
+                    "error: no .liannu.json found in this directory or above"
+                );
+                return 2;
+            }
+        },
+    };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = writeln!(err, "error: cannot read config \"{}\": {e}", path.display());
+            return 2;
+        }
+    };
+    let config: Config = match serde_json::from_str(&text) {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = writeln!(
+                err,
+                "error: config \"{}\" is not valid: {e}",
+                path.display()
+            );
+            return 2;
+        }
+    };
+    if show {
+        let _ = writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&config).expect("serialize")
+        );
+    } else {
+        let _ = writeln!(out, "config: {}", path.display());
+        if let Some(d) = &config.dialect {
+            let _ = writeln!(out, "dialect: {d}");
+        }
+    }
+    0
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_format(
+    dialect: Dialect,
+    sql_file: Option<String>,
+    stdin: &str,
+    write: bool,
+    check: bool,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let sql_file_clone = sql_file.clone();
+    // 未给文件时用传入的标准输入（评审发现 E-P1-4）
+    let sql = match sql_file {
+        Some(path) => match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read SQL file \"{path}\": {e}");
+                return 2;
+            }
+        },
+        None => stdin.to_string(),
+    };
+    let options = liannu::FormatOptions::default();
+    match liannu::format_sql(&sql, dialect, &options) {
+        liannu::FormatOutcome::Formatted(text) => {
+            let changed = text.trim_end() != sql.trim_end();
+            if check {
+                if changed {
+                    let _ = writeln!(err, "file would be reformatted");
+                    return 1;
+                }
+                return 0;
+            }
+            if write {
+                if let Some(path) = &sql_file_clone {
+                    if let Err(e) = std::fs::write(path, &text) {
+                        let _ = writeln!(err, "error: cannot write \"{path}\": {e}");
+                        return 2;
+                    }
+                }
+            }
+            if json {
+                let _ = writeln!(
+                    out,
+                    "{}",
+                    serde_json::json!({"formatted": text, "changed": changed})
+                );
+            } else {
+                let _ = write!(out, "{text}");
+            }
+            0
+        }
+        liannu::FormatOutcome::Passthrough { reason, detail } => {
+            // 解析失败或形态不支持：原样吐回（005 任务 5.3）
+            if json {
+                let _ = writeln!(
+                    out,
+                    "{}",
+                    serde_json::json!({"passthrough": true, "reason": reason, "detail": detail, "text": sql})
+                );
+            } else {
+                let _ = write!(out, "{sql}");
+            }
+            if matches!(
+                reason,
+                liannu::PassthroughReason::InvalidOptions | liannu::PassthroughReason::ParseError
+            ) {
+                let _ = writeln!(err, "error: {reason}: {detail}");
+                2
+            } else {
+                0
+            }
+        }
+    }
+}
+
+fn run_functions(dialect: Dialect, category: Option<CategoryArg>, json: bool, out: &mut dyn Write) {
+    let registry = dialect.registry();
+    let entries = registry.entries.iter().filter(|e| {
+        category
+            .map(|c| e.category == c.to_category())
+            .unwrap_or(true)
+    });
+    if json {
+        // 结构体直出：字段顺序=声明顺序（评审发现 E-P2-10 的 json! 字母序废除）
+        #[derive(serde::Serialize)]
+        struct FunctionRow {
+            name: &'static str,
+            category: liannu::FunctionCategory,
+            source: &'static str,
+        }
+        #[derive(serde::Serialize)]
+        struct FunctionsDoc {
+            dialect: String,
+            registry_version: &'static str,
+            functions: Vec<FunctionRow>,
+        }
+        let doc = FunctionsDoc {
+            dialect: dialect.name().to_string(),
+            registry_version: registry.version,
+            functions: entries
+                .map(|e| FunctionRow {
+                    name: e.name,
+                    category: e.category,
+                    source: e.source,
+                })
+                .collect(),
+        };
+        let _ = writeln!(out, "{}", serde_json::to_string(&doc).expect("serialize"));
+    } else {
+        let _ = writeln!(out, "dialect: {}", dialect.name());
+        let _ = writeln!(out, "registry_version: {}", registry.version);
+        for e in entries {
+            let _ = writeln!(
+                out,
+                "{:<32} {:<16} {}",
+                e.name,
+                category_word(e.category),
+                e.source
+            );
+        }
+    }
+}
+
+fn category_word(c: liannu::FunctionCategory) -> &'static str {
+    match c {
+        liannu::FunctionCategory::Pure => "pure",
+        liannu::FunctionCategory::Nondeterministic => "nondeterministic",
+        liannu::FunctionCategory::SideEffecting => "side_effecting",
+    }
+}
+
+fn run_dialects(json: bool, out: &mut dyn Write) {
+    if json {
+        let _ = writeln!(out, "{}", dialects_json());
+    } else {
+        for d in Dialect::all() {
+            let _ = writeln!(
+                out,
+                "{:<11} {:<12} evidence: {} default_enabled: true",
+                d.name(),
+                d.pack().tier.name(),
+                d.evidence().name()
+            );
+        }
+    }
+}
+
+/// `列名:eq` 或 `列名:in:个数`。
+pub fn parse_filter(text: &str) -> Result<RowFilter, String> {
+    let parts: Vec<&str> = text.split(':').collect();
+    match parts.as_slice() {
+        [column, "eq"] => Ok(RowFilter::Eq {
+            column: (*column).to_string(),
+        }),
+        [column, "in", count] => {
+            let count: usize = count
+                .parse()
+                .map_err(|_| format!("invalid filter \"{text}\": value count must be a number"))?;
+            Ok(RowFilter::In {
+                column: (*column).to_string(),
+                values: count,
+            })
+        }
+        _ => Err(format!(
+            "invalid filter \"{text}\": expected column:eq or column:in:count"
+        )),
+    }
+}
+
+/// 人读格式：结论、码、原因与问题项（含位置）。
+fn format_text(report: &liannu::Report) -> String {
+    let mut s = String::new();
+    s.push_str(&format!("verdict: {}\n", report.verdict.word()));
+    if let Some(code) = &report.code {
+        s.push_str(&format!("code: {code}\n"));
+        s.push_str(&format!("reason: {}\n", report.reason));
+    }
+    for f in &report.findings {
+        s.push_str(&format!(
+            "- [{}] {} (statement {})",
+            f.severity.word(),
+            f.message,
+            f.statement
+        ));
+        if let Some(loc) = &f.location {
+            s.push_str(&format!(
+                " at line {} col {} (offset {})",
+                loc.start.line, loc.start.column, loc.start.offset
+            ));
+        }
+        s.push('\n');
+        if let Some(sug) = &f.suggestion {
+            s.push_str(&format!("  suggestion: {sug}\n"));
+        }
+    }
+    s
+}

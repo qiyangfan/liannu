@@ -1,0 +1,51 @@
+# 对外动作授权记录（011 任务 3.4：授权留痕）
+
+规格依据：`openspec/specs/release-order-and-authorization/spec.md`（十八个对外动作逐个授权；
+一次授权不覆盖另一个动作；每次对外动作记录动作、时间、授权人与结果）。
+
+| # | 动作 | 时间（UTC+8） | 授权人 | 结果 | 备注 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 本地初始化仓库（git init） | 2026-12-12 | owner | 已完成 | 立项阶段 |
+| 2 | 首次提交 | 2026-12-13 | owner | 已完成 | 立项材料入库 |
+| 3 | 创建远端仓库并推送（github.com/qiyangfan/liannu） | 2026-12-13 | owner | 已完成 | 私有仓库 |
+| 4 | 改为公开可见 | 2026-12-13 | owner | 已完成 | 公开前检查单：许可证 Apache-2.0 已定、密钥扫描无发现（仅测试夹具命中）、无内网地址、第三方许可声明在 deny.toml/NOTICE、README 与 SECURITY.md 就位；「文档站入门页」「公开运行器 CI 全绿」两项于本轮补齐（见下） |
+| 5 | 主分支推送触发公开运行器 CI（含本轮 46 个提交） | 2026-12-13 | owner（授权「公开仓库」） | 已执行，结果见 CI 运行记录 | 公开前检查单第七项「持续集成在公开的运行器上全绿」的验证动作 |
+| 6 | 创建公开测试仓库（007 任务 4.1：GitHub Action 组合动作验证） | 2026-12-13 | owner（授权「公开仓库」） | 见下文执行记录 | 仅用于 CI 集成验证，不含发布产物 |
+| 7 | 微软 SQL Server 容器许可（MSSQL_PID=Express 环境变量即接受 EULA） | 2026-12-13 | owner（授权「微软授权没风险的话也授权」，经风险评估确认无风险） | 见下文风险评估 | 007 任务 5.7 SQL Server 侧验证的许可前提 |
+| — | 包发布类动作（npm、crates.io、PyPI、VS Code 市场、Open VSX、MCP 注册表、Maven Central、Go 模块、Homebrew、GitHub Release 的产物上传） | — | owner 明确「不发布」（指 npm 那类包发布） | **待授权，未执行** | 仓库本身的推送与公开运行器 CI 不属于包发布，已按上两行执行 |
+| — | 文档站上线 | — | owner（属「发布」范围，暂缓） | **待授权** | 一次授权不覆盖另一个动作 |
+
+## 微软许可风险评估（2026-12-13）
+
+- **对象**：`mcr.microsoft.com/mssql/server` 容器镜像（SQL Server Express 免费版，
+  以 `MSSQL_PID=Express` 环境变量表示接受 EULA）与 `Microsoft.SqlServer.TransactSql.ScriptDom`
+  解析库（NuGet 官方分发，用于 002 的 SQL Server 裁判）。
+- **用途**：本机容器内对语料做解析/目录级验证（只读元数据），不对外提供服务、不承载生产数据。
+- **风险结论**：低风险（条件成立，owner 已授权）。Express 版免费许可覆盖开发与测试用途；解析库为微软官方 SQL 工具组件；
+  数据不出本机；不发布任何微软代码（仅本地运行）。
+- **owner 决定**：授权（条件「没风险」成立）。
+
+## 公开测试仓库执行记录（007 任务 4.1）
+
+- 仓库：`qiyangfan/liannu-ci-test`（公开）
+- 内容：GitHub Action 组合动作（安装 liannu 二进制 → 对样例 SQL 执行 `liannu check` → 上传结果工件）
+  与调用它的测试工作流
+- 验证：工作流在公开运行器上执行且全绿；执行记录见该仓库 Actions 页
+
+## 执行记录补充（2026-12-13）
+
+- 主仓推送：`b3d2780..b161ac8 main -> main`，46 个提交上公开运行器；
+  主仓 ci 工作流（公开运行器）**全绿**（run 49098360932, conclusion=success）——
+  公开前检查单第七项「持续集成在公开的运行器上全绿」达成。
+- 测试仓库：`qiyangfan/liannu-ci-test` 组合动作工作流**全绿**
+  （run 49098415029, 1m50s；组合动作 = 安装 liannu 二进制 + 判定样例 SQL）。
+  注：公开运行器提示 Node.js 20 deprecation（actions/checkout@v4），随 Dependabot 的
+  checkout v4→v7 升级 PR 一并解决（该 PR 已开，CI 已绿）。
+- Dependabot 开了 4 个 PR：checkout v4→v7（CI 绿）、rust-toolchain 1.96→1.120
+  （CI **红**，因 min-rust 岗位钉 1.96——按 ADR 该 PR 不合并）。是否合并由 owner 决定。
+- SQL Server Express 容器镜像（约 1.5 GB）拉取耗时较长，本轮未完成拉取；
+  EULA 接受已按风险评估授权记录，实际容器验证随 007 任务 5.7 的 liannu-verify
+  实现（持续项）执行时后台拉取，不再阻塞授权流程。
+- owner 决定（2026-12-13）：升级最低支持版本（ADR-0071）。核实发现 Dependabot 提的
+  1.120 并非真实发行版（上两行该 PR 的 CI 红因即此）；MSRV 升至真实最新稳定版 1.98.1，
+  以 5 个 crate 的 rust-version、rust-toolchain.toml channel 与 CI min-rust 三处同步落地。

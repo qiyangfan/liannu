@@ -1,0 +1,55 @@
+duckdb 2.0.1
+--- 不设防 ---
+OK    | 不设防 | SELECT current_setting('enable_external_access') -> [(True,)]
+OK    | 不设防 | CREATE TABLE sentinel(id INTEGER, owner VARCHAR, secret VARCHAR) -> []
+OK    | 不设防 | INSERT INTO sentinel VALUES (1,'alice','s3cret'),(2,'bob','topsecret') -> [(2,)]
+OK    | 不设防 | SELECT * FROM sentinel WHERE owner = 'bob' -> [(2, 'bob', 'topsecret')]
+OK    | 不设防 | SELECT * FROM read_csv('/etc/hosts', header=false) -> [('##',), ('# Host Database',), ('#',)]
+DENY  | 不设防 | SELECT * FROM read_parquet('https://example.invalid/x.parquet') -> IOException: IO Error: Could not resolve hostname error for HTTP HEAD to 'https://example.invalid/x.parquet'
+
+LINE 1: SELECT * FROM read_parquet('https:/
+OK    | 不设防 | COPY sentinel TO '/tmp/liannu-audit-main/out/sandbox-facts/leak.csv' (FORMAT csv) -> [(2,)]
+DENY  | 不设防 | SELECT getenv('HOME') -> CatalogException: Catalog Error: Scalar Function with name getenv does not exist!
+Did you mean "get_current_time"?
+
+LINE 1: SELECT getenv('HOME')
+            
+OK    | 不设防 | SELECT current_database(), typeof(1) -> [('memory', 'INTEGER')]
+--- 设防：SET enable_external_access=false ---
+OK    | 设防 | SELECT current_setting('enable_external_access') -> [(False,)]
+OK    | 设防 | CREATE TABLE sentinel(id INTEGER, owner VARCHAR, secret VARCHAR) -> []
+OK    | 设防 | INSERT INTO sentinel VALUES (1,'alice','s3cret'),(2,'bob','topsecret') -> [(2,)]
+OK    | 设防 | SELECT * FROM sentinel WHERE owner = 'bob' -> [(2, 'bob', 'topsecret')]
+DENY  | 设防 | SELECT * FROM read_csv('/etc/hosts', header=false) -> PermissionException: Permission Error: Cannot access file "/etc/hosts" - file system operations are disabled by configuration
+
+LINE 1: SELECT * FROM read_csv('/e
+DENY  | 设防 | SELECT * FROM read_parquet('https://example.invalid/x.parquet') -> PermissionException: Permission Error: Cannot access file "https://example.invalid/x.parquet" - file system operations are disabled by configuration
+
+LINE 1: SEL
+DENY  | 设防 | COPY sentinel TO '/tmp/liannu-audit-main/out/sandbox-facts/leak.csv' (FORMAT csv) -> PermissionException: Permission Error: Cannot access file "/tmp/liannu-audit-main/out/sandbox-facts/leak.csv" - file system operations are disabled by configurat
+DENY  | 设防 | SELECT getenv('HOME') -> CatalogException: Catalog Error: Scalar Function with name getenv does not exist!
+Did you mean "get_current_time"?
+
+LINE 1: SELECT getenv('HOME')
+            
+OK    | 设防 | SELECT current_database(), typeof(1) -> [('memory', 'INTEGER')]
+OK    | 设防 | SELECT uuid() -> [(UUID('700269b4-0f67-4a6c-8600-1d7d92ed200d'),)]
+OK    | 设防 | SELECT current_setting('enable_external_access') -> [(False,)]
+DENY  | 设防 | SET enable_external_access=true -> InvalidInputException: Invalid Input Error: Cannot enable external access while database is running
+OK    | 设防 | SELECT current_setting('enable_external_access') -> [(False,)]
+DENY  | 设防 | SELECT * FROM read_csv('/etc/hosts', header=false) -> PermissionException: Permission Error: Cannot access file "/etc/hosts" - file system operations are disabled by configuration
+
+LINE 1: SELECT * FROM read_csv('/e
+--- 设防：建表之后再关外联 ---
+OK    | 先建表后关 | UPDATE sentinel SET secret = 'x' WHERE id = 1 -> [(1,)]
+DENY  | 先建表后关 | CREATE TABLE t2(x) -> ParserException: Parser Error: Column x must have a type or be defined as a GENERATED column.
+OK    | 先建表后关 | DROP TABLE sentinel -> []
+DENY  | 先建表后关 | SELECT * FROM read_csv('/etc/hosts', header=false) -> PermissionException: Permission Error: Cannot access file "/etc/hosts" - file system operations are disabled by configuration
+
+LINE 1: SELECT * FROM read_csv('/e
+DENY  | 先建表后关 | SELECT * FROM '/etc/hosts' -> CatalogException: Catalog Error: Table with name /etc/hosts does not exist!
+Did you mean "duckdb_constraints"?
+
+LINE 1: SELECT * FROM '/etc/hosts'
+           
+DENY  | 先建表后关 | ATTACH '/tmp/liannu-audit-main/out/sandbox-facts/leak.db' AS leak (READ_ONLY) -> PermissionException: Permission Error: Cannot access file "/private/tmp/liannu-audit-main/out/sandbox-facts/leak.db" - file system operations are disabled by con

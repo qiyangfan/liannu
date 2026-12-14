@@ -1,0 +1,34 @@
+version: 2
+updates:
+  # Rust 依赖：每周一次；补丁与次版本合成一组，主版本逐个提（project.md 代码 › 依赖）。
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  # Python 依赖（python/ 门面与绑定构建）
+  - package-ecosystem: "pip"
+    directory: "/python"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  # Node 依赖：008 的绑定与演练场建立 npm 工作区后启用（ Dependabot 对不存在的目录会报错，
+  # 届时随 008 的工程文件一并加入）。
+  # 持续集成里用到的动作
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"

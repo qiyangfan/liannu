@@ -1,0 +1,122 @@
+{
+ "group_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "group_ordinal": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "group_same_expr": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "group_non_selected": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "select_ungrouped": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Code: 215. DB::Exception: Column 'default.t.y' is not under aggregate function and not in GROUP BY keys. In query SELECT x, y FROM t GROUP BY x. (NOT_AN_AGGREGATE)",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "fd_pk": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Code: 215. DB::Exception: Column 'default.t.x' is not under aggregate function and not in GROUP BY keys. In query SELECT pk, x FROM t GROUP BY pk. (NOT_AN_AGGREGATE)",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "order_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "order_ordinal": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "distinct_order_non_selected": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "having_agg_no_group": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Code: 215. DB::Exception: Column 'default.t.x' is not under aggregate function and not in GROUP BY keys. In query SELECT x FROM t HAVING count(*) > 1. (NOT_AN_AGGREGATE)",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "having_nonagg_no_group": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "where_alias_input_absent": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "having_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "group_alias_input_conflict": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Code: 179. DB::Exception: Multiple expressions y AS y and x AS y for alias y. In scope SELECT x AS y, y AS y FROM t GROUP BY y. (MULTIPLE_EXPRESSIONS_FOR_ALIAS)",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "union_col_count": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Code: 558. DB::Exception: Expected ALL or DISTINCT after UNION. Write `UNION ALL` to keep duplicate rows or `UNION DISTINCT` to remove them, or set `union_default_mode` to choose what a bare UNION means: While processing",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "fd_join": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Code: 215. DB::Exception: Column 'default.t.x' is not under aggregate function and not in GROUP BY keys. In query SELECT t.pk, t.x, u.x FROM t INNER JOIN u ON t.pk = u.pk GROUP BY t.pk. (NOT_AN_AGGREGATE)",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "fd_subquery": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Code: 215. DB::Exception: Column 's.x' is not under aggregate function and not in GROUP BY keys. In query SELECT s.pk, s.x FROM (SELECT pk, x FROM t) AS s GROUP BY s.pk. (NOT_AN_AGGREGATE)",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "where_alias_input_exists": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "group_alias_input_conflict_single": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ },
+ "order_alias_input_conflict": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "chdb 4.5.1 (ClickHouse \"26.11.1.1\")"
+ }
+}

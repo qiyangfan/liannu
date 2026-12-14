@@ -1,0 +1,13 @@
+CREATE INDEX i ON plain(id)                                    | DENY not authorized                      | 被拒的动作: (['NOTICE', 'REINDEX'], 'i', None)
+ALTER TABLE plain ADD COLUMN d TEXT                            | DENY not authorized                      | 被拒的动作: (['ALTER_TABLE', 'NOTADB'], 'main', 'plain')
+ALTER TABLE plain RENAME TO plain2                             | DENY not authorized                      | 被拒的动作: (['ALTER_TABLE', 'NOTADB'], 'main', 'plain')
+CREATE TRIGGER tr AFTER INSERT ON plain BEGIN SELECT 1; END    | OK                                       | 被拒的动作: -
+CREATE TABLE t2(x)                                             | OK                                       | 被拒的动作: -
+DROP TABLE plain                                               | OK                                       | 被拒的动作: -
+REINDEX                                                        | OK                                       | 被拒的动作: -
+ANALYZE                                                        | DENY not authorized                      | 被拒的动作: (['ANALYZE', 'WARNING'], 'plain', None)
+CREATE VIEW v AS SELECT 1                                      | OK                                       | 被拒的动作: -
+UPDATE plain SET c = 'b'                                       | OK                                       | 被拒的动作: -
+SELECT * FROM plain                                            | OK                                       | 被拒的动作: -
+DELETE FROM plain                                              | OK                                       | 被拒的动作: -
+INSERT INTO plain VALUES (2,'b')                               | OK                                       | 被拒的动作: -

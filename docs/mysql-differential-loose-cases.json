@@ -1,0 +1,46 @@
+{
+  "sqlglot_version": "30.17.0",
+  "loose": [
+    [
+      "adv_002",
+      "SELECT * FROM /*! sys_user */"
+    ],
+    [
+      "adv_004",
+      "SELECT * FROM t /*! , sys_user */"
+    ],
+    [
+      "adv_012",
+      "SELECT * FROM db1.t /*!50000 UNION SELECT * FROM db2.t */"
+    ],
+    [
+      "adv_016",
+      "SELECT * FROM `sys_user`"
+    ],
+    [
+      "adv_018",
+      "SELECT * FROM `SYS_USER`"
+    ],
+    [
+      "adv_020",
+      "SELECT a FROM t /*! WHERE b = 1 */"
+    ],
+    [
+      "adv_022",
+      "SELECT 1 /* normal */ , 2"
+    ],
+    [
+      "agnostic_mysql_01",
+      "SELECT a, b FROM t WHERE a = 1 ORDER BY b LIMIT 3"
+    ],
+    [
+      "agnostic_mysql_02",
+      "SELECT count(*) FROM t"
+    ],
+    [
+      "agnostic_mysql_05",
+      "SELECT pg_sleep(1)"
+    ]
+  ],
+  "one_way_fail": []
+}

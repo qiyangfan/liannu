@@ -1,0 +1,27 @@
+harness,unwind,rc,wall_s,peak_rss_kb,status,fail_score,solver_vars
+smoke,5,1,0,12353536,NO-STATUS,none,0
+smoke,5,137,333,0,NO-STATUS,none,0
+smoke,5,1,2,17547264,NO-STATUS,none,0
+smoke,5,0,3,125714432,NO-STATUS,0 of 1 failed,0
+ds_hashmap,12,1,4,437239808,NO-STATUS,1 of 5128 failed,0
+ds_hashmap,64,1,5,351040,NO-STATUS,1 of 5128 failed,0
+kp03_valid_d1,3,1,3,321008,NO-STATUS,1 of 164 failed,0
+kp03_valid_d2,4,1,8,1441536,NO-STATUS,1 of 164 failed,0
+kp03_buggy_d1,3,1,2,325136,NO-STATUS,1 of 170 failed,0
+kp03_valid_d1,3,1,4,517984,NO-STATUS,1 of 184 failed,0
+kp03_valid_d2,4,1,18,2083488,NO-STATUS,1 of 184 failed,0
+kp03_buggy_d1,3,1,2,322512,NO-STATUS,1 of 170 failed,0
+kp03_valid_d1,3,0,3,517856,NO-STATUS,0 of 185 failed,0
+kp03_buggy_d1,3,1,2,324704,NO-STATUS,1 of 171 failed,0
+kp03_valid_d2,4,0,22,2042288,NO-STATUS,0 of 185 failed,0
+kp03_valid_d3,5,0,603,5964976,NO-STATUS,0 of 185 failed,0
+ds_hashmap,16,1,1257,4451312,NO-STATUS,none,0
+kp03_valid_d3,5,0,532,9039344,VERIFICATION:- SUCCESSFUL,0 of 185 failed,0
+kp03_valid_d2,4,0,18,3290800,VERIFICATION:- SUCCESSFUL,0 of 185 failed,0
+kp01_valid_d1,3,1,15,2335712,VERIFICATION:- FAILED,1 of 224 failed,0
+kp01_valid_d1,3,1,10,1703776,VERIFICATION:- FAILED,1 of 224 failed,0
+kp01_buggy_d2,4,1,151,7613152,VERIFICATION:- FAILED,1 of 230 failed,0
+kp01_valid_d1,3,0,14,2342848,VERIFICATION:- SUCCESSFUL,0 of 224 failed,0
+kp01_valid_d2,4,0,183,5857888,VERIFICATION:- SUCCESSFUL,0 of 224 failed,0
+kp01_buggy_d2,4,1,153,5491696,VERIFICATION:- FAILED,1 of 230 failed,0
+kp03_buggy_d2,4,1,13,2127472,VERIFICATION:- FAILED,1 of 171 failed,0

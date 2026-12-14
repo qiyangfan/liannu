@@ -1,0 +1,263 @@
+{
+ "judge": "hive-parser 4.2.1 ParseDriver",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": false,
+ "judgments": {
+  "hive_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_014": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "hive_035": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_036": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_037": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_038": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_039": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_040": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_041": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_042": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_043": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_044": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_045": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_046": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_047": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_048": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_049": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "hive_050": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

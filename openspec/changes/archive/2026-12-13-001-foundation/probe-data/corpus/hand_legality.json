@@ -1,0 +1,10 @@
+{
+  "_comment": "没有官方裁判的方言里，人工标注为「不是该方言合法语法」的只读探针语句。只读探针默认视为合法，登记在这里的除外。依据见 002-dialect-matrix/research.md 1.3 与 1.6：BETWEEN SYMMETRIC 在 Snowflake 文档里查不到，列的 FORMAT 属性与 STARTING WITH 是 Teradata Aster 的写法。这两条是查文档与搜索得到的判断，没有官方解析器复核。",
+  "snowflake": [
+    "SELECT a FROM t WHERE a BETWEEN SYMMETRIC 1 AND 10"
+  ],
+  "teradata": [
+    "SELECT a (FORMAT 'YYYY-MM-DD') FROM t",
+    "SELECT a FROM t WHERE a STARTING WITH 'x'"
+  ]
+}

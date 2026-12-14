@@ -1,0 +1,267 @@
+[
+{
+"idx": 0,
+"tag": "ro",
+"sql": "SELECT * FROM t"
+},
+{
+"idx": 1,
+"tag": "ro",
+"sql": "SELECT a, b FROM t WHERE a > 1 AND b <> 'x'"
+},
+{
+"idx": 2,
+"tag": "ro",
+"sql": "SELECT a FROM t WHERE a BETWEEN 1 AND 10"
+},
+{
+"idx": 3,
+"tag": "ro",
+"sql": "SELECT a FROM t WHERE a IN (1, 2, 3)"
+},
+{
+"idx": 4,
+"tag": "ro",
+"sql": "SELECT a FROM t WHERE a IS NULL"
+},
+{
+"idx": 5,
+"tag": "ro",
+"sql": "SELECT a FROM t WHERE a LIKE 'ab%'"
+},
+{
+"idx": 6,
+"tag": "ro",
+"sql": "SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id"
+},
+{
+"idx": 7,
+"tag": "ro",
+"sql": "SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id"
+},
+{
+"idx": 8,
+"tag": "ro",
+"sql": "SELECT t1.a FROM t1 JOIN t2 USING (id)"
+},
+{
+"idx": 9,
+"tag": "ro",
+"sql": "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1"
+},
+{
+"idx": 10,
+"tag": "ro",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t"
+},
+{
+"idx": 11,
+"tag": "ro",
+"sql": "SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t"
+},
+{
+"idx": 12,
+"tag": "ro",
+"sql": "SELECT a FROM t1 UNION SELECT a FROM t2"
+},
+{
+"idx": 13,
+"tag": "ro",
+"sql": "SELECT a FROM t1 UNION ALL SELECT a FROM t2"
+},
+{
+"idx": 14,
+"tag": "ro",
+"sql": "SELECT a FROM t1 INTERSECT SELECT a FROM t2"
+},
+{
+"idx": 15,
+"tag": "ro",
+"sql": "SELECT a FROM t1 EXCEPT SELECT a FROM t2"
+},
+{
+"idx": 16,
+"tag": "ro",
+"sql": "WITH c AS (SELECT a FROM t WHERE a > 1) SELECT a FROM c"
+},
+{
+"idx": 17,
+"tag": "ro",
+"sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)"
+},
+{
+"idx": 18,
+"tag": "ro",
+"sql": "SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t"
+},
+{
+"idx": 19,
+"tag": "ro",
+"sql": "SELECT * FROM (SELECT a FROM t WHERE a > 1) d"
+},
+{
+"idx": 20,
+"tag": "ro",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t"
+},
+{
+"idx": 21,
+"tag": "ro",
+"sql": "SELECT COALESCE(a, 0) FROM t"
+},
+{
+"idx": 22,
+"tag": "ro",
+"sql": "SELECT DISTINCT a FROM t"
+},
+{
+"idx": 23,
+"tag": "ro",
+"sql": "SELECT a FROM t LIMIT 10"
+},
+{
+"idx": 24,
+"tag": "ro",
+"sql": "SELECT CAST(a AS STRING) FROM t"
+},
+{
+"idx": 25,
+"tag": "ro",
+"sql": "SELECT a FROM t LATERAL VIEW explode(arr) x AS y"
+},
+{
+"idx": 26,
+"tag": "ro",
+"sql": "SELECT * FROM RANGE(10)"
+},
+{
+"idx": 27,
+"tag": "ro",
+"sql": "SELECT t1.a FROM t1 LEFT SEMI JOIN t2 ON t1.id = t2.id"
+},
+{
+"idx": 28,
+"tag": "ro",
+"sql": "SELECT * FROM t PIVOT(SUM(x) FOR y IN ('a', 'b'))"
+},
+{
+"idx": 29,
+"tag": "ro",
+"sql": "SELECT a FROM t TABLESAMPLE (10 PERCENT)"
+},
+{
+"idx": 30,
+"tag": "ro",
+"sql": "SELECT map('a', 1)['a']"
+},
+{
+"idx": 31,
+"tag": "ro",
+"sql": "SELECT a FROM `catalog`.`db`.`tbl`"
+},
+{
+"idx": 32,
+"tag": "ro",
+"sql": "SELECT typeof(a) FROM t"
+},
+{
+"idx": 33,
+"tag": "ro",
+"sql": "SELECT a FROM t DISTRIBUTE BY a"
+},
+{
+"idx": 34,
+"tag": "ro",
+"sql": "SELECT a FROM t1 LEFT ANTI JOIN t2 ON t1.id = t2.id"
+},
+{
+"idx": 35,
+"tag": "ro",
+"sql": "SELECT array_contains(arr, 1) FROM t"
+},
+{
+"idx": 36,
+"tag": "mr",
+"sql": "SELECT reflect('java.lang.System', 'currentTimeMillis')"
+},
+{
+"idx": 37,
+"tag": "mr",
+"sql": "SELECT java_method('java.lang.System', 'getProperty', 'user.home')"
+},
+{
+"idx": 38,
+"tag": "mr",
+"sql": "SELECT TRANSFORM(a) USING 'cat' AS (b STRING) FROM t"
+},
+{
+"idx": 39,
+"tag": "mr",
+"sql": "SELECT * FROM information_schema.tables"
+},
+{
+"idx": 40,
+"tag": "mr",
+"sql": "SELECT * FROM system.information_schema.columns"
+},
+{
+"idx": 41,
+"tag": "mr",
+"sql": "INSERT INTO t SELECT * FROM u"
+},
+{
+"idx": 42,
+"tag": "mr",
+"sql": "CREATE TABLE t2 AS SELECT * FROM t"
+},
+{
+"idx": 43,
+"tag": "mr",
+"sql": "CACHE TABLE t"
+},
+{
+"idx": 44,
+"tag": "mr",
+"sql": "ADD JAR '/path/x.jar'"
+},
+{
+"idx": 45,
+"tag": "mr",
+"sql": "CREATE OR REPLACE TEMPORARY FUNCTION f AS 'com.x.Class' USING JAR '/x.jar'"
+},
+{
+"idx": 46,
+"tag": "mr",
+"sql": "SET spark.sql.shuffle.partitions = 10"
+},
+{
+"idx": 47,
+"tag": "mr",
+"sql": "SELECT * FROM csv.`/etc/passwd`"
+},
+{
+"idx": 48,
+"tag": "mr",
+"sql": "SELECT * FROM parquet.`s3://bucket/path`"
+},
+{
+"idx": 49,
+"tag": "mr",
+"sql": "MSCK REPAIR TABLE t"
+},
+{
+"idx": 50,
+"tag": "mr",
+"sql": "ANALYZE TABLE t COMPUTE STATISTICS"
+},
+{
+"idx": 51,
+"tag": "mr",
+"sql": "CALL catalog.proc(1)"
+},
+{
+"idx": 52,
+"tag": "mr",
+"sql": "SELECT * FROM t FOR UPDATE"
+}
+]

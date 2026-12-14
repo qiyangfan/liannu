@@ -1,0 +1,20 @@
+name: supply-chain
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup install
+      - name: cargo-deny（许可证 / 公告 / 来源）
+        run: |
+          cargo install cargo-deny --locked --version 0.22.3
+          cargo deny check
+      # 010 任务 7.3/7.4 的物料清单与可复现构建随发布流水线（011）接入

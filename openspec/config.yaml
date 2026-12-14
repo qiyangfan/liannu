@@ -1,0 +1,67 @@
+schema: spec-driven
+
+context: |
+  连弩(liannu)——AI 时代的 SQL 关卡:给模型生成的、不可信的 SQL 在执行前做确定性检查,
+  并把行级/列级权限与限额并进 SQL 再交出。一次解析同时给出十路结果(一弩十矢):
+  安全、授权、限额、语义、规范、内容、血缘、画像、格式、诊断。全景见 openspec/blueprint.md。
+  纯计算零 IO;一个内核、多个入口(Rust 库 / C 接口 / Python / Node / WASM / JVM / Go /
+  命令行 / MCP / HTTP / LSP),所有入口结果逐字节一致。
+  这是一个求职与秀肌肉的作品项目:范围判据是"该不该有、能不能秀出水平、能不能学到东西",
+  不是"现在谁要用"。全貌由 11 个变更一次立项完毕(blueprint.md 第 5 节),变更之间只有依赖、
+  没有批次;材料里不要出现"首期""二期""按真实需求再议"这类分期或留白说法。
+  血缘:源自 kongming(孔明)仓内 packages/liannu 0.2.0(kongming ADR-017,Rust 核心 + Python 门面)。
+  本仓为契约第 2 代(2.0),不兼容 0.2.0 门面 API。
+  家族内消费方两个:kongming(PostgreSQL)、modou(墨斗,MySQL);本仓不修改它们,接入是它们各自的 change。
+  技术栈(决策论证见 docs/adr/,偏离须 ADR):
+  - Rust stable,Cargo workspace:核心库为纯库、零 IO、#![forbid(unsafe_code)];
+    pyo3、napi、wasm-bindgen 只出现在各自的绑定 crate;异步运行时只出现在常驻服务 crate;
+    unsafe 只允许出现在 C 接口 crate
+  - 解析器 sqlparser-rs。14 种方言全部支持(ADR-0008),对外标注证据等级:
+    A 级有官方裁判做差分(PostgreSQL、MySQL、SQLite、DuckDB、ClickHouse),
+    B 级靠对照解析器与官方文档(Oracle、SQL Server、Snowflake、BigQuery、Redshift、Hive、Spark、Databricks、Teradata)
+  - 判定核心只认引擎自己的结构模型,不直接读解析器的语句种类;方言差异收敛在方言包里
+    (适配层 + 策略,ADR-0009);不做运行时插件;遍历交给解析器的通用遍历器,不手工点名位置
+  - 规则在引擎、阈值在策略、文案按 code 与 params 渲染;自定义规则用声明式条件表达式
+  - 报告、规范审核、血缘、画像四份契约由 Rust 类型派生 serde + schemars,JSON Schema 为对外唯一契约
+  红线全文见 openspec/project.md,摘要:
+  - 纯计算零 IO;默认拒绝(fail-closed);判定确定性;兜底不能是放行
+  - 一次解析十矢一致;所有入口对同一输入产出逐字节相同的结果,由同一份一致性语料守护
+  - 契约单一来源:Rust 类型即契约,禁止手抄平行定义
+  - 引擎不持有业务清单:保留表/允许的 schema/行级与列级权限是调用方的策略输入;
+    引擎内置的只有按方言的通用默认(三类:有副作用的函数、系统 schema、系统表)
+  - 带行级过滤的放行只有一个入口(guard):谓词没有注入就不给出可执行的 SQL(ADR-0005)
+  - 说的每一句都要有证据:方言标证据等级,性能/覆盖率/变异得分附可复现命令
+  注释、文档、提交信息均使用中文;判定 message 与命令行/服务端错误文本使用英文(另有内置中文文案目录)。
+  Language: zh. All artifacts must be written in zh.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+rules:
+  proposal:
+    - 必须有 Non-goals(不做什么)一节;不做的事要写明理由,不能用"按需再议""后续版本"留白
+    - 涉及契约(报告结构/码表/策略结构/规则定义)或安全判定的变更,必须显式引用对应 ADR 编号
+    - 一个 change 一个能力域;11 个变更在 001-foundation 之外各自独立,不得把别的变更的内容顺手写进来,引用写成"见 00X"
+    - 新增判定类别必须写明依据(实测数据、业界基准或家族消费方需求),不得凭推测扩规则面
+    - 新增方言或调整方言证据等级,必须附实测就绪度数据(只读写法可解析数、该拦写法的拦截数)与裁判来源
+  tasks:
+    - 任务粒度控制在两小时以内
+    - 安全规则类(解析门/防火墙/schema 作用域/保留表/行级与列级授权/限额)必须测试先行:先写失败用例再实现
+    - 每个 task 完成后在 apply 记录验证命令与结果
+    - 对外公布的数字(性能、覆盖率、变异得分、模糊测试时长)必须有对应的"可复现"任务
+  specs:
+    - Requirement 用 SHALL/SHOULD;Scenario 用 GIVEN/WHEN/THEN
+    - spec 只写行为,不绑定实现(不出现框架名/库名);实现选择属于 ADR 与 design.md
+    - 每个拦截码与每条规则必须同时有一条命中场景与一条放行场景(防漏拦 + 防误拦)
+    - 涉及输出结构的 Requirement 必须定义三态(PASS/BLOCKED/ERROR)与退出码语义
+    - 行为随方言不同时,Requirement 必须写明适用方言与证据等级
+    - 涉及新入口的 Requirement 必须包含"与命令行输出逐字节一致"的场景
+
+operations:
+  apply:
+    guidance:
+      - 完成后必须验证:cargo fmt --check、cargo clippy --all-targets -- -D warnings、cargo test、cargo deny check 四项全绿
+      - 入口类改动附一致性语料回放结果(各入口输出逐字节一致)
+      - 涉及规则与策略的改动附变异测试结果;涉及解析门与格式化的改动附模糊测试结果
+  archive:
+    guidance:
+      - 归档前核对 spec deltas 已 sync 进 specs/,涉及 ADR 须已更新
+      - 归档后同步更新 openspec/blueprint.md 里对应变更的状态

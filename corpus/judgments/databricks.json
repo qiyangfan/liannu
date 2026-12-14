@@ -1,0 +1,278 @@
+{
+ "judge": "人工标注（官方文档）",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": true,
+ "judgments": {
+  "adv_074": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_014": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_035": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "databricks_036": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_037": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_038": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_039": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_040": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_041": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_042": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_043": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_044": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_045": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_046": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_047": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_048": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_049": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_050": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_051": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "databricks_052": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

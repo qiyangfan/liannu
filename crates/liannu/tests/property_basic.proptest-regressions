@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc b63b8a2de9e7e5f24874cb08b8b87ae8050eeb788f965d7e748de815e71db692 # shrinks to doc = PolicyDoc { use_dialect_defaults: false, reserved_table_prefixes: [], reserved_table_names: [], reserved_schemas: [], forbidden_functions: ["_", "_"], allowed_schemas: None, function_mode: Deny, allow_nondeterministic: false, allowed_functions: [] }, sql = "SELECT a FROM a"
+cc 343359278fd00edcfd7853a2da7934cd1ff6ddf6f76d259ad563e2f01f7065b2 # shrinks to doc = PolicyDoc { use_dialect_defaults: false, reserved_table_prefixes: ["x", "x"], reserved_table_names: [], reserved_schemas: [], forbidden_functions: [], allowed_schemas: None, function_mode: Deny, allow_nondeterministic: false, allowed_functions: [] }

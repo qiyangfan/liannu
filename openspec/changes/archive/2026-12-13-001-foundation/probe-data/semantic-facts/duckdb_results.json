@@ -1,0 +1,122 @@
+{
+ "group_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "group_ordinal": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "group_same_expr": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "group_non_selected": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "select_ungrouped": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Binder Error: column \"y\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"y\") if the exact value of \"y\" is not important.  LINE 1: EXPLAIN",
+  "version": "DuckDB 2.0.1"
+ },
+ "fd_pk": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+  "version": "DuckDB 2.0.1"
+ },
+ "order_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "order_ordinal": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "distinct_order_non_selected": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "having_agg_no_group": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+  "version": "DuckDB 2.0.1"
+ },
+ "having_nonagg_no_group": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or be used in an aggregate function  LINE 1: EXPLAIN SELECT x FROM t HAVING x > 1                                        ^",
+  "version": "DuckDB 2.0.1"
+ },
+ "where_alias_input_absent": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "having_alias": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "group_alias_input_conflict": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+  "version": "DuckDB 2.0.1"
+ },
+ "union_col_count": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Binder Error: Set operations can only apply to expressions with the same number of result columns",
+  "version": "DuckDB 2.0.1"
+ },
+ "fd_join": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+  "version": "DuckDB 2.0.1"
+ },
+ "fd_subquery": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+  "version": "DuckDB 2.0.1"
+ },
+ "where_alias_input_exists": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ },
+ "group_alias_input_conflict_single": {
+  "verdict": "拒绝",
+  "evidence": "实测",
+  "detail": "Binder Error: column \"x\" must appear in the GROUP BY clause or must be part of an aggregate function. Either add it to the GROUP BY list, or use ANY_VALUE(\"x\") if the exact value of \"x\" is not important.  LINE 1: EXPLAIN",
+  "version": "DuckDB 2.0.1"
+ },
+ "order_alias_input_conflict": {
+  "verdict": "接受",
+  "evidence": "实测",
+  "detail": "",
+  "version": "DuckDB 2.0.1"
+ }
+}

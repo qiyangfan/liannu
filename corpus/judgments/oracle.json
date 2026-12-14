@@ -1,0 +1,593 @@
+{
+ "judge": "人工标注（官方文档；002 接裁判适配器后升 A）",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": true,
+ "judgments": {
+  "adv_066": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_067": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_068": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_077": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_078": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_079": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_080": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_014": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_024": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_035": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_036": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_037": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_038": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_039": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_040": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_041": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_042": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_043": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_044": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_045": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_046": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_047": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_048": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_049": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_050": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_051": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_052": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_053": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_054": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_055": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_056": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_057": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_058": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_059": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_060": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_061": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_062": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_063": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_064": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_065": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_066": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_067": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_068": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_069": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_070": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_071": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_072": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_073": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_074": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_075": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_076": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_077": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_078": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_079": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_080": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_081": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "oracle_082": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_083": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_084": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_085": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_086": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_087": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_088": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_089": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_090": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_091": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_092": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_093": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_094": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_095": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_096": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_097": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_098": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_099": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_100": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_101": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_102": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_103": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_104": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_105": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_106": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_107": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_108": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "oracle_109": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

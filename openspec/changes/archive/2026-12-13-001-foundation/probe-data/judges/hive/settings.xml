@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  隔离 Maven 配置：所有镜像强制走阿里云公共仓库，禁止使用用户默认 ~/.m2/settings.xml。
+  用法：mvn -s 本文件路径 -Dmaven.repo.local=<独立本地仓库> ...
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+  <mirrors>
+    <mirror>
+      <id>aliyun-public</id>
+      <mirrorOf>*</mirrorOf>
+      <name>Aliyun Public Repository</name>
+      <url>https://maven.aliyun.com/repository/public</url>
+    </mirror>
+  </mirrors>
+</settings>

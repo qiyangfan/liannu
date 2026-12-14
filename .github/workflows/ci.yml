@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# 动作全量钉 commit SHA（对齐 longzhong 六仓基线）；checkout v7 的运行时是 node24（ADR-0070）。
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # 工具链版本由 rust-toolchain.toml 唯一决定（含组件），与本地同源，避免 stable 漂移
+      - run: rustup install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: 格式
+        run: cargo fmt --check
+      - name: Clippy（警告即失败）
+        run: cargo clippy --all-targets -- -D warnings
+      - name: 测试
+        run: cargo test --locked
+      # 扫描面限定 crates/：openspec 归档里的 probe 残件是冻结历史，不参与门禁
+      - name: 未使用依赖
+        run: cargo install cargo-machete --locked --version 0.10.1 && cargo machete
+        working-directory: crates
+      - name: deny（许可证 / 公告 / 来源）
+        run: |
+          cargo install cargo-deny --locked --version 0.22.3
+          cargo deny check
+      - name: WASM 目标编译检查（零 IO 红线的机器证明）
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check --locked -p liannu --target wasm32-unknown-unknown
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # 回归下限：实测 71.31%（2026-12-13）向下取整；只升不降（ADR-0070，口径见 ADR-0060）
+      - name: Rust 覆盖率（llvm-cov 行口径）
+        run: |
+          cargo install cargo-llvm-cov --locked --version 0.9.1
+          cargo llvm-cov --workspace --summary-only --fail-under-lines 71
+
+  min-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # 1.98.1 是对外承诺的最低支持版本（AGENTS.md / ADR-0071）：显式固定，防 channel 上漂后失守
+      - name: 安装最低支持工具链
+        run: rustup toolchain install 1.98.1 --profile minimal
+      - name: 最低支持版本对核心库的编译检查
+        run: cargo +1.98.1 check --locked -p liannu

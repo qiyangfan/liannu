@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BigQuery 裁判的运行依赖：只有 zetasql-client，run.sh 用 dependency:copy-dependencies 把它和传递依赖取到
+     ${LIANNU_JUDGE_WORK}/work-zeta/lib/，随后把 protobuf 的两个包换成 4.29.0（也在 run.sh 里）。
+
+     为什么 protobuf 要换：zetasql-client 2025.12.1 的 pom 写的是 3.19.3，但它的字节码是按 4.29.0 生成的
+     （类里有 RuntimeVersion.validateProtobufGencodeVersion(…, 4, 29, 0, …)），用 3.19.3 起不来。
+     不在这个 pom 里直接声明 4.29.0 的原因：直接声明会让 Maven 按 4.29.0 的依赖关系重新解析整棵树，
+     别的包跟着变（实测少了 gson-2.8.6、j2objc-annotations 从 1.3 变成 3.0.0）。只换这两个 jar、其余不动，
+     才和跑出 53 条裁定时所用的依赖目录完全一致。
+
+     这个 pom 不负责：修补包（tools/pom.xml 与 tools/build_patches.sh）、本地库包（按运行平台另取，见 run.sh）。 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>tmp.liannu</groupId>
+  <artifactId>bigquery-judge</artifactId>
+  <version>1.0</version>
+  <packaging>pom</packaging>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.google.zetasql</groupId>
+      <artifactId>zetasql-client</artifactId>
+      <version>2025.12.1</version>
+    </dependency>
+  </dependencies>
+</project>

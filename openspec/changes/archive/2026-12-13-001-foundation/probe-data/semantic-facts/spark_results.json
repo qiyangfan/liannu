@@ -1,0 +1,101 @@
+[ {
+  "key" : "group_alias",
+  "verdict" : "接受",
+  "detail" : "",
+  "version" : "4.3.0"
+}, {
+  "key" : "group_ordinal",
+  "verdict" : "接受",
+  "detail" : "",
+  "version" : "4.3.0"
+}, {
+  "key" : "group_same_expr",
+  "verdict" : "接受",
+  "detail" : "",
+  "version" : "4.3.0"
+}, {
+  "key" : "group_non_selected",
+  "verdict" : "接受",
+  "detail" : "",
+  "version" : "4.3.0"
+}, {
+  "key" : "select_ungrouped",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"y\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(y)\" if you do no",
+  "version" : "4.3.0"
+}, {
+  "key" : "fd_pk",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"x\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(x)\" if you do no",
+  "version" : "4.3.0"
+}, {
+  "key" : "order_alias",
+  "verdict" : "接受",
+  "detail" : "",
+  "version" : "4.3.0"
+}, {
+  "key" : "order_ordinal",
+  "verdict" : "接受",
+  "detail" : "",
+  "version" : "4.3.0"
+}, {
+  "key" : "distinct_order_non_selected",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `y` cannot be resolved. Did you mean one of the following? [`x`]. SQLSTATE: 42703; line 1 pos 34; 'Sort ['y ASC NULLS FIRST], true +- Distinct    +- Pro",
+  "version" : "4.3.0"
+}, {
+  "key" : "having_agg_no_group",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [MISSING_GROUP_BY] The query does not include a GROUP BY clause. Add GROUP BY or turn it into the window functions using OVER clauses. SQLSTATE: 42803; line 1 pos 0; Project [x#87] +- Filter (count(1)#92L > cast(1 as bigint))    +- Aggregat",
+  "version" : "4.3.0"
+}, {
+  "key" : "having_nonagg_no_group",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [MISSING_GROUP_BY] The query does not include a GROUP BY clause. Add GROUP BY or turn it into the window functions using OVER clauses. SQLSTATE: 42803; line 1 pos 0; Filter (x#97 > 1) +- Aggregate [x#97]    +- SubqueryAlias t       +- View ",
+  "version" : "4.3.0"
+}, {
+  "key" : "where_alias_input_absent",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `z` cannot be resolved. Did you mean one of the following? [`a`, `x`, `y`, `pk`]. SQLSTATE: 42703; line 1 pos 31; 'Project [('x + 1) AS z#101] +- 'Filte",
+  "version" : "4.3.0"
+}, {
+  "key" : "having_alias",
+  "verdict" : "接受",
+  "detail" : "",
+  "version" : "4.3.0"
+}, {
+  "key" : "group_alias_input_conflict",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"x\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(x)\" if you do no",
+  "version" : "4.3.0"
+}, {
+  "key" : "union_col_count",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [NUM_COLUMNS_MISMATCH] UNION can only be performed on inputs with the same number of columns, but the first input has 1 columns and the second input has 2 columns. SQLSTATE: 42826; line 1 pos 0; 'Distinct +- 'Union false, false    :- Projec",
+  "version" : "4.3.0"
+}, {
+  "key" : "fd_join",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"x\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(x)\" if you do no",
+  "version" : "4.3.0"
+}, {
+  "key" : "fd_subquery",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"x\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(x)\" if you do no",
+  "version" : "4.3.0"
+}, {
+  "key" : "where_alias_input_exists",
+  "verdict" : "接受",
+  "detail" : "",
+  "version" : "4.3.0"
+}, {
+  "key" : "group_alias_input_conflict_single",
+  "verdict" : "拒绝",
+  "detail" : "ExtendedAnalysisException: [MISSING_AGGREGATION] The non-aggregating expression \"x\" is based on columns which are not participating in the GROUP BY clause. Add the columns or the expression to the GROUP BY, aggregate the expression, or use \"any_value(x)\" if you do no",
+  "version" : "4.3.0"
+}, {
+  "key" : "order_alias_input_conflict",
+  "verdict" : "接受",
+  "detail" : "",
+  "version" : "4.3.0"
+} ]

@@ -1,0 +1,240 @@
+# ADR-0070 工程基线：门禁对齐、MSRV 与全量评审批次
+
+> 本篇按域并入原 ADR-0070~0073 共 4 篇（2026-12-14 合并；原始分篇内容见 git 历史）。
+> 状态：已接受　日期：2026-12-13
+
+## ADR-0070 质量门禁对齐 longzhong 基线
+
+状态：已接受　日期：2026-12-13
+
+## 决策
+
+按 `longzhong/QUALITY-BASELINE.md`（六仓实测基线）对齐 CI 与仓库卫生：
+
+1. Actions 全量钉 commit SHA（六仓统一 SHA）：`actions/checkout` v7（运行时 node24，
+   消除 Node 20 弃用告警）、`Swatinem/rust-cache` v2；自持凭据关闭
+   （`persist-credentials: false`，工作流无推送需求）。
+2. CI 工具链以 `rust-toolchain.toml` 为唯一版本来源（含组件），消除 gates 作业的
+   stable 漂移——本地绿即 CI 绿；`dtolnay/rust-toolchain` 退出 CI。min-rust 作业用
+   `cargo +1.96.0` 显式覆盖工具链文件，1.96 钉死不随依赖升级漂移。
+3. 覆盖率门禁落地（兑现 ADR-0060 的口径）：cargo-llvm-cov 0.9.1 行覆盖，
+   回归下限 71 = 实测 71.31%（2026-12-13）向下取整，只升不降；
+   负向验收已做（`--fail-under-lines 100` 非零退出）。
+4. cargo-machete 0.10.1 进门禁；扫描面限定 `crates/`（openspec 归档里的 probe 残件是
+   冻结历史，不参与门禁）；据此移除两处真实未使用依赖（`liannu` 的 thiserror、
+   `liannu-c` 的 serde_json）；CI 里安装的工具一律 `cargo install --locked --version` 钉死。
+5. `.editorconfig` 入库（muniu 式：编辑器提示层，不在 CI 强制）。
+
+## 影响
+
+- ci.yml（新增 coverage 作业）、supply-chain.yml、rust-toolchain.toml、AGENTS.md
+  （门禁命令与 CI 同源）、.editorconfig、crates/liannu 与 crates/liannu-c 的
+  Cargo.toml（未使用依赖移除，随锁文件更新）。
+- Dependabot 的 checkout v4→v7 与 dtolnay 1.96→1.120 两个 PR 被本变更取代
+  （后者后经核实其 CI 红因是 1.120 并非真实发行版——见 ADR-0071，
+  MSRV 已升至真实最新稳定版 1.98.1）。
+- 测试仓库 liannu-ci-test 的组合动作与工作流同步钉版。
+
+## ADR-0071 最低支持版本升级 1.96 → 1.98.1
+
+状态：已接受　日期：2026-12-13
+
+## 决策
+
+owner 指令升级最低支持版本（针对 Dependabot 提的 dtolnay/rust-toolchain 1.96→1.120）。
+核实结果：**1.120.0 不是真实发行版**——static.rust-lang.org 无该 channel 清单（404），
+本地 stable 为 1.98.1（2026-09-01）；dtolnay 仓存在 1.120.0 分支（2026-12-10 创建），
+Dependabot 据此开 PR，但工具链装不上，该 PR 的 min-rust 作业 4 秒即红。
+ADR-0070「按门禁语义不合并」的判断有误（红因是版本不存在），已就地更正。
+
+据此：最低支持版本升到**真实最新稳定版 1.98.1**（随尚未发布的首个主版本 2.0.0 走）。
+落地面：
+
+- 5 个 crate 的 `rust-version = "1.98.1"`；
+- rust-toolchain.toml channel = 1.98.1——cargo 对 rust-version 高于当前工具链是硬错误，
+  channel 不得低于 MSRV，构建工具链与 MSRV 由此同源；
+- CI min-rust 作业 `cargo +1.98.1 check`（显式下限；现阶段与 gates 同版本，channel
+  未来上漂时它仍是执法点）；
+- AGENTS.md / README / project.md（宪法该条就地更新并保留历史过程）同步。
+
+## 影响
+
+- 1.98.1 一直是本仓开发工具链，fmt / clippy / test / wasm 全绿（本轮复测）；
+  覆盖率下限 71 不变。
+- 变更日志尚不存在（发布未授权）：MSRV 理由已记录在本 ADR 与 docs/release-auth-log.md，
+  变更日志条目随首次发布一并写出。
+- Dependabot 的 dtolnay 1.96→1.120 PR（已关闭）指向不存在的版本，其诉求由本决策以
+  真实版本落地。
+
+## ADR-0072 架构门禁机器化与解析器映射归位
+
+状态：已接受　日期：2026-12-13
+
+## 决策
+
+全量代码评审的两项结构性修复：
+
+1. **「约定即测试」落地**：AGENTS.md 写明「规则、策略、报告、scope、方言目录里出现
+   sqlparser 即违规（门禁脚本检查）」，但仓库中并不存在该脚本——宣称的机器门禁不存在。
+   以集成测试落地：crates/liannu/tests/architecture.rs 扫描这五处源码（首个 `#[cfg(test)]`
+   之前的实现段；测试块作为驱动用例允许构造 AST），出现引用即失败。cargo test 即执法。
+2. **`Dialect::parser()` 归位 `parse::parser_for`**：方言目录的实现代码此前通过
+   `Dialect::parser()` 引用 sqlparser 方言类型，违反上述明文边界。映射函数移入 parse/mod.rs，
+   lib.rs 门面 `pub use parse::parser_for;` 单出口；调用点（catalog、parse/gate、format、
+   tests/formatter、rules 同文件测试）同步改写。行为等价（纯函数搬移）。
+
+## 影响
+
+- 对外 Rust API 面：`Dialect::parser()` 移除，等价替代 `liannu::parser_for(dialect)`；
+  版本 2.0.0 尚未发布，无已发布消费者，JSON Schema/CLI/HTTP/C/Python 契约面不受影响。
+- 架构边界从此有机器执法；后续在违规对象清单内新增 sqlparser 引用会被测试拦下。
+
+## ADR-0073 全量代码评审与缺陷修复批次
+
+状态：已接受　日期：2026-12-13
+
+## 决策
+
+owner 指令对**全量代码**（压缩后的单提交工作区）执行评审迭代循环。五个只读评审代理
+分模块逐行审（解析适配 / 规则方言 / 引擎分析 / 报告格式 / 入口周边），主代理逐条溯源
+甄别后集中修复。修复的缺陷类：
+
+1. **P0（4 项）**：CTE 遮蔽用语句级扁平清单（跨作用域同名 CTE 绕过保留表规则，
+   A/B 代理独立复核同款绕过 SQL）；Snowflake `IDENTIFIER('…')` 动态对象名被静默丢弃
+   成空表名（逃过保留表与 schema 规则；Strict 模式空函数路径还触发 expect panic）；
+   C 接口 `liannu_check` 硬编码 Postgres 默认策略（MySQL 引擎漏拦 `LOAD_FILE`）；
+   格式化词流门禁丢弃操作符/逗号/括号/占位符令牌（UPDATE 缺逗号、CTE 体缺括号的
+   非法 SQL 被判「格式化成功」，`--write` 会写回）。
+2. **P1**：FuncMatcher 整串精确匹配（三段以上限定名使点号禁令失效、前缀过度放行）；
+   PolicyDoc 未知字段静默忽略（拼错键让清单失效，加 `deny_unknown_fields`）；
+   authorization::render 不强制 validate 且 Decimal 可产 `--` 注释引导；
+   resolve.rs 派生表双重访问（嵌套 N 层 2^N 遍）且来源不入表、CTE 定义体无独立
+   作用域（归属错表）；Python 门面默认策略回退 postgres；Python 入口 clap 错误抛
+   异常破坏 0/1/2 契约；`liannu_version` 未 NUL 结尾（C 侧越界读）；server 响应经
+   Value 中转按键字母序重排（违反「逐字节一致」）；CLI stdin 路由缺
+   analyze/lineage/explain/format/catalog。
+3. **P2/P3（择要）**：allowed_functions 通配校验缺失；content_scan 漏 Trojan Source
+   的 U+2066–2069；ClickHouse `remote*`/`cluster*` 与 PostgreSQL query_to_xml 族默认
+   清单补项；registry 同名重载取最严格；resolve 多语句作用域基址；semantic/resolved
+   的 offset 假 0 回填；format 选项落地（keyword_case/comma_position）与打印器修复；
+   显式 `--catalog` 失败静默；语料工具覆盖防护；pyo3 异常映射遗漏；死代码清理。
+
+## 机器执法与语料
+
+- 新增 `crates/liannu/tests/architecture.rs`：规则/策略/报告/scope/方言目录实现段
+  的 sqlparser 引用扫描（AGENTS.md 宣称的门禁落地）；`Dialect::parser()` 归位
+  `parse::parser_for`（ADR-0072）。
+- 新码 `DYNAMIC_NAME`（拦截级，family 9）；对抗语料新增 adv_088~093 六条，
+  对应上述安全修复。
+- `expected.jsonl` 经官方生成器 `gen_corpus` 重生成：59 条差异**全部为 location
+  补全**（CharMap 修复 token 终止于 EOF 的排他位置），verdict/code/message/params
+  逐条核验零变化；总语料 1979 条。
+
+## 登记（本轮不做，属持续项）
+
+- C ABI 对归档规格的全量符合（16 函数、长度输入、16 MiB 上限、cbindgen 头、Miri）；
+- formatter 的 `--check` 差异明细、逐语句 `--json`、`--range-*`、`--placeholder`、
+  多文件 `--write`；HTTP 边车的规格全集端点；
+- profile 的 join_graph 边收集（文档已标注初版恒空）；content-scan 的标签字符与
+  控制字符全集；规则 findings 的语句归属（现硬编码 0）；
+- Policy/Engine 方言不匹配的库层检测（入口已由 `Engine::dialect()` 消除）；
+- gen_registry_pg 的逐字节再生测试与计数注入（需归档 pg_proc.dat）。
+
+## 修订（同日二次评审）
+
+提交 c0fb1ee 后按循环执行「再次评审」：专项代理核查修复本身，发现 9 项新问题并全部修复：
+
+- **N1（P0）**：adapt 的 CTE 作用域栈把 `main_table` 的分类一并清空——guard 对 CTE 主表的
+  DERIVED_TABLE 拒绝（对抗评审缺陷 2）全面失效，且曾被本文件的「59 条纯 location 补全」
+  表述掩盖（第二轮 expected 重生成的 68 条 main_table 形态变化当时未逐字段甄别）。
+  修复：main_table 改为遍历期内按「每层查询各自的首个 Table 因子」捕获（根查询槽保留到
+  build_model 读取）；新增 engine_e2e 的 CTE 主表拒绝用例；expected 重生成改用逐字段
+  甄别脚本核验（第二轮：76 条差异=68 条 main_table CTE 分类恢复 + 12 条 resolve 归属修正，
+  verdict/code 零变化）。
+- **N2/N3（P1）**：resolve 的「下一个 Query 即定义体」消费机制在多 CTE 与嵌套 WITH 上
+  失效——resolve 与 adapt 均改为**节点指针精确匹配**（注册 with.cte_tables[i].query 的
+  地址，遍历到达同址才消费），子查询永不误消费。
+- **R1（残留）**：同 WITH 列表内「先定义可见、后定义不可见」——别名在各自定义体开始时
+  才入栈（adapt 与 resolve 一致）。
+- **R2（诚实修正）**：authorization::render 强制 validate、Decimal 禁 `--`、qualifier
+  纯标识符校验、绑定侧 Decimal 同校验——第一轮声称已修实际未落地，本轮补齐
+  （Subject 属性名为绑定查找键、永不进 SQL 文本，放宽为非空校验）。
+- **N4–N9（P2/P3）**：policy show-default 文本路径重复行、format 语句终止符按令牌判定
+  （注释以 `;` 结尾不再伪造分号）、FuncMatcher 放行侧恢复精确比对（后缀锚定只用于
+  拒绝侧）、CharMap EOF 特判去字节/字符混用、profile CTE 过滤折叠、cte_scope_of 按
+  祖先链可见性取定义。
+
+## 修订二（同日第三轮验证）
+
+对第二轮修复 diff 的专项验证发现 2 项 P1 并修复：
+
+- **缺陷 2（fail-open）**：main_table 语义漂移——「每层槽位」实现下，首因子为
+  派生表/UNNEST/嵌套 JOIN 的查询，其后续普通表因子会把槽填上（`FROM (SELECT …) d
+  JOIN t2` 的 main 从 None 变 t2），guard 的 DERIVED_TABLE 拒绝（对抗评审缺陷 2）
+  重开。修复：主剥离链（spine）语义——链上首个因子定格（Table → 候选；派生表等
+  → 锁定 None，后续因子不得顶替）；括号剥离追随有效查询体，CTE 定义体/集合分支
+  不在链上。engine_e2e 的派生表拒绝矩阵覆盖；新增 adapt 回归测试。
+- **缺陷 1（误拒方向）**：CTE 定义体的 pending 队列是全局 FIFO，注册顺序（列表序）
+  与消费顺序（树的先序）相反——定义体内嵌 WITH 且同列表有后续兄弟时，内层别名
+  永不注册（合法 CTE 引用被误判真表）。修复：定义体的注册插到队首（树的先序），
+  adapt 与 resolve 一致；新增 adapt 回归测试。
+- 预期重生成（第四轮）：24 条差异全部为 main_table（None 锁定 / CTE 恢复 / 真值
+  归属），verdict/code 零变化。
+
+## 修订三（同日第四轮验证）
+
+对第三轮修复 diff 的专项验证发现 2 项并修复：
+
+- **缺陷 1（fail-open，本批次最深的坑）**：主剥离链把「父在链上」误当「自己是父的有效
+  查询体」——投影/EXISTS 位置的子查询先于根 FROM 被访问，抢占 main_table（14 条语料
+  main 漂移，`SELECT EXISTS (SELECT 1 FROM u)` 的 main 从 None 变 u，guard 的
+  ScopeNotApplied 拒绝被绕开；guard 产物 qualifier 也会用到漂移名）。修复：剥离链改为
+  **指针交接**——on_spine 查询的有效查询体是内层 Query 时交接其节点指针，表达式位置的
+  子查询不在交接清单里；根查询恒在链上。新增 adapt 回归测试两条。
+- **缺陷 2（修复不完整 + ADR 失实）**：三次评审缺陷 1 只修了 adapt 的队首插入，
+  resolve 未同步——修订二「adapt 与 resolve 一致」的表述失实。已同步；新增
+  query_understanding 回归测试（嵌套 CTE 的归属：内层 x、外层 a）。
+- 预期重生成（第五轮）：76 条差异全部为 main_table 恢复真值（含第四轮指认的
+  sqlite_052、duckdb_051 两个漂移样本），verdict/code 零变化。
+- 遗留注记：Decimal 校验拒绝 `.5`/`1.`（合法字面量）——fail-closed 过严方向，
+  登记不改。
+
+## 修订四（同日第五轮验证）
+
+对第四轮修复 diff 的专项验证发现 2 项 P1 并修复，同时推翻修订三的部分表述：
+
+- **缺陷 1（死代码）**：剥离链交接（spine_handoff）的 push 条件不可达——
+  `effective_body` 是全递归剥离、永不返回 `SetExpr::Query`，交接链从未建立，
+  括号包裹的有效查询体（`(SELECT * FROM goods)`、双层括号、`WITH + 括号体`）
+  的 main_table 全部丢失（报告契约回归；guard 方向 fail-closed 不变）。
+- **缺陷 2（语义漂移 + 修订三表述失实）**：根集合运算的 main_table 从锁定的
+  None 变为「首分支首表」——62 条语料被钉上错误语义，修订三「76 条恢复真值」
+  的说法不成立（仅 ~14 条是真值恢复）。verdict/code 确实零变化（逐条核验）。
+- **修复（结构性简化）**：放弃遍历期捕获的三套机制（first_table 槽位 / spine
+  交接 / 根查询判定），恢复 fd8da71 的原始计算结构（first_from_factor +
+  effective_body 剥离），CTE 命中改用**根 WITH 别名的专用快照**
+  （root_cte_names，不随作用域栈截断——主 FROM 在根作用域，只看根层名字）。
+  新增回归测试：括号根三种形态、集合运算根两种形态、原 CTE/派生表锁定各保留。
+- 预期重生成（第六轮）：62 条差异全部为集合运算根 main_table 恢复 None，
+  verdict/code 零变化。此轮同时证明：第二轮的 expected.jsonl 整包回填确实把
+  集合运算的漂移值一并固化过，逐字段甄别脚本自此成为重生成的固定步骤。
+
+## 修订四（同日第五轮验证）
+
+对第四轮修复 diff 的专项验证发现 2 项 P1 并修复，同时推翻修订三的部分表述：
+
+- **缺陷 1（死代码）**：剥离链交接（spine_handoff）的 push 条件不可达——
+  `effective_body` 是全递归剥离、永不返回 `SetExpr::Query`，交接链从未建立，
+  括号包裹的有效查询体（`(SELECT * FROM goods)`、双层括号、`WITH + 括号体`）
+  的 main_table 全部丢失（报告契约回归；guard 方向 fail-closed 不变）。
+- **缺陷 2（语义漂移 + 修订三表述失实）**：根集合运算的 main_table 从锁定的
+  None 变为「首分支首表」——62 条语料被钉上错误语义，修订三「76 条恢复真值」
+  的说法不成立（仅 ~14 条是真值恢复）。verdict/code 确实零变化（逐条核验）。
+- **修复（结构性简化）**：放弃遍历期捕获的三套机制（first_table 槽位 / spine
+  交接 / 根查询判定），恢复 fd8da71 的原始计算结构（first_from_factor +
+  effective_body 剥离），CTE 命中改用**根 WITH 别名的专用快照**
+  （root_cte_names，不随作用域栈截断——主 FROM 在根作用域，只看根层名字）。
+  新增回归测试：括号根三种形态、集合运算根两种形态、原 CTE/派生表锁定各保留。
+- 预期重生成（第六轮）：62 条差异全部为集合运算根 main_table 恢复 None，
+  verdict/code 零变化。此轮同时证明：第二轮的 expected.jsonl 整包回填确实把
+  集合运算的漂移值一并固化过，逐字段甄别脚本自此成为重生成的固定步骤。

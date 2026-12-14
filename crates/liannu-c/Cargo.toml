@@ -1,0 +1,15 @@
+[package]
+name = "liannu-c"
+description = "连弩 C 接口：句柄、JSON 进出、七种错误码（唯一含 unsafe 的 crate；不变量见源码注释）"
+rust-version = "1.98.1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "liannu_c"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+liannu = { path = "../liannu", version = "2.0.0" }

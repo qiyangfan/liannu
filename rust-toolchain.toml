@@ -1,0 +1,6 @@
+[toolchain]
+# 锁定本仓构建用的工具链；最低支持版本（1.98.1，ADR-0071）由持续集成 min-rust 单独检查。
+# 持续集成以本文件为唯一版本来源（含组件），与本地同源、避免 stable 漂移（ADR-0070）。
+channel = "1.98.1"
+components = ["rustfmt", "clippy", "llvm-tools-preview"]
+profile = "minimal"

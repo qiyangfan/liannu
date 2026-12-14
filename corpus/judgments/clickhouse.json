@@ -1,0 +1,558 @@
+{
+ "judge": "chdb 4.5.1 formatQuery，错误码 62",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": false,
+ "judgments": {
+  "adv_069": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "adv_070": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_014": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_025": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_035": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_036": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_037": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_038": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_039": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_040": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_041": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_042": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_043": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_044": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_045": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_046": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_047": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_048": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_049": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_050": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_051": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_052": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_053": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_054": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_055": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_056": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_057": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_058": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_059": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_060": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_061": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_062": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_063": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_064": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_065": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_066": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_067": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_068": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_069": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_070": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_071": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_072": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_073": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_074": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_075": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_076": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_077": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "clickhouse_078": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_079": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_080": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_081": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_082": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_083": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_084": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_085": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_086": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_087": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_088": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_089": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_090": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_091": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_092": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_093": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_094": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_095": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_096": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_097": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_098": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_099": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_100": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_101": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_102": {
+   "syntax": "invalid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_103": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_104": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_105": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_106": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "clickhouse_107": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

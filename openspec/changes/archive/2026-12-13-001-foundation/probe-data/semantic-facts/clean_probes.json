@@ -1,0 +1,47 @@
+{
+ "SQLite 3.53.2": {
+  "A 无分组、HAVING 里只有聚合、选择列表也只有聚合": "接受",
+  "B 有分组、HAVING 里只有聚合（对照）": "接受",
+  "C ORDER BY 序号越界": "拒绝：1st ORDER BY term out of range - should be between 1 and 1",
+  "D GROUP BY 序号越界": "拒绝：1st GROUP BY term out of range - should be between 1 and 1",
+  "E GROUP BY 序号在范围内": "接受",
+  "F 无分组、HAVING 里是非聚合列": "拒绝：HAVING clause on a non-aggregate query",
+  "G DISTINCT 后按不在选择列表里的列排序": "接受",
+  "H WHERE 里用输出别名": "接受",
+  "I HAVING 里用输出别名": "接受",
+  "J GROUP BY 里用输出别名": "接受",
+  "K 名字两义时分组按输入列": "接受",
+  "L 选择列表有未分组的列": "接受",
+  "M 主键函数依赖": "接受"
+ },
+ "DuckDB 2.0.1": {
+  "A 无分组、HAVING 里只有聚合、选择列表也只有聚合": "接受",
+  "B 有分组、HAVING 里只有聚合（对照）": "接受",
+  "C ORDER BY 序号越界": "拒绝：Binder Error: ORDER term out of range - should be between 1 ",
+  "D GROUP BY 序号越界": "拒绝：Binder Error: GROUP BY term out of range - should be between",
+  "E GROUP BY 序号在范围内": "拒绝：Binder Error: column \"y\" must appear in the GROUP BY clause ",
+  "F 无分组、HAVING 里是非聚合列": "拒绝：Binder Error: column \"x\" must appear in the GROUP BY clause ",
+  "G DISTINCT 后按不在选择列表里的列排序": "接受",
+  "H WHERE 里用输出别名": "接受",
+  "I HAVING 里用输出别名": "接受",
+  "J GROUP BY 里用输出别名": "接受",
+  "K 名字两义时分组按输入列": "拒绝：Binder Error: column \"x\" must appear in the GROUP BY clause ",
+  "L 选择列表有未分组的列": "拒绝：Binder Error: column \"y\" must appear in the GROUP BY clause ",
+  "M 主键函数依赖": "拒绝：Binder Error: column \"x\" must appear in the GROUP BY clause "
+ },
+ "ClickHouse（chdb 4.5.1）": {
+  "A 无分组、HAVING 里只有聚合、选择列表也只有聚合": "接受",
+  "B 有分组、HAVING 里只有聚合（对照）": "接受",
+  "C ORDER BY 序号越界": "拒绝：Code: 36. DB::Exception: Positional argument number 3 is out",
+  "D GROUP BY 序号越界": "拒绝：Code: 36. DB::Exception: Positional argument number 3 is out",
+  "E GROUP BY 序号在范围内": "拒绝：Code: 215. DB::Exception: Column 'default.t.y' is not under ",
+  "F 无分组、HAVING 里是非聚合列": "接受",
+  "G DISTINCT 后按不在选择列表里的列排序": "接受",
+  "H WHERE 里用输出别名": "接受",
+  "I HAVING 里用输出别名": "接受",
+  "J GROUP BY 里用输出别名": "接受",
+  "K 名字两义时分组按输入列": "拒绝：Code: 179. DB::Exception: Multiple expressions y AS y and x ",
+  "L 选择列表有未分组的列": "拒绝：Code: 215. DB::Exception: Column 'default.t.y' is not under ",
+  "M 主键函数依赖": "拒绝：Code: 215. DB::Exception: Column 'default.t.x' is not under "
+ }
+}

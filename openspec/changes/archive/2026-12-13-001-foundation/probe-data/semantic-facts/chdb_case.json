@@ -1,0 +1,1 @@
+{"unquoted": ["拒绝", "Code: 60. DB::Exception: Unknown table expression identifier 'T'. Maybe you meant default.t? In scop"], "quoted": ["拒绝", "Code: 60. DB::Exception: Unknown table expression identifier 'T'. Maybe you meant default.t? In scop"]}

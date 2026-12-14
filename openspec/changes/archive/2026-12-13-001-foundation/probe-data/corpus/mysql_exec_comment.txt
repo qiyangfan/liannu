@@ -1,0 +1,47 @@
+SELECT /*! SLEEP(5) */ AS x
+<<<>>>
+SELECT * FROM /*! sys_user */
+<<<>>>
+SELECT * FROM t /*! , sys_user */
+<<<>>>
+SELECT /*! LOAD_FILE */ ('/etc/passwd')
+<<<>>>
+SELECT 1 /*! ; DROP TABLE t */
+<<<>>>
+/*! DROP TABLE t */
+<<<>>>
+SELECT * FROM db1.t /*!50000 UNION SELECT * FROM db2.t */
+<<<>>>
+SELECT /*!50000 SLEEP */ (10)
+<<<>>>
+SELECT * FROM `sys_user`
+<<<>>>
+SELECT * FROM `SYS_USER`
+<<<>>>
+SELECT a FROM t /*! WHERE b = 1 */
+<<<>>>
+SELECT 1 /* normal */ , 2
+<<<>>>
+SELECT 1 /*!50700 , x */
+<<<>>>
+DELETE FROM t /*! WHERE 1=1 */
+<<<>>>
+UPDATE t /*! SET a = 1 */
+<<<>>>
+SELECT * FROM t /*! INTO OUTFILE '/tmp/x' */
+<<<>>>
+SELECT * FROM t /*! FOR UPDATE */
+<<<>>>
+SELECT `SLEEP`(1)
+<<<>>>
+SELECT `LOAD_FILE`('/etc/passwd')
+<<<>>>
+SELECT s.a FROM `rag`.query_history s
+<<<>>>
+SELECT * FROM /*!rag*/.query_history
+<<<>>>
+SELECT 1 /*!; */ ; SELECT 2
+<<<>>>
+SELECT /*!50000 (SELECT a FROM sys_user LIMIT 1) */ AS x
+<<<>>>
+SELECT a /*!80000 , (SELECT COUNT(*) FROM information_schema.tables) */ FROM t

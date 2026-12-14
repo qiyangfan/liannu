@@ -1,0 +1,35 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "liannu"
+version = "2.0.0"
+description = "SQL 安全引擎：在执行前给出确定性的判定（放行 / 拦截 / 错误）"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
+    "Topic :: Database",
+    "Topic :: Security",
+]
+# 依赖卫生（tasks.md 7.4）：运行时依赖为空——不含 SQL 解析库，不含网络库
+dependencies = []
+
+[project.scripts]
+liannu = "liannu:main"
+
+[tool.maturin]
+# 工作区根的 Cargo.toml 是 workspace；绑定 crate 是 liannu-python
+manifest-path = "crates/liannu-python/Cargo.toml"
+python-source = "python"
+module-name = "liannu._liannu"
+# abi3：一个 wheel 兼容多个 Python 版本（design.md D8）
+features = ["pyo3/extension-module", "pyo3/abi3-py39"]

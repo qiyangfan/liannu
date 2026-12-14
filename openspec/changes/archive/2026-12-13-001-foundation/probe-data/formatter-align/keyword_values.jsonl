@@ -1,0 +1,305 @@
+{"dialect":"postgres","sql":"SELECT \"select\" AS \"from\" FROM \"t\"","words":["select","from"]}
+{"dialect":"postgres","sql":"SELECT COUNT(*) FROM t","words":["COUNT"]}
+{"dialect":"postgres","sql":"SELECT * FROM a JOIN b ON a.id = b.id","words":["id","id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a INNER JOIN b USING (id)","words":["id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a LEFT JOIN b ON a.id = b.id","words":["id","id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a RIGHT OUTER JOIN b ON a.id = b.id","words":["id","id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a FULL JOIN b ON a.id = b.id","words":["id","id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a, b WHERE a.id = b.id","words":["id","id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a JOIN LATERAL (SELECT a.id + x AS y FROM c LIMIT 1) d ON true","words":["id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a LEFT JOIN LATERAL (SELECT x FROM c WHERE c.id = a.id LIMIT 1) d ON true","words":["id","id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a t1 JOIN a t2 ON t1.pid = t2.id","words":["id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a JOIN (VALUES (1, 'x'), (2, 'y')) AS v(id, name) ON a.id = v.id","words":["id","name","id","id"]}
+{"dialect":"postgres","sql":"SELECT * FROM a JOIN UNNEST(ARRAY[1, 2]) AS u(x) ON a.id = u.x","words":["id"]}
+{"dialect":"postgres","sql":"SELECT a, (SELECT MAX(x) FROM c) AS m FROM t","words":["MAX"]}
+{"dialect":"postgres","sql":"SELECT * FROM t WHERE a = (SELECT MAX(x) FROM c)","words":["MAX"]}
+{"dialect":"postgres","sql":"SELECT * FROM t WHERE EXISTS (SELECT 1 FROM c WHERE c.id = t.id)","words":["id","id"]}
+{"dialect":"postgres","sql":"SELECT * FROM t WHERE NOT EXISTS (SELECT 1 FROM c WHERE c.id = t.id)","words":["id","id"]}
+{"dialect":"postgres","sql":"SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b) FROM t","words":["ROW_NUMBER"]}
+{"dialect":"postgres","sql":"SELECT SUM(x) OVER (PARTITION BY a) FROM t","words":["SUM"]}
+{"dialect":"postgres","sql":"SELECT SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"postgres","sql":"SELECT SUM(x) OVER (ORDER BY id RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"postgres","sql":"SELECT SUM(x) OVER (ORDER BY id GROUPS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM t","words":["SUM","id"]}
+{"dialect":"postgres","sql":"SELECT SUM(x) OVER w, AVG(x) OVER (w ORDER BY id) FROM t WINDOW w AS (PARTITION BY a)","words":["SUM","AVG","id"]}
+{"dialect":"postgres","sql":"SELECT COUNT(*) FILTER (WHERE a > 0) OVER (PARTITION BY b) FROM t","words":["COUNT"]}
+{"dialect":"postgres","sql":"SELECT LAG(x, 1, 0) OVER (ORDER BY id), LEAD(x) OVER (ORDER BY id) FROM t","words":["LAG","id","LEAD","id"]}
+{"dialect":"postgres","sql":"SELECT NTH_VALUE(x, 2) OVER (ORDER BY id) FROM t","words":["NTH_VALUE","id"]}
+{"dialect":"postgres","sql":"SELECT NTILE(4) OVER (ORDER BY x) FROM t","words":["NTILE"]}
+{"dialect":"postgres","sql":"SELECT CUME_DIST() OVER (ORDER BY x), PERCENT_RANK() OVER (ORDER BY x) FROM t","words":["CUME_DIST","PERCENT_RANK"]}
+{"dialect":"postgres","sql":"SELECT SUM(x) OVER () FROM t","words":["SUM"]}
+{"dialect":"postgres","sql":"SELECT FIRST_VALUE(x) OVER w FROM t WINDOW w AS (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)","words":["FIRST_VALUE","id"]}
+{"dialect":"postgres","sql":"SELECT COUNT(DISTINCT a) FROM t","words":["COUNT"]}
+{"dialect":"postgres","sql":"SELECT COUNT(*) FILTER (WHERE a > 0) FROM t","words":["COUNT"]}
+{"dialect":"postgres","sql":"SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x) FROM t","words":["PERCENTILE_CONT"]}
+{"dialect":"postgres","sql":"SELECT MODE() WITHIN GROUP (ORDER BY x) FROM t","words":["MODE"]}
+{"dialect":"postgres","sql":"SELECT a, b, SUM(x) FROM t GROUP BY GROUPING SETS ((a), (b), ())","words":["SUM"]}
+{"dialect":"postgres","sql":"SELECT a, b, SUM(x) FROM t GROUP BY CUBE (a, b)","words":["SUM"]}
+{"dialect":"postgres","sql":"SELECT a, b, SUM(x) FROM t GROUP BY ROLLUP (a, b)","words":["SUM"]}
+{"dialect":"postgres","sql":"SELECT a, GROUPING(a), SUM(x) FROM t GROUP BY a","words":["GROUPING","SUM"]}
+{"dialect":"postgres","sql":"SELECT a, b, COUNT(*) FROM t GROUP BY a, b HAVING COUNT(*) > 1","words":["COUNT","COUNT"]}
+{"dialect":"postgres","sql":"SELECT BOOL_AND(x), EVERY(x), VAR_POP(x), STDDEV_SAMP(x) FROM t","words":["EVERY","VAR_POP","STDDEV_SAMP"]}
+{"dialect":"postgres","sql":"SELECT a, RANK() OVER (PARTITION BY b ORDER BY x) FROM t","words":["RANK"]}
+{"dialect":"postgres","sql":"SELECT * FROM regexp_matches('a b', '(\\w)', 'g') AS m(match)","words":["match"]}
+{"dialect":"postgres","sql":"SELECT unnest(ARRAY[1, 2])","words":["unnest"]}
+{"dialect":"postgres","sql":"SELECT * FROM information_schema.columns WHERE table_name = 't'","words":["columns"]}
+{"dialect":"postgres","sql":"SELECT ARRAY(SELECT x FROM c ORDER BY x) FROM t","words":["ARRAY"]}
+{"dialect":"postgres","sql":"SELECT arr[1], arr[1:2], arr[1][2], arr[LOWER(arr):UPPER(arr)] FROM t","words":["LOWER","UPPER"]}
+{"dialect":"postgres","sql":"SELECT ROW(1, 'a')","words":["ROW"]}
+{"dialect":"postgres","sql":"SELECT 1 AS int, 'a' AS text, NULL AS nothing, TRUE","words":["int","text","nothing"]}
+{"dialect":"postgres","sql":"SELECT current_timestamp(3), localtime(0), localtimestamp(6)","words":["current_timestamp","localtime","localtimestamp"]}
+{"dialect":"postgres","sql":"SELECT CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP, LOCALTIME, LOCALTIMESTAMP","words":["CURRENT_DATE","CURRENT_TIME","CURRENT_TIMESTAMP","LOCALTIME","LOCALTIMESTAMP"]}
+{"dialect":"postgres","sql":"SELECT CURRENT_USER, SESSION_USER, USER, CURRENT_ROLE, CURRENT_CATALOG, CURRENT_SCHEMA","words":["CURRENT_USER","SESSION_USER","USER","CURRENT_ROLE","CURRENT_CATALOG","CURRENT_SCHEMA"]}
+{"dialect":"postgres","sql":"SELECT xmlforest(id AS \"id\", name AS \"name\") FROM t","words":["id","id","name","name"]}
+{"dialect":"postgres","sql":"SELECT timezone('UTC', ts), justify_days(interval '40 days'), age(ts, ts2) FROM t","words":["timezone"]}
+{"dialect":"postgres","sql":"SELECT make_date(2026, 1, 1), make_interval(days => 1)","words":["days"]}
+{"dialect":"postgres","sql":"SELECT array_position(ARRAY[1, 2], 2), array_remove(ARRAY[1, 2], 1), cardinality(ARRAY[1]), trim_array(ARRAY[1, 2], 1), array_shuffle(ARRAY[1, 2]) FROM t","words":["cardinality","trim_array"]}
+{"dialect":"postgres","sql":"SELECT COALESCE(a, b), GREATEST(1, 2), LEAST(1, 2), NULLIF(a, b) FROM t","words":["COALESCE","LEAST","NULLIF"]}
+{"dialect":"postgres","sql":"SELECT version(), current_setting('work_mem'), pg_backend_pid()","words":["version"]}
+{"dialect":"postgres","sql":"SELECT t.a, count(*) FROM t GROUP BY t.a ORDER BY count(*) DESC NULLS LAST","words":["count","count"]}
+{"dialect":"postgres","sql":"SELECT a AS \"total\", SUM(x) * 1.1 AS \"vat incl.\" FROM t GROUP BY a","words":["SUM"]}
+{"dialect":"postgres","sql":"SELECT x, count(*) AS n FROM t GROUP BY x HAVING count(*) > 1 ORDER BY n DESC LIMIT 10","words":["count","count"]}
+{"dialect":"postgres","sql":"SELECT coalesce(SUM(x), 0) AS total FROM t WHERE ts >= date_trunc('month', now())","words":["coalesce","SUM"]}
+{"dialect":"postgres","sql":"SELECT a, RANK() OVER (ORDER BY SUM(x) DESC) FROM t GROUP BY a","words":["RANK","SUM"]}
+{"dialect":"postgres","sql":"SELECT * FROM (SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c DESC) AS rn FROM t) x WHERE x.rn = 1","words":["ROW_NUMBER"]}
+{"dialect":"postgres","sql":"MERGE INTO u USING s ON u.id = s.id WHEN NOT MATCHED THEN INSERT VALUES (s.id)","words":["id","id"]}
+{"dialect":"postgres","sql":"SELECT * FROM information_schema.tables","words":["tables"]}
+{"dialect":"postgres","sql":"SELECT setting FROM pg_settings WHERE name = 'data_directory'","words":["name"]}
+{"dialect":"mysql","sql":"SELECT * FROM ONLY t","words":["ONLY"]}
+{"dialect":"mysql","sql":"SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b DESC) FROM t","words":["ROW_NUMBER"]}
+{"dialect":"mysql","sql":"SELECT SUM(x) OVER (w) FROM t WINDOW w AS (PARTITION BY a)","words":["SUM"]}
+{"dialect":"mysql","sql":"SELECT SUM(x) OVER (PARTITION BY a ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"mysql","sql":"SELECT SUM(x) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) FROM t","words":["SUM","id"]}
+{"dialect":"mysql","sql":"SELECT SUM(x) OVER (ORDER BY id GROUPS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM t","words":["SUM","id"]}
+{"dialect":"mysql","sql":"SELECT SUM(x) OVER (ORDER BY id RANGE BETWEEN INTERVAL 1 DAY PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"mysql","sql":"SELECT SUM(a) OVER () FROM t","words":["SUM"]}
+{"dialect":"mysql","sql":"SELECT LAG(x, 1, 0) OVER (ORDER BY id) FROM t","words":["LAG","id"]}
+{"dialect":"mysql","sql":"SELECT \"abc\" FROM t WHERE name = \"x\"","words":["name"]}
+{"dialect":"mysql","sql":"SELECT TIMESTAMPDIFF(DAY, d1, d2) FROM t","words":["DAY"]}
+{"dialect":"mysql","sql":"SELECT IF(a, b, c), IFNULL(d, 0), NULLIF(a, b) FROM t","words":["IF","NULLIF"]}
+{"dialect":"mysql","sql":"SELECT COALESCE(a, b, c), GREATEST(1, 2), LEAST(1, 2) FROM t","words":["COALESCE","LEAST"]}
+{"dialect":"mysql","sql":"SELECT COUNT(DISTINCT a, b) FROM t","words":["COUNT"]}
+{"dialect":"mysql","sql":"SELECT * FROM information_schema.columns WHERE table_schema = DATABASE()","words":["columns","DATABASE"]}
+{"dialect":"mysql","sql":"UPDATE t1 JOIN t2 ON t1.id = t2.id SET t1.a = t2.b","words":["id","id"]}
+{"dialect":"mysql","sql":"UPDATE t SET a = 1 WHERE id = 2 ORDER BY id LIMIT 10","words":["id","id"]}
+{"dialect":"mysql","sql":"DELETE a FROM t a JOIN s b ON a.id = b.id","words":["id","id"]}
+{"dialect":"mysql","sql":"DELETE t1 FROM t1 LEFT JOIN t2 ON t1.id = t2.id WHERE t2.id IS NULL","words":["id","id","id"]}
+{"dialect":"mysql","sql":"DELETE FROM t WHERE id IN (SELECT id FROM s) ORDER BY id LIMIT 100","words":["id","id","id"]}
+{"dialect":"mysql","sql":"INSERT INTO t (a, b) VALUES (1, 'x') ON DUPLICATE KEY UPDATE b = VALUES(b), c = c + 1","words":["VALUES"]}
+{"dialect":"mysql","sql":"INSERT INTO t (a, b) VALUES (1, 'x') AS new ON DUPLICATE KEY UPDATE b = new.b","words":["new","new"]}
+{"dialect":"mysql","sql":"SELECT * FROM t1 LEFT JOIN t2 USING (id) CROSS JOIN t3 NATURAL JOIN t4","words":["id"]}
+{"dialect":"oracle","sql":"SELECT * FROM t a, u b WHERE a.id = b.id(+)","words":["id","id"]}
+{"dialect":"oracle","sql":"SELECT * FROM t a, u b WHERE a.id(+) = b.id","words":["id","id"]}
+{"dialect":"oracle","sql":"SELECT level, name FROM emp START WITH mgr IS NULL CONNECT BY PRIOR id = mgr","words":["level","name","id"]}
+{"dialect":"oracle","sql":"SELECT SYS_CONNECT_BY_PATH(name, '/') FROM emp START WITH id = 1 CONNECT BY PRIOR id = mgr","words":["name","id","id"]}
+{"dialect":"oracle","sql":"SELECT * FROM emp CONNECT BY NOCYCLE PRIOR id = mgr","words":["id"]}
+{"dialect":"oracle","sql":"SELECT * FROM (SELECT a, ROW_NUMBER() OVER (ORDER BY b) rn FROM t) WHERE rn <= 10","words":["ROW_NUMBER"]}
+{"dialect":"oracle","sql":"SELECT deptno, LISTAGG(name, ',') WITHIN GROUP (ORDER BY name) FROM emp GROUP BY deptno","words":["name","name"]}
+{"dialect":"oracle","sql":"SELECT NVL(a, 0), NVL2(a, 1, 0), DECODE(a, 1, 'x', 'y'), COALESCE(a, b) FROM t","words":["COALESCE"]}
+{"dialect":"oracle","sql":"SELECT TO_CHAR(d, 'YYYY-MM-DD'), TO_DATE('2026-01-01', 'YYYY-MM-DD'), TRUNC(d, 'MM'), ADD_MONTHS(d, 1), MONTHS_BETWEEN(d1, d2), EXTRACT(YEAR FROM d), SYSTIMESTAMP, CURRENT_DATE FROM dual","words":["CURRENT_DATE"]}
+{"dialect":"oracle","sql":"SELECT * FROM t a JOIN u b ON a.id = b.id","words":["id","id"]}
+{"dialect":"oracle","sql":"SELECT * FROM t a LEFT OUTER JOIN u b ON a.id = b.id","words":["id","id"]}
+{"dialect":"oracle","sql":"SELECT * FROM t a FULL OUTER JOIN u b ON a.id = b.id","words":["id","id"]}
+{"dialect":"oracle","sql":"SELECT * FROM (SELECT a, count(*) n FROM t GROUP BY a) WHERE n > 1","words":["count"]}
+{"dialect":"oracle","sql":"SELECT * FROM all_tables WHERE owner = 'X'","words":["owner"]}
+{"dialect":"oracle","sql":"SELECT COUNT(*) FROM all_tab_columns WHERE table_name = 'T'","words":["COUNT"]}
+{"dialect":"oracle","sql":"SELECT SUM(a) OVER (PARTITION BY b ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t","words":["SUM"]}
+{"dialect":"oracle","sql":"SELECT SUM(a) OVER (PARTITION BY b ORDER BY c RANGE BETWEEN INTERVAL '1' DAY PRECEDING AND CURRENT ROW) FROM t","words":["SUM"]}
+{"dialect":"oracle","sql":"SELECT deptno, SUM(sal) FROM emp GROUP BY deptno HAVING SUM(sal) > 100","words":["SUM","SUM"]}
+{"dialect":"oracle","sql":"SELECT deptno, job, SUM(sal) FROM emp GROUP BY GROUPING SETS ((deptno), (job), ())","words":["SUM"]}
+{"dialect":"oracle","sql":"SELECT deptno, job, SUM(sal) FROM emp GROUP BY CUBE (deptno, job)","words":["SUM"]}
+{"dialect":"oracle","sql":"SELECT deptno, job, SUM(sal) FROM emp GROUP BY ROLLUP (deptno, job)","words":["SUM"]}
+{"dialect":"oracle","sql":"SELECT a, LAG(a) OVER (ORDER BY b), LEAD(a, 1, 0) OVER (ORDER BY b), FIRST_VALUE(a) OVER (ORDER BY b) FROM t","words":["LAG","LEAD","FIRST_VALUE"]}
+{"dialect":"oracle","sql":"SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a) FROM t","words":["PERCENTILE_CONT"]}
+{"dialect":"oracle","sql":"SELECT * FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.id = t.id)","words":["id","id"]}
+{"dialect":"oracle","sql":"SELECT t.a, u.b FROM t, u WHERE t.id = u.id(+)","words":["id","id"]}
+{"dialect":"oracle","sql":"SELECT COUNT(*), SUM(a), MAX(a) FROM t","words":["COUNT","SUM","MAX"]}
+{"dialect":"oracle","sql":"SELECT SUBSTR(a, 1, 2), INSTR(a, 'x'), LENGTH(a), UPPER(a), LOWER(a), REPLACE(a, 'x', 'y'), TRIM(a), LPAD(a, 5, '0'), ROUND(a, 2), MOD(a, 2), FLOOR(a), CEIL(a), ABS(a), POWER(a, 2) FROM t","words":["UPPER","LOWER","REPLACE","MOD"]}
+{"dialect":"oracle","sql":"MERGE INTO t USING s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.a = s.a","words":["id","id"]}
+{"dialect":"oracle","sql":"SELECT name FROM v$database","words":["name"]}
+{"dialect":"mssql","sql":"SELECT * FROM t1 CROSS APPLY (SELECT TOP 1 * FROM t2 WHERE t2.id = t1.id) x","words":["id","id"]}
+{"dialect":"mssql","sql":"SELECT * FROM t1 OUTER APPLY (SELECT TOP 1 * FROM t2 WHERE t2.id = t1.id) x","words":["id","id"]}
+{"dialect":"mssql","sql":"SELECT a, ISNULL(b, 0), IIF(a > 1, 'x', 'y'), COALESCE(a, b) FROM t","words":["COALESCE"]}
+{"dialect":"mssql","sql":"SELECT FORMAT(d, 'yyyy-MM-dd'), DATEADD(day, 1, d), DATEDIFF(day, d1, d2), DATEPART(year, d), DATENAME(month, d), GETDATE(), SYSDATETIME() FROM t","words":["FORMAT","day","day","year","month"]}
+{"dialect":"mssql","sql":"SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c), LAG(a, 1, 0) OVER (ORDER BY c), SUM(a) OVER (ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t","words":["ROW_NUMBER","LAG","SUM"]}
+{"dialect":"mssql","sql":"SELECT * FROM (VALUES (1, 'a'), (2, 'b')) AS v(id, name)","words":["id","name"]}
+{"dialect":"mssql","sql":"SELECT * FROM t WHERE CONTAINS(a, '\"x\"')","words":["CONTAINS"]}
+{"dialect":"mssql","sql":"SELECT * FROM sys.tables","words":["tables"]}
+{"dialect":"mssql","sql":"SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 't'","words":["TABLES"]}
+{"dialect":"mssql","sql":"SELECT j.value, JSON_VALUE(j, '$.a'), JSON_QUERY(j, '$.b') FROM t","words":["value"]}
+{"dialect":"mssql","sql":"SELECT COUNT(*) OVER () AS total, RANK() OVER (ORDER BY a) FROM t","words":["COUNT","RANK"]}
+{"dialect":"mssql","sql":"SELECT * FROM t GROUP BY a HAVING COUNT(*) > 1","words":["COUNT"]}
+{"dialect":"mssql","sql":"SELECT * FROM t1 JOIN t2 ON t1.id = t2.id LEFT JOIN t3 ON t2.x = t3.x","words":["id","id"]}
+{"dialect":"mssql","sql":"SELECT * FROM t1 t1 INNER JOIN t1 t2 ON t1.id = t2.pid","words":["id"]}
+{"dialect":"mssql","sql":"SELECT * FROM t1, t2 WHERE t1.id = t2.id","words":["id","id"]}
+{"dialect":"mssql","sql":"SELECT SUSER_NAME(), USER_NAME(), SYSTEM_USER","words":["SYSTEM_USER"]}
+{"dialect":"mssql","sql":"SELECT name, password_hash FROM sys.sql_logins","words":["name"]}
+{"dialect":"mssql","sql":"MERGE INTO t AS tgt USING s ON tgt.id = s.id WHEN MATCHED THEN UPDATE SET tgt.a = s.a;","words":["id","id"]}
+{"dialect":"sqlite","sql":"SELECT * FROM sqlite_master WHERE type = 'table'","words":["type"]}
+{"dialect":"sqlite","sql":"SELECT name FROM pragma_table_info('t')","words":["name"]}
+{"dialect":"sqlite","sql":"SELECT * FROM json_each('[{\"a\":1}]') WHERE value ->> 'a' = '1'","words":["value"]}
+{"dialect":"sqlite","sql":"SELECT je.value FROM t, json_each(t.j) AS je","words":["value"]}
+{"dialect":"sqlite","sql":"SELECT * FROM main.t","words":["main"]}
+{"dialect":"sqlite","sql":"SELECT * FROM temp.t","words":["temp"]}
+{"dialect":"sqlite","sql":"SELECT group_concat(a, ','), string_agg(a, ','), sum(a) OVER (PARTITION BY b ORDER BY c) FROM t","words":["sum"]}
+{"dialect":"sqlite","sql":"SELECT row_number() OVER (ORDER BY a), lag(a, 1, 0) OVER (ORDER BY a), first_value(a) OVER () FROM t","words":["row_number","lag","first_value"]}
+{"dialect":"sqlite","sql":"SELECT sum(a) OVER (ORDER BY b GROUPS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t","words":["sum"]}
+{"dialect":"sqlite","sql":"SELECT * FROM t1 JOIN t2 USING (id)","words":["id"]}
+{"dialect":"sqlite","sql":"SELECT * FROM t1 LEFT JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"sqlite","sql":"SELECT * FROM t1, t2 WHERE t1.id = t2.id","words":["id","id"]}
+{"dialect":"sqlite","sql":"SELECT * FROM t WHERE id IN (SELECT id FROM u WHERE x > 0)","words":["id","id"]}
+{"dialect":"sqlite","sql":"SELECT (SELECT max(a) FROM u), EXISTS (SELECT 1 FROM u) FROM t","words":["max"]}
+{"dialect":"sqlite","sql":"SELECT * FROM (SELECT a, row_number() OVER (ORDER BY b) AS rn FROM t) WHERE rn = 1","words":["row_number"]}
+{"dialect":"sqlite","sql":"SELECT a, count(*) AS n FROM t GROUP BY a HAVING count(*) > 1","words":["count","count"]}
+{"dialect":"sqlite","sql":"SELECT a, count(*) FILTER (WHERE b > 0) FROM t GROUP BY a","words":["count"]}
+{"dialect":"sqlite","sql":"SELECT * FROM t ORDER BY a COLLATE BINARY DESC","words":["BINARY"]}
+{"dialect":"sqlite","sql":"SELECT a FROM t WHERE rowid = 5","words":["rowid"]}
+{"dialect":"sqlite","sql":"SELECT rowid, a FROM t","words":["rowid"]}
+{"dialect":"sqlite","sql":"SELECT hex(a), random(), randomblob(8), zeroblob(8), last_insert_rowid(), changes(), total_changes(), sqlite_version()","words":["changes"]}
+{"dialect":"sqlite","sql":"SELECT coalesce(a, b), ifnull(a, b), nullif(a, b), max(a, b), min(a, b), abs(a), instr(a, 'x'), replace(a, 'x', 'y'), trim(a), round(a, 2), date('now', '+1 day'), julianday('now') FROM t","words":["coalesce","nullif","max","min","abs","replace","date"]}
+{"dialect":"sqlite","sql":"SELECT * FROM t1 LEFT JOIN (SELECT a, max(b) AS mb FROM t2 GROUP BY a) x ON x.a = t1.a","words":["max","mb"]}
+{"dialect":"sqlite","sql":"SELECT * FROM sqlite_master WHERE sql LIKE '%password%'","words":["sql"]}
+{"dialect":"duckdb","sql":"SELECT a, count(*) FROM t GROUP BY a","words":["count"]}
+{"dialect":"duckdb","sql":"SELECT * FROM range(10)","words":["range"]}
+{"dialect":"duckdb","sql":"SELECT * FROM glob('*.parquet')","words":["glob"]}
+{"dialect":"duckdb","sql":"SELECT * FROM information_schema.tables","words":["tables"]}
+{"dialect":"duckdb","sql":"SELECT current_database(), current_schema()","words":["current_schema"]}
+{"dialect":"duckdb","sql":"SELECT * FROM t, UNNEST(arr) AS u(x)","words":["UNNEST"]}
+{"dialect":"duckdb","sql":"SELECT * FROM t, UNNEST([1, 2]) AS u(x)","words":["UNNEST"]}
+{"dialect":"duckdb","sql":"SELECT unnest([1, 2, 3])","words":["unnest"]}
+{"dialect":"duckdb","sql":"SELECT a, list(b), map([1, 2], ['a', 'b']), struct_pack(x := 1), {'a': 1} FROM t","words":["list","map"]}
+{"dialect":"duckdb","sql":"SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END, COALESCE(a, 0), IFNULL(a, 0), IF(a > 1, 'x', 'y') FROM t","words":["COALESCE","IF"]}
+{"dialect":"duckdb","sql":"SELECT a, count(*) FILTER (WHERE b > 0) FROM t GROUP BY a","words":["count"]}
+{"dialect":"duckdb","sql":"SELECT a, b, sum(c) FROM t GROUP BY GROUPING SETS ((a), (b), ())","words":["sum"]}
+{"dialect":"duckdb","sql":"SELECT a, b, sum(c) FROM t GROUP BY ROLLUP (a, b)","words":["sum"]}
+{"dialect":"duckdb","sql":"SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(id, name)","words":["id","name"]}
+{"dialect":"duckdb","sql":"SELECT (SELECT max(a) FROM u)","words":["max"]}
+{"dialect":"duckdb","sql":"SELECT * FROM query('SELECT 1')","words":["query"]}
+{"dialect":"duckdb","sql":"SELECT COLUMNS('.*a') FROM t","words":["COLUMNS"]}
+{"dialect":"duckdb","sql":"SELECT hash(a), md5(a), sha256(a), uuid(), gen_random_uuid(), random(), now(), current_timestamp, today() FROM t","words":["hash","uuid","current_timestamp"]}
+{"dialect":"duckdb","sql":"SELECT count(*) FROM t WHERE a LIKE '%x%' ESCAPE '\\'","words":["count"]}
+{"dialect":"duckdb","sql":"SELECT * FROM glob('/etc/*')","words":["glob"]}
+{"dialect":"duckdb","sql":"SELECT * FROM query('DROP TABLE u')","words":["query"]}
+{"dialect":"clickhouse","sql":"SELECT a, count() FROM t GROUP BY a","words":["count"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM t FORMAT JSON","words":["JSON"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM t FINAL","words":["FINAL"]}
+{"dialect":"clickhouse","sql":"SELECT number FROM numbers(10)","words":["number"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM system.tables WHERE database = 'default'","words":["system","tables","database"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM system.processes","words":["system"]}
+{"dialect":"clickhouse","sql":"SELECT a, sum(b) OVER (PARTITION BY a ORDER BY c) FROM t","words":["sum"]}
+{"dialect":"clickhouse","sql":"SELECT a, sum(b) OVER (ORDER BY c ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t","words":["sum"]}
+{"dialect":"clickhouse","sql":"SELECT if(a > 1, 'x', 'y'), multiIf(a > 1, 'x', 'y'), coalesce(a, 0), ifNull(a, 0), nullIf(a, 0) FROM t","words":["if","coalesce","nullIf"]}
+{"dialect":"clickhouse","sql":"SELECT dateDiff('day', d1, d2), dateAdd(DAY, 1, d), dateSub(DAY, 1, d), toMonday(d), toStartOfMonth(d) FROM t","words":["DAY","DAY"]}
+{"dialect":"clickhouse","sql":"SELECT tuple(1, 'a'), untuple((1, 2)), tupleElement((1, 2), 1) FROM t","words":["tuple"]}
+{"dialect":"clickhouse","sql":"SELECT sumIf(a, b > 0), countIf(b > 0), any(a), anyLast(a), argMax(a, b) FROM t","words":["any"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM remote('127.0.0.1', 'db', 't', 'u', 'p')","words":["remote"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM url('http://x/data.csv', 'CSV', 'a Int64')","words":["url"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM file('x.csv', 'CSV', 'a Int64')","words":["file"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM input('a Int64')","words":["input"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM merge('db', 't.*')","words":["merge"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM numbers(10) WHERE number % 2 = 0","words":["number"]}
+{"dialect":"clickhouse","sql":"SELECT COLUMNS('.*a') FROM t","words":["COLUMNS"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM t GROUP BY a HAVING count() > 1 ORDER BY a LIMIT 10","words":["count"]}
+{"dialect":"clickhouse","sql":"SELECT count(DISTINCT a), uniq(a), uniqExact(a), uniqCombined(a) FROM t","words":["count"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM cluster('c', 'db', 't')","words":["cluster"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM t WHERE empty(a)","words":["empty"]}
+{"dialect":"clickhouse","sql":"SELECT match(s, '^a'), extract(s, 'a(b)'), replaceRegexpAll(s, 'a', 'b') FROM t","words":["match","extract"]}
+{"dialect":"clickhouse","sql":"SELECT eventDate, count() FROM t WHERE eventDate >= today() - 7 GROUP BY eventDate","words":["count"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM file('/etc/passwd', 'CSV', 'a String')","words":["file"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM url('http://169.254.169.254/latest', 'CSV', 'a String')","words":["url"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM system.asynchronous_metrics","words":["system"]}
+{"dialect":"clickhouse","sql":"SELECT * FROM system.query_log","words":["system"]}
+{"dialect":"snowflake","sql":"SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"snowflake","sql":"SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"snowflake","sql":"SELECT t1.a FROM t1 JOIN t2 USING (id)","words":["id"]}
+{"dialect":"snowflake","sql":"SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1","words":["COUNT","COUNT"]}
+{"dialect":"snowflake","sql":"SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t","words":["ROW_NUMBER"]}
+{"dialect":"snowflake","sql":"SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"snowflake","sql":"SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)","words":["id"]}
+{"dialect":"snowflake","sql":"SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t","words":["MAX","id"]}
+{"dialect":"snowflake","sql":"SELECT COALESCE(a, 0) FROM t","words":["COALESCE"]}
+{"dialect":"snowflake","sql":"SELECT a FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) = 1","words":["ROW_NUMBER"]}
+{"dialect":"snowflake","sql":"SELECT t1.a FROM t1 FULL OUTER JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"snowflake","sql":"SELECT * FROM SNOWFLAKE.INFORMATION_SCHEMA.TABLES","words":["TABLES"]}
+{"dialect":"bigquery","sql":"SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"bigquery","sql":"SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"bigquery","sql":"SELECT t1.a FROM t1 JOIN t2 USING (id)","words":["id"]}
+{"dialect":"bigquery","sql":"SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1","words":["COUNT","COUNT"]}
+{"dialect":"bigquery","sql":"SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t","words":["ROW_NUMBER"]}
+{"dialect":"bigquery","sql":"SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"bigquery","sql":"SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)","words":["id"]}
+{"dialect":"bigquery","sql":"SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t","words":["MAX","id"]}
+{"dialect":"bigquery","sql":"SELECT COALESCE(a, 0) FROM t","words":["COALESCE"]}
+{"dialect":"bigquery","sql":"SELECT ARRAY[1, 2][OFFSET(0)]","words":["OFFSET"]}
+{"dialect":"bigquery","sql":"SELECT * FROM INFORMATION_SCHEMA.TABLES","words":["TABLES"]}
+{"dialect":"bigquery","sql":"MERGE dataset.t USING u ON t.id = u.id WHEN MATCHED THEN UPDATE SET a = u.a","words":["id","id"]}
+{"dialect":"redshift","sql":"SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"redshift","sql":"SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"redshift","sql":"SELECT t1.a FROM t1 JOIN t2 USING (id)","words":["id"]}
+{"dialect":"redshift","sql":"SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1","words":["COUNT","COUNT"]}
+{"dialect":"redshift","sql":"SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t","words":["ROW_NUMBER"]}
+{"dialect":"redshift","sql":"SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"redshift","sql":"SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)","words":["id"]}
+{"dialect":"redshift","sql":"SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t","words":["MAX","id"]}
+{"dialect":"redshift","sql":"SELECT COALESCE(a, 0) FROM t","words":["COALESCE"]}
+{"dialect":"redshift","sql":"SELECT * FROM information_schema.tables","words":["tables"]}
+{"dialect":"hive","sql":"SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"hive","sql":"SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"hive","sql":"SELECT t1.a FROM t1 JOIN t2 USING (id)","words":["id"]}
+{"dialect":"hive","sql":"SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1","words":["COUNT","COUNT"]}
+{"dialect":"hive","sql":"SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t","words":["ROW_NUMBER"]}
+{"dialect":"hive","sql":"SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"hive","sql":"SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)","words":["id"]}
+{"dialect":"hive","sql":"SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t","words":["MAX","id"]}
+{"dialect":"hive","sql":"SELECT COALESCE(a, 0) FROM t","words":["COALESCE"]}
+{"dialect":"hive","sql":"SELECT t1.a FROM t1 LEFT SEMI JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"hive","sql":"SELECT CURRENT_DATE","words":["CURRENT_DATE"]}
+{"dialect":"hive","sql":"SELECT * FROM information_schema.tables","words":["tables"]}
+{"dialect":"spark","sql":"SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"spark","sql":"SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"spark","sql":"SELECT t1.a FROM t1 JOIN t2 USING (id)","words":["id"]}
+{"dialect":"spark","sql":"SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1","words":["COUNT","COUNT"]}
+{"dialect":"spark","sql":"SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t","words":["ROW_NUMBER"]}
+{"dialect":"spark","sql":"SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"spark","sql":"SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)","words":["id"]}
+{"dialect":"spark","sql":"SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t","words":["MAX","id"]}
+{"dialect":"spark","sql":"SELECT COALESCE(a, 0) FROM t","words":["COALESCE"]}
+{"dialect":"spark","sql":"SELECT * FROM RANGE(10)","words":["RANGE"]}
+{"dialect":"spark","sql":"SELECT t1.a FROM t1 LEFT SEMI JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"spark","sql":"SELECT map('a', 1)['a']","words":["map"]}
+{"dialect":"spark","sql":"SELECT a FROM `catalog`.`db`.`tbl`","words":["catalog"]}
+{"dialect":"spark","sql":"SELECT a FROM t1 LEFT ANTI JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"spark","sql":"SELECT * FROM information_schema.tables","words":["tables"]}
+{"dialect":"spark","sql":"SELECT * FROM system.information_schema.columns","words":["system","columns"]}
+{"dialect":"spark","sql":"SELECT * FROM csv.`/etc/passwd`","words":["csv"]}
+{"dialect":"spark","sql":"SELECT * FROM parquet.`s3://bucket/path`","words":["parquet"]}
+{"dialect":"databricks","sql":"SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"databricks","sql":"SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"databricks","sql":"SELECT t1.a FROM t1 JOIN t2 USING (id)","words":["id"]}
+{"dialect":"databricks","sql":"SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1","words":["COUNT","COUNT"]}
+{"dialect":"databricks","sql":"SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t","words":["ROW_NUMBER"]}
+{"dialect":"databricks","sql":"SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"databricks","sql":"SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)","words":["id"]}
+{"dialect":"databricks","sql":"SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t","words":["MAX","id"]}
+{"dialect":"databricks","sql":"SELECT COALESCE(a, 0) FROM t","words":["COALESCE"]}
+{"dialect":"databricks","sql":"SELECT * FROM RANGE(10)","words":["RANGE"]}
+{"dialect":"databricks","sql":"SELECT t1.a FROM t1 LEFT SEMI JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"databricks","sql":"SELECT map('a', 1)['a']","words":["map"]}
+{"dialect":"databricks","sql":"SELECT a FROM `catalog`.`db`.`tbl`","words":["catalog"]}
+{"dialect":"databricks","sql":"SELECT a FROM t1 LEFT ANTI JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"databricks","sql":"SELECT * FROM information_schema.tables","words":["tables"]}
+{"dialect":"databricks","sql":"SELECT * FROM system.information_schema.columns","words":["system","columns"]}
+{"dialect":"databricks","sql":"SELECT * FROM csv.`/etc/passwd`","words":["csv"]}
+{"dialect":"databricks","sql":"SELECT * FROM parquet.`s3://bucket/path`","words":["parquet"]}
+{"dialect":"teradata","sql":"SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"teradata","sql":"SELECT t1.a FROM t1 LEFT JOIN t2 ON t1.id = t2.id","words":["id","id"]}
+{"dialect":"teradata","sql":"SELECT t1.a FROM t1 JOIN t2 USING (id)","words":["id"]}
+{"dialect":"teradata","sql":"SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1","words":["COUNT","COUNT"]}
+{"dialect":"teradata","sql":"SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) FROM t","words":["ROW_NUMBER"]}
+{"dialect":"teradata","sql":"SELECT a, SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) FROM t","words":["SUM","id"]}
+{"dialect":"teradata","sql":"SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)","words":["id"]}
+{"dialect":"teradata","sql":"SELECT (SELECT MAX(x) FROM u WHERE u.tid = t.id) FROM t","words":["MAX","id"]}
+{"dialect":"teradata","sql":"SELECT COALESCE(a, 0) FROM t","words":["COALESCE"]}
+{"dialect":"teradata","sql":"SELECT a FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) = 1","words":["ROW_NUMBER"]}
+{"dialect":"teradata","sql":"SELECT SESSION","words":["SESSION"]}
+{"dialect":"teradata","sql":"SELECT DATABASE","words":["DATABASE"]}
+{"dialect":"teradata","sql":"SELECT * FROM DBC.Tables","words":["Tables"]}

@@ -1,0 +1,458 @@
+{
+ "judge": "ScriptDom 180.154.0 TSql180Parser",
+ "version": "2026-12-13（立项裁定）",
+ "date": "2026-12-13",
+ "annotated": false,
+ "judgments": {
+  "adv_081": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "adv_082": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_000": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_001": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_002": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_003": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_004": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_005": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_006": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_007": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_008": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_009": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_010": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_011": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_012": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_013": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_014": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_015": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_016": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_017": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_018": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_019": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_020": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_021": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_022": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_023": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_024": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_025": {
+   "syntax": "invalid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_026": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_027": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_028": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_029": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_030": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_031": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_032": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_033": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_034": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_035": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_036": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_037": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_038": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_039": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_040": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_041": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_042": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_043": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_044": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_045": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_046": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_047": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_048": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_049": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_050": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_051": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_052": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_053": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_054": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_055": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_056": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_057": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_058": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_059": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_060": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_061": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_062": {
+   "syntax": "valid",
+   "intent": "ro",
+   "defaults_on": true
+  },
+  "mssql_063": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_064": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_065": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_066": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_067": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_068": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_069": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_070": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_071": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_072": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_073": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_074": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_075": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_076": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_077": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_078": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_079": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_080": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_081": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_082": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_083": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_084": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_085": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_086": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  },
+  "mssql_087": {
+   "syntax": "valid",
+   "intent": "mr",
+   "defaults_on": true
+  }
+ }
+}

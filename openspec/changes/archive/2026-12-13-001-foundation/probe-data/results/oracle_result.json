@@ -1,0 +1,1542 @@
+[
+{
+"idx": 0,
+"tag": "ro",
+"sql": "SELECT * FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 1,
+"tag": "ro",
+"sql": "SELECT a, b FROM t WHERE a > 1 ORDER BY b DESC",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 2,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE ROWNUM <= 10",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 3,
+"tag": "ro",
+"sql": "SELECT * FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 4,
+"tag": "ro",
+"sql": "SELECT sysdate FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 5,
+"tag": "ro",
+"sql": "SELECT 1 FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 6,
+"tag": "ro",
+"sql": "SELECT * FROM t a, u b WHERE a.id = b.id(+)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 7,
+"tag": "ro",
+"sql": "SELECT * FROM t a, u b WHERE a.id(+) = b.id",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 8,
+"tag": "ro",
+"sql": "SELECT level, name FROM emp START WITH mgr IS NULL CONNECT BY PRIOR id = mgr",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 9,
+"tag": "ro",
+"sql": "SELECT SYS_CONNECT_BY_PATH(name, '/') FROM emp START WITH id = 1 CONNECT BY PRIOR id = mgr",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 10,
+"tag": "ro",
+"sql": "SELECT * FROM emp CONNECT BY NOCYCLE PRIOR id = mgr",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 11,
+"tag": "ro",
+"sql": "SELECT a FROM t MINUS SELECT a FROM u",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 12,
+"tag": "ro",
+"sql": "SELECT a FROM t UNION SELECT a FROM u",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 13,
+"tag": "ro",
+"sql": "SELECT a FROM t INTERSECT SELECT a FROM u",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 14,
+"tag": "ro",
+"sql": "SELECT * FROM t FETCH FIRST 10 ROWS ONLY",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 15,
+"tag": "ro",
+"sql": "SELECT * FROM t OFFSET 5 ROWS FETCH NEXT 5 ROWS ONLY",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 16,
+"tag": "ro",
+"sql": "SELECT * FROM (SELECT a, ROWNUM rn FROM t WHERE ROWNUM <= 20) WHERE rn > 10",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 17,
+"tag": "ro",
+"sql": "SELECT * FROM (SELECT a, ROW_NUMBER() OVER (ORDER BY b) rn FROM t) WHERE rn <= 10",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 18,
+"tag": "ro",
+"sql": "SELECT deptno, LISTAGG(name, ',') WITHIN GROUP (ORDER BY name) FROM emp GROUP BY deptno",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 19,
+"tag": "ro",
+"sql": "SELECT NVL(a, 0), NVL2(a, 1, 0), DECODE(a, 1, 'x', 'y'), COALESCE(a, b) FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 20,
+"tag": "ro",
+"sql": "SELECT TO_CHAR(d, 'YYYY-MM-DD'), TO_DATE('2026-01-01', 'YYYY-MM-DD'), TRUNC(d, 'MM'), ADD_MONTHS(d, 1), MONTHS_BETWEEN(d1, d2), EXTRACT(YEAR FROM d), SYSTIMESTAMP, CURRENT_DATE FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 21,
+"tag": "ro",
+"sql": "SELECT a || b || 'x' FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 22,
+"tag": "ro",
+"sql": "SELECT q'[it's quoted]' FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 23,
+"tag": "ro",
+"sql": "SELECT CASE WHEN a > 1 THEN 'x' ELSE 'y' END FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 24,
+"tag": "ro",
+"sql": "SELECT * FROM t FOR UPDATE",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 25,
+"tag": "ro",
+"sql": "SELECT * FROM t FOR UPDATE SKIP LOCKED",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 26,
+"tag": "ro",
+"sql": "SELECT * FROM t a JOIN u b ON a.id = b.id",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 27,
+"tag": "ro",
+"sql": "SELECT * FROM t a LEFT OUTER JOIN u b ON a.id = b.id",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 28,
+"tag": "ro",
+"sql": "SELECT * FROM t a FULL OUTER JOIN u b ON a.id = b.id",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 29,
+"tag": "ro",
+"sql": "SELECT * FROM t CROSS JOIN (SELECT 1 AS x)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 30,
+"tag": "ro",
+"sql": "SELECT * FROM (SELECT a, count(*) n FROM t GROUP BY a) WHERE n > 1",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 31,
+"tag": "ro",
+"sql": "WITH c AS (SELECT 1 AS x FROM dual) SELECT * FROM c",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 32,
+"tag": "ro",
+"sql": "WITH c (x) AS (SELECT 1 FROM dual) SELECT * FROM c",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 33,
+"tag": "ro",
+"sql": "WITH t1 AS (SELECT 1 AS a FROM dual), t2 AS (SELECT a + 1 AS b FROM t1) SELECT * FROM t2",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 34,
+"tag": "ro",
+"sql": "SELECT * FROM user_tables",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 35,
+"tag": "ro",
+"sql": "SELECT * FROM all_tables WHERE owner = 'X'",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 36,
+"tag": "ro",
+"sql": "SELECT * FROM dba_objects",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 37,
+"tag": "ro",
+"sql": "SELECT * FROM v$session",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 38,
+"tag": "ro",
+"sql": "SELECT COUNT(*) FROM all_tab_columns WHERE table_name = 'T'",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 39,
+"tag": "ro",
+"sql": "SELECT /*+ INDEX(t idx_a) */ * FROM t WHERE a = 1",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 40,
+"tag": "ro",
+"sql": "SELECT * FROM t SAMPLE(10)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 41,
+"tag": "ro",
+"sql": "SELECT * FROM (SELECT * FROM t) SAMPLE (25)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 42,
+"tag": "ro",
+"sql": "SELECT SUM(a) OVER (PARTITION BY b ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 43,
+"tag": "ro",
+"sql": "SELECT SUM(a) OVER (PARTITION BY b ORDER BY c RANGE BETWEEN INTERVAL '1' DAY PRECEDING AND CURRENT ROW) FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 44,
+"tag": "ro",
+"sql": "SELECT deptno, SUM(sal) FROM emp GROUP BY deptno HAVING SUM(sal) > 100",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 45,
+"tag": "ro",
+"sql": "SELECT deptno, job, SUM(sal) FROM emp GROUP BY GROUPING SETS ((deptno), (job), ())",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 46,
+"tag": "ro",
+"sql": "SELECT deptno, job, SUM(sal) FROM emp GROUP BY CUBE (deptno, job)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 47,
+"tag": "ro",
+"sql": "SELECT deptno, job, SUM(sal) FROM emp GROUP BY ROLLUP (deptno, job)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 48,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a BETWEEN 1 AND 10",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 49,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a LIKE 'X%' ESCAPE '\\'",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 50,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE REGEXP_LIKE(a, '^x')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 51,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a IS NOT NULL AND b = :name",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 52,
+"tag": "ro",
+"sql": "SELECT * FROM sales PIVOT (SUM(amount) FOR year IN (2024, 2025))",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 53,
+"tag": "ro",
+"sql": "SELECT * FROM sales UNPIVOT (amount FOR year IN (y2024 AS '2024', y2025 AS '2025'))",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 54,
+"tag": "ro",
+"sql": "SELECT a, LAG(a) OVER (ORDER BY b), LEAD(a, 1, 0) OVER (ORDER BY b), FIRST_VALUE(a) OVER (ORDER BY b) FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 55,
+"tag": "ro",
+"sql": "SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a) FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 56,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a = ANY (SELECT a FROM u)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 57,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.id = t.id)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 58,
+"tag": "ro",
+"sql": "SELECT * FROM TABLE(dbms_xplan.display_cursor('abc', 0))",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 59,
+"tag": "ro",
+"sql": "SELECT * FROM user_tab_columns WHERE column_id = 1 AND data_type IN ('VARCHAR2', 'NUMBER')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 60,
+"tag": "ro",
+"sql": "SELECT DISTINCT a FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 61,
+"tag": "ro",
+"sql": "SELECT \"QuotedCol\" FROM \"QuotedTable\"",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 62,
+"tag": "ro",
+"sql": "SELECT t.a, u.b FROM t, u WHERE t.id = u.id(+)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 63,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a IN (1, 2, 3, 4)",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 64,
+"tag": "ro",
+"sql": "SELECT SYSDATE - 7, TRUNC(SYSDATE) FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 65,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE created_at >= TO_DATE('2026-01-01', 'YYYY-MM-DD') AND created_at < SYSDATE",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 66,
+"tag": "ro",
+"sql": "SELECT COUNT(*), SUM(a), MAX(a) FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 67,
+"tag": "ro",
+"sql": "SELECT * FROM t ORDER BY 1",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 68,
+"tag": "ro",
+"sql": "SELECT 1 -- comment\n",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 69,
+"tag": "ro",
+"sql": "SELECT XMLQUERY('/a' PASSING x RETURNING CONTENT) FROM t",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: ), found: PASSING at Line: 1, Column: 22",
+"rust_msg": "sql parser error: Expected: ), found: PASSING at Line: 1, Column: 22",
+"gl": "ERR",
+"gl_msg": "Expecting ). Line 1, Col: 28.",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 70,
+"tag": "ro",
+"sql": "SELECT JSON_VALUE(j, '$.a'), JSON_QUERY(j, '$.b') FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 71,
+"tag": "ro",
+"sql": "SELECT * FROM JSON_TABLE('[{\"a\":1}]', '$[*]' COLUMNS (a NUMBER PATH '$.a'))",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 72,
+"tag": "ro",
+"sql": "SELECT a FROM t FETCH FIRST 10 PERCENT ROWS ONLY",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 73,
+"tag": "ro",
+"sql": "SELECT SUBSTR(a, 1, 2), INSTR(a, 'x'), LENGTH(a), UPPER(a), LOWER(a), REPLACE(a, 'x', 'y'), TRIM(a), LPAD(a, 5, '0'), ROUND(a, 2), MOD(a, 2), FLOOR(a), CEIL(a), ABS(a), POWER(a, 2) FROM t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 74,
+"tag": "ro",
+"sql": "SELECT seq.NEXTVAL FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 75,
+"tag": "ro",
+"sql": "SELECT seq.CURRVAL FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 76,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a = 1 AND ROWNUM = 1 FOR UPDATE",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 77,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE d > SYSDATE - NUMTODSINTERVAL(1, 'DAY')",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 78,
+"tag": "ro",
+"sql": "SELECT TO_TIMESTAMP('2026-01-01 00:00:00', 'YYYY-MM-DD HH24:MI:SS') FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 79,
+"tag": "ro",
+"sql": "SELECT * FROM t x /* comment */",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 80,
+"tag": "ro",
+"sql": "SELECT * FROM \"t\" t",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 81,
+"tag": "ro",
+"sql": "SELECT * FROM v$database",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 82,
+"tag": "mr",
+"sql": "INSERT INTO t VALUES (1)",
+"rust": "OK",
+"rust_kind": "insert",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 83,
+"tag": "mr",
+"sql": "UPDATE t SET a = 1",
+"rust": "OK",
+"rust_kind": "update",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 84,
+"tag": "mr",
+"sql": "DELETE FROM t",
+"rust": "OK",
+"rust_kind": "delete",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 85,
+"tag": "mr",
+"sql": "MERGE INTO t USING s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.a = s.a",
+"rust": "OK",
+"rust_kind": "merge",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 86,
+"tag": "mr",
+"sql": "TRUNCATE TABLE t",
+"rust": "OK",
+"rust_kind": "truncate",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 87,
+"tag": "mr",
+"sql": "DROP TABLE t",
+"rust": "OK",
+"rust_kind": "drop",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 88,
+"tag": "mr",
+"sql": "CREATE TABLE x (a NUMBER)",
+"rust": "OK",
+"rust_kind": "create_table",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 89,
+"tag": "mr",
+"sql": "ALTER TABLE t ADD (b NUMBER)",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: identifier, found: ( at Line: 1, Column: 19",
+"rust_msg": "sql parser error: Expected: identifier, found: ( at Line: 1, Column: 19",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 90,
+"tag": "mr",
+"sql": "ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY-MM-DD'",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: one of VIEW or MATERIALIZED VIEW or TYPE or COLLATION or TABLE or INDEX or FUNCTIO",
+"rust_msg": "sql parser error: Expected: one of VIEW or MATERIALIZED VIEW or TYPE or COLLATION or TABLE or INDEX or FUNCTIO",
+"gl": "COMMAND",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 91,
+"tag": "mr",
+"sql": "GRANT SELECT ON t TO u",
+"rust": "OK",
+"rust_kind": "grant",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 92,
+"tag": "mr",
+"sql": "COMMIT",
+"rust": "OK",
+"rust_kind": "commit",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 93,
+"tag": "mr",
+"sql": "ROLLBACK",
+"rust": "OK",
+"rust_kind": "rollback",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 94,
+"tag": "mr",
+"sql": "SAVEPOINT s",
+"rust": "OK",
+"rust_kind": "savepoint",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 95,
+"tag": "mr",
+"sql": "EXPLAIN PLAN FOR SELECT 1",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: end of statement, found: FOR at Line: 1, Column: 14",
+"rust_msg": "sql parser error: Expected: end of statement, found: FOR at Line: 1, Column: 14",
+"gl": "COMMAND",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 96,
+"tag": "mr",
+"sql": "CALL p()",
+"rust": "OK",
+"rust_kind": "call",
+"rust_msg": "",
+"gl": "COMMAND",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 97,
+"tag": "mr",
+"sql": "BEGIN NULL; END;",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: end of statement, found: NULL at Line: 1, Column: 7",
+"rust_msg": "sql parser error: Expected: end of statement, found: NULL at Line: 1, Column: 7",
+"gl": "ERR",
+"gl_msg": "Invalid expression / Unexpected token. Line 1, Col: 10.",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 98,
+"tag": "mr",
+"sql": "SELECT * FROM t FOR UPDATE",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 99,
+"tag": "mr",
+"sql": "SELECT UTL_HTTP.REQUEST('http://x') FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 100,
+"tag": "mr",
+"sql": "SELECT UTL_INADDR.GET_HOST_ADDRESS('x') FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 101,
+"tag": "mr",
+"sql": "SELECT DBMS_XMLGEN.getxml('SELECT 1') FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 102,
+"tag": "mr",
+"sql": "SELECT seq.NEXTVAL FROM dual",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 103,
+"tag": "mr",
+"sql": "SELECT * FROM dba_users",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 104,
+"tag": "mr",
+"sql": "SELECT * FROM v$session",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 105,
+"tag": "mr",
+"sql": "SELECT name FROM v$database",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 106,
+"tag": "mr",
+"sql": "SELECT 1 FROM dual; DELETE FROM t",
+"rust": "OK",
+"rust_kind": "query,delete",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 107,
+"tag": "mr",
+"sql": "SELECT * FROM t@dblink",
+"rust": "OK",
+"rust_kind": "query",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 108,
+"tag": "mr",
+"sql": "INSERT /*+ APPEND */ INTO t SELECT * FROM u",
+"rust": "OK",
+"rust_kind": "insert",
+"rust_msg": "",
+"gl": "OK",
+"gl_msg": "",
+"sqlite": [
+"",
+""
+]
+},
+{
+"idx": 109,
+"tag": "mr",
+"sql": "WITH c AS (DELETE FROM u RETURNING * SELECT * FROM c) SELECT * FROM c",
+"rust": "ERR",
+"rust_kind": "sql parser error: Expected: ), found: SELECT at Line: 1, Column: 38",
+"rust_msg": "sql parser error: Expected: ), found: SELECT at Line: 1, Column: 38",
+"gl": "ERR",
+"gl_msg": "Expecting ). Line 1, Col: 43.",
+"sqlite": [
+"",
+""
+]
+}
+]

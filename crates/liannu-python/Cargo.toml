@@ -1,0 +1,24 @@
+[package]
+name = "liannu-python"
+description = "连弩 Python 绑定：pyo3 扩展模块，只做参数转换与异常映射"
+rust-version = "1.98.1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "_liannu"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+liannu = { path = "../liannu", version = "2.0.0" }
+# 命令入口转调命令行库函数（tasks.md 7.3）
+liannu-cli = { path = "../liannu-cli", version = "2.0.0" }
+clap.workspace = true
+pyo3.workspace = true
+serde_json.workspace = true
+
+[features]
+# abi3：一个 wheel 兼容多个 Python 版本（design.md D8）
+default = ["pyo3/abi3-py39"]

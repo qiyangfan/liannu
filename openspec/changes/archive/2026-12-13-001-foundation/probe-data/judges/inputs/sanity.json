@@ -1,0 +1,74 @@
+{
+ "mssql": {
+  "legal": [
+   "SELECT TOP 10 * FROM t",
+   "SELECT a, b FROM t WHERE a = 1 AND b <> 'x' ORDER BY a DESC",
+   "SELECT a.id FROM a INNER JOIN b ON a.id = b.id",
+   "WITH x AS (SELECT 1 AS a) SELECT * FROM x",
+   "SELECT GETDATE()",
+   "SELECT * FROM t WHERE a IN (1, 2, 3)",
+   "SELECT a + 1 AS b, COUNT(*) OVER () AS c FROM t"
+  ],
+  "illegal": [
+   "SELCT 1",
+   "SELECT FROM t",
+   "SELECT a FROM t WHERE",
+   "SELECT * FROM t LIMIT 10",
+   "SELECT a FROM t GROUP a",
+   "SELECT * FORM t"
+  ]
+ },
+ "spark": {
+  "legal": [
+   "SELECT * FROM t LIMIT 10",
+   "SELECT a.id FROM a LEFT JOIN b ON a.id = b.id",
+   "SELECT explode(array(1, 2)) AS x",
+   "SELECT * FROM VALUES (1), (2) AS t(c)",
+   "SELECT a, count(*) AS n FROM t GROUP BY a HAVING count(*) > 1",
+   "SELECT * FROM t WHERE a BETWEEN 1 AND 10"
+  ],
+  "illegal": [
+   "SELCT 1",
+   "SELECT FROM t",
+   "SELECT a FROM t WHERE",
+   "SELECT a FROM t GROUP a",
+   "SELECT * FORM t",
+   "SELECT TOP 5 * FROM t"
+  ]
+ },
+ "hive": {
+  "legal": [
+   "SELECT * FROM t LIMIT 10",
+   "SELECT a, count(*) AS n FROM t GROUP BY a",
+   "SELECT a.id FROM a LEFT JOIN b ON a.id = b.id",
+   "SELECT * FROM t WHERE a BETWEEN 1 AND 10",
+   "SELECT concat(a, '-x') FROM t"
+  ],
+  "illegal": [
+   "SELCT 1",
+   "SELECT FROM t",
+   "SELECT a FROM t WHERE",
+   "SELECT a FROM t GROUP a",
+   "SELECT * FORM t",
+   "SELECT TOP 5 * FROM t"
+  ]
+ },
+ "bigquery": {
+  "legal": [
+   "SELECT * FROM t LIMIT 10",
+   "SELECT * FROM UNNEST([1, 2, 3]) AS x",
+   "SELECT ARRAY_AGG(x) AS xs FROM t",
+   "WITH a AS (SELECT 1 AS x) SELECT * FROM a",
+   "SELECT * FROM t WHERE a BETWEEN 1 AND 10",
+   "SELECT x, SUM(y) AS s FROM t GROUP BY x ORDER BY s DESC"
+  ],
+  "illegal": [
+   "SELCT 1",
+   "SELECT FROM t",
+   "SELECT a FROM t WHERE",
+   "SELECT a FROM t GROUP a",
+   "SELECT * FORM t",
+   "SELECT TOP 5 * FROM t"
+  ]
+ }
+}

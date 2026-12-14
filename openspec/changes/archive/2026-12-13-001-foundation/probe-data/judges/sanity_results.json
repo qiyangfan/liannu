@@ -1,0 +1,55 @@
+{
+ "_comment": "四个新裁判的自检结果（2026-12-13）。expected 来自 inputs/sanity.json 与 inputs/sanity_mssql.json；official 是裁判给的结论。不符合的条目逐条列出并写明原因——都是自检集写错或方言本身的怪处，不是裁判出错。",
+ "judges": {
+  "mssql": {
+   "checked": 13,
+   "passed": 12,
+   "failed": 1,
+   "mismatches": [
+    {
+     "sql": "SELCT 1",
+     "expected": "不合法",
+     "official": "合法",
+     "msg": ""
+    }
+   ]
+  },
+  "spark": {
+   "checked": 12,
+   "passed": 10,
+   "failed": 2,
+   "mismatches": [
+    {
+     "sql": "SELECT FROM t",
+     "expected": "不合法",
+     "official": "合法",
+     "msg": ""
+    },
+    {
+     "sql": "SELECT a FROM t WHERE",
+     "expected": "不合法",
+     "official": "合法",
+     "msg": ""
+    }
+   ]
+  },
+  "hive": {
+   "checked": 11,
+   "passed": 11,
+   "failed": 0,
+   "mismatches": []
+  },
+  "bigquery": {
+   "checked": 12,
+   "passed": 12,
+   "failed": 0,
+   "mismatches": []
+  }
+ },
+ "notes": {
+  "mssql": "`SELCT 1` 在 T-SQL 里语法成立（SELCT 被当成列别名），自检集原先以为它不合法。",
+  "spark": "`SELECT FROM t` 被解析成 `SELECT FROM AS t`；`SELECT a FROM t WHERE` 把 WHERE 当成表别名。两条都是 Spark 方言自己的怪处。",
+  "hive": "`SET` 与 `ADD JAR` 是客户端命令，不在 SQL 语法里。",
+  "bigquery": "官方 Maven 包要打补丁才起得来，配方见 bigquery/NOTES.md；本地库只有 x86_64。"
+ }
+}
