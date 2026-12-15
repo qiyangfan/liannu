@@ -61,3 +61,4 @@
 | #19 | 推送 014 mapper 面实现提交（main 常规提交流，owner 已授权本车道立项→实现） | feat: mapper 面——MyBatis mapper XML 静态抽取与骨架判定（014），commit 742652b | 2026-12-15 | owner（车道授权） | 已推送，CI 监视中 |
 | #20 | 推送 015 语言服务器实现提交（main 常规提交流，owner 已授权 LSP 车道立项→实现） | feat: 语言服务器 liannu-lsp 与最小 VS Code 宿主（015），commit ab949bd | 2026-12-15 | owner（车道授权） | 已推送，CI 监视中 |
 | #21 | mcp-publisher 安装与 server.json 在线校验（owner 已授权注册表上架） | brew install mcp-publisher 1.8.31；`mcp-publisher validate server.json` ✅（against registry.modelcontextprotocol.io） | 2026-12-15 | owner（上架授权） | 完成；publish 待 crates.io 2.1.0 与 GitHub 设备流认证（owner 凭据） |
+| #22 | 推送 016 MCP 骨架提交（main 常规提交流，owner 已授权 MCP 车道立项→实现→上架） | feat: MCP 服务——liannu mcp 子命令（016），commit 970ec15 | 2026-12-15 | owner（车道授权） | 已推送，CI 监视中 |
