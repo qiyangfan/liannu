@@ -53,7 +53,7 @@ kongming 的接入只需要 check/guard；其余语言能力按 008 的接口面
 
 ## ADR-0047 Node 绑定
 
-状态：已接受（骨架决策）　日期：2026-12-13
+状态：已实现（012，2026-12-15）　日期：2026-12-13
 
 ## 决策
 
@@ -61,11 +61,14 @@ napi-rs 绑定七个操作（同步与异步）；分平台包（可选依赖）
 
 ## 影响
 
-- 实现为持续项（napi 工具链）。
+- 012 交付：napi-rs 3.17 绑定（七操作 + format，同步 + 异步 Task/libuv）、契约生成
+  的 contract.d.ts、分平台包（5 平台可选依赖，esbuild/Biome 模式）。异步错误码因
+  napi 3.17 Task 签名所限以 `[code]` 前缀进 message（登记于 012 须知项）。
+- Electron 兼容矩阵仍为持续项。
 
 ## ADR-0048 WASM 与演练场
 
-状态：已接受（骨架决策）　日期：2026-12-13
+状态：已实现（012，2026-12-15）　日期：2026-12-13
 
 ## 决策
 
@@ -73,7 +76,11 @@ napi-rs 绑定七个操作（同步与异步）；分平台包（可选依赖）
 
 ## 影响
 
-- 实现为持续项（wasm-pack 工具链）。
+- 012 交付：@liannu/wasm（wasm-bindgen 0.2.130，target web 单产物，node/bun/deno/
+  浏览器四运行时逐字节回放）、导入表白名单守卫（wasmparser 机器证明）、演练场
+  （vite 8.4.3 纯静态站，wasm 字节内联，CSP connect-src 'none'，分享链接
+  CompressionStream）。emnapi 2.0 的再评估条件不变（正式发布满半年）。
+- WASI 组件（liannu.wit）与体积/冷启动预算门禁仍为持续项。
 
 ## ADR-0049 JVM 与最低 JDK 22
 

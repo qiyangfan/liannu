@@ -1,0 +1,617 @@
+//! 连弩 Node 绑定：napi-rs 薄层，只做类型转换与错误映射（红线 10：入口不藏逻辑）。
+//!
+//! 口径（012 design D2）：类型化对象经 serde_json::Value 进出（napi serde-json 特性），
+//! 规范 JSON 文本由内核单一来源产出，逐字节断言只针对文本；每个操作成对提供
+//! `<op>`（对象）与 `<op>_async`（Promise，libuv 线程池 Task）。错误是带 `code`
+//! 属性的 Error（napi `Error<S>` 机制，status 实现 AsRef<str>）；异步路径的
+//! Task::compute 固定吃 `Status`，自定义码并入 message 前缀 `[code] ...`
+//!（napi 3.17 Task 签名所限，登记于 012 须知项）。接口面与 `@liannu/wasm` 相同。
+
+use napi::bindgen_prelude::*;
+use napi::{Env, Error, Status, Task};
+use napi_derive::napi;
+
+use liannu::catalog::Catalog;
+use liannu::{Dialect, EngineOptions, FormatOptions, PolicyDoc, CONTRACT_VERSION, ENGINE_VERSION};
+use liannu::{Engine as KernelEngine, Policy as KernelPolicy};
+
+/// 五类错误码（ADR-0045 对照表）：AsRef<str> 让 napi 写进 error.code。
+#[derive(Clone, Copy)]
+pub struct ErrorCode(&'static str);
+
+impl AsRef<str> for ErrorCode {
+    fn as_ref(&self) -> &str {
+        self.0
+    }
+}
+
+fn liannu_error(code: &'static str, message: impl ToString) -> Error<ErrorCode> {
+    Error::new(ErrorCode(code), message)
+}
+
+/// 异步 Task 内的错误：Task::compute 固定吃 `Status`，code 以 `[code]` 前缀进 message。
+fn task_error(code: impl AsRef<str>, message: impl ToString) -> Error {
+    Error::new(
+        Status::GenericFailure,
+        format!("[{}] {}", code.as_ref(), message.to_string()),
+    )
+}
+
+/// 未知方言的统一输入错误文案（与 Python/WASM 绑定同口径）。
+fn unknown_dialect(dialect: &str) -> Error<ErrorCode> {
+    liannu_error(
+        "input",
+        format!("unknown dialect \"{dialect}\"; see liannu.dialects()"),
+    )
+}
+
+/// 目录参数：JSON 文本、JS 对象或 null（无目录）。
+fn catalog_from_value(catalog: serde_json::Value) -> Result<Option<Catalog>, ErrorCode> {
+    if catalog.is_null() {
+        return Ok(None);
+    }
+    serde_json::from_value(catalog)
+        .map(Some)
+        .map_err(|e| liannu_error("input", format!("catalog is not valid: {e}")))
+}
+
+/// 内核已产出的规范 JSON 解回 serde_json::Value（内核文本必然合法）。
+fn canonical_to_value(text: &str) -> Result<serde_json::Value, ErrorCode> {
+    serde_json::from_str(text).map_err(|e| liannu_error("internal", e.to_string()))
+}
+
+/// 引擎：构造后不可变。异步任务在 libuv 线程池里重建引擎（Engine 不可 Clone，
+/// 但构造廉价；方言与档位是 Copy，原样带进任务）。
+#[napi]
+pub struct Engine {
+    inner: KernelEngine,
+    dialect: Dialect,
+    options: EngineOptions,
+}
+
+#[napi]
+impl Engine {
+    #[napi(constructor)]
+    pub fn new(
+        dialect: String,
+        max_depth: Option<u32>,
+        max_length: Option<f64>,
+    ) -> Result<Self, ErrorCode> {
+        let d = Dialect::from_name(&dialect).ok_or_else(|| unknown_dialect(&dialect))?;
+        let options = EngineOptions {
+            max_depth: max_depth.unwrap_or(32),
+            max_length: max_length.map(|n| n as usize).unwrap_or(64 * 1024),
+        };
+        let inner =
+            KernelEngine::new(d, options.clone()).map_err(|e| liannu_error("input", e.message))?;
+        Ok(Self {
+            inner,
+            dialect: d,
+            options,
+        })
+    }
+
+    /// 判定：规范序列化报告文本（与命令行、Python、WASM 逐字节一致）。
+    #[napi(js_name = "check_text")]
+    pub fn check_text(&self, sql: String, policy: &Policy) -> String {
+        self.inner.check(&sql, &policy.inner).to_canonical_json()
+    }
+
+    /// 判定：契约类型对应的 JS 对象（serde_json::Value 直转）。
+    #[napi]
+    pub fn check(&self, sql: String, policy: &Policy) -> Result<serde_json::Value, ErrorCode> {
+        canonical_to_value(&self.check_text(sql, policy))
+    }
+
+    /// 带行级过滤放行：执行计划或判定报告的规范 JSON 文本。
+    #[napi(js_name = "guard_text")]
+    pub fn guard_text(
+        &self,
+        sql: String,
+        policy: &Policy,
+        filter: String,
+    ) -> Result<String, ErrorCode> {
+        let row_filter = liannu::parse_filter(&filter).map_err(|e| liannu_error("input", e))?;
+        self.inner
+            .guard(&sql, &policy.inner, &row_filter)
+            .map(|g| g.to_canonical_json())
+            .map_err(|e| match e {
+                liannu::GuardError::Input(i) => liannu_error("input", i.message),
+                liannu::GuardError::Engine(x) => liannu_error("internal", x.message),
+            })
+    }
+
+    /// 带行级过滤放行：JS 对象。
+    #[napi]
+    pub fn guard(
+        &self,
+        sql: String,
+        policy: &Policy,
+        filter: String,
+    ) -> Result<serde_json::Value, ErrorCode> {
+        canonical_to_value(&self.guard_text(sql, policy, filter)?)
+    }
+
+    /// 统一分析：规范 JSON 文本（catalog 为 JSON 文本、对象或 null）。
+    #[napi(js_name = "analyze_text")]
+    pub fn analyze_text(
+        &self,
+        sql: String,
+        policy: &Policy,
+        catalog: serde_json::Value,
+    ) -> Result<String, ErrorCode> {
+        let catalog = catalog_from_value(catalog)?;
+        Ok(self
+            .inner
+            .analyze(&sql, &policy.inner, catalog.as_ref())
+            .to_canonical_json())
+    }
+
+    /// 统一分析：JS 对象。
+    #[napi]
+    pub fn analyze(
+        &self,
+        sql: String,
+        policy: &Policy,
+        catalog: serde_json::Value,
+    ) -> Result<serde_json::Value, ErrorCode> {
+        canonical_to_value(&self.analyze_text(sql, policy, catalog)?)
+    }
+
+    /// 规范审核：规范 JSON 文本。
+    #[napi(js_name = "lint_text")]
+    pub fn lint_text(&self, sql: String, policy: &Policy) -> Result<String, ErrorCode> {
+        let analysis = self.inner.analyze(&sql, &policy.inner, None);
+        serde_json::to_string(&analysis.advisory)
+            .map_err(|e| liannu_error("internal", e.to_string()))
+    }
+
+    /// 规范审核：JS 对象。
+    #[napi]
+    pub fn lint(&self, sql: String, policy: &Policy) -> Result<serde_json::Value, ErrorCode> {
+        canonical_to_value(&self.lint_text(sql, policy)?)
+    }
+
+    /// 解释报告：规范 JSON 文本。
+    #[napi(js_name = "explain_text")]
+    pub fn explain_text(
+        &self,
+        sql: String,
+        policy: &Policy,
+        catalog: serde_json::Value,
+    ) -> Result<String, ErrorCode> {
+        let catalog = catalog_from_value(catalog)?;
+        let analysis = self.inner.analyze(&sql, &policy.inner, catalog.as_ref());
+        let explain = liannu::explain::explain(&analysis);
+        serde_json::to_string(&explain).map_err(|e| liannu_error("internal", e.to_string()))
+    }
+
+    /// 解释报告：JS 对象。
+    #[napi]
+    pub fn explain(
+        &self,
+        sql: String,
+        policy: &Policy,
+        catalog: serde_json::Value,
+    ) -> Result<serde_json::Value, ErrorCode> {
+        canonical_to_value(&self.explain_text(sql, policy, catalog)?)
+    }
+
+    /// 血缘输出：规范 JSON 文本。
+    #[napi(js_name = "lineage_text")]
+    pub fn lineage_text(
+        &self,
+        sql: String,
+        policy: &Policy,
+        catalog: serde_json::Value,
+    ) -> Result<String, ErrorCode> {
+        let catalog = catalog_from_value(catalog)?;
+        let analysis = self.inner.analyze(&sql, &policy.inner, catalog.as_ref());
+        serde_json::to_string(&analysis.lineage)
+            .map_err(|e| liannu_error("internal", e.to_string()))
+    }
+
+    /// 血缘输出：JS 对象。
+    #[napi]
+    pub fn lineage(
+        &self,
+        sql: String,
+        policy: &Policy,
+        catalog: serde_json::Value,
+    ) -> Result<serde_json::Value, ErrorCode> {
+        canonical_to_value(&self.lineage_text(sql, policy, catalog)?)
+    }
+
+    /// 从建表语句生成目录：规范 JSON 文本；无目录为 "null"（与命令行同口径）。
+    #[napi(js_name = "catalog_text")]
+    pub fn catalog_text(&self, sql: String) -> Result<String, ErrorCode> {
+        match liannu::catalog::build_from_ddl(&sql, self.inner.dialect().name()) {
+            Some(c) => Ok(liannu::catalog::to_canonical_json(&c)),
+            None => Ok("null".to_string()),
+        }
+    }
+
+    /// 从建表语句生成目录：JS 对象（无目录为 null）。
+    #[napi]
+    pub fn catalog(&self, sql: String) -> Result<serde_json::Value, ErrorCode> {
+        canonical_to_value(&self.catalog_text(sql)?)
+    }
+}
+
+/// 策略：构造即校验。doc 为 JSON 文本、JS 对象或 null（空清单）。
+#[napi]
+pub struct Policy {
+    inner: KernelPolicy,
+    doc: PolicyDoc,
+    dialect: Dialect,
+}
+
+#[napi]
+impl Policy {
+    #[napi(constructor)]
+    pub fn new(doc: serde_json::Value, dialect: String) -> Result<Self, ErrorCode> {
+        let d = Dialect::from_name(&dialect).ok_or_else(|| unknown_dialect(&dialect))?;
+        let value = if doc.is_null() {
+            serde_json::json!({})
+        } else {
+            doc
+        };
+        let doc: PolicyDoc = serde_json::from_value(value)
+            .map_err(|e| liannu_error("input", format!("policy doc has invalid fields: {e}")))?;
+        let inner =
+            KernelPolicy::new(doc.clone(), d).map_err(|e| liannu_error("policy", e.message))?;
+        Ok(Self {
+            inner,
+            doc,
+            dialect: d,
+        })
+    }
+}
+
+/// 格式化：解析方言与选项（缺省回落内核契约默认值）。
+fn format_report_inner(
+    sql: &str,
+    dialect: &str,
+    options: serde_json::Value,
+) -> Result<liannu::FormatReport, ErrorCode> {
+    let d = Dialect::from_name(dialect).ok_or_else(|| unknown_dialect(dialect))?;
+    let opts: FormatOptions = if options.is_null() {
+        FormatOptions::default()
+    } else {
+        serde_json::from_value(options)
+            .map_err(|e| liannu_error("input", format!("format options are not valid: {e}")))?
+    };
+    Ok(liannu::format_report(sql, d, &opts))
+}
+
+/// 格式化：结果报告的规范 JSON 文本。
+#[napi(js_name = "format_text")]
+pub fn format_text(
+    sql: String,
+    dialect: String,
+    options: serde_json::Value,
+) -> Result<String, ErrorCode> {
+    let report = format_report_inner(&sql, &dialect, options)?;
+    serde_json::to_string(&report).map_err(|e| liannu_error("internal", e.to_string()))
+}
+
+/// 格式化：结果报告的 JS 对象。
+#[napi]
+pub fn format(
+    sql: String,
+    dialect: String,
+    options: serde_json::Value,
+) -> Result<serde_json::Value, ErrorCode> {
+    canonical_to_value(&format_text(sql, dialect, options)?)
+}
+
+/// 内置规则清单：与命令行/Python/WASM 同一实现。
+#[napi]
+pub fn rules() -> String {
+    serde_json::to_string(liannu::advisory::builtin_rules())
+        .expect("rule metadata serialization cannot fail")
+}
+
+/// 方言清单：与命令行 `dialects --json`、Python 门面同一实现、同形状。
+#[napi]
+pub fn dialects() -> String {
+    liannu::dialects_json()
+}
+
+/// 方言默认清单：与命令行 `policy show-default --json` 同一实现、同形状。
+#[napi(js_name = "default_policy")]
+pub fn default_policy(dialect: String) -> Result<String, ErrorCode> {
+    let d = Dialect::from_name(&dialect).ok_or_else(|| unknown_dialect(&dialect))?;
+    Ok(liannu::default_policy_json(d))
+}
+
+/// 引擎版本（C ABI `liannu_version` 同源）。
+#[napi(js_name = "engine_version")]
+pub fn engine_version() -> String {
+    ENGINE_VERSION.to_string()
+}
+
+/// 契约版本（C ABI `liannu_abi_version` 同源）。
+#[napi(js_name = "contract_version")]
+pub fn contract_version() -> String {
+    CONTRACT_VERSION.to_string()
+}
+
+// ---------- 异步：libuv 线程池 Task（零异步运行时，design D2） ----------
+//
+// Task::compute 固定吃 napi::Result 的默认 Status，自定义错误码进不去——
+// 码以 `[code]` 前缀并进 message（napi 3.17 Task 签名所限，须知项）。
+// 每个任务重建引擎与策略：Engine 不可 Clone，但构造廉价（方言/档位 Copy）。
+// 异步任务的输入全部 Owned：方言与档位 Copy，策略文档 Clone，catalog 是 Value。
+
+/// 异步任务的公共输入。
+struct TaskInput {
+    dialect: Dialect,
+    options: EngineOptions,
+    policy_doc: PolicyDoc,
+    policy_dialect: Dialect,
+    sql: String,
+    catalog: serde_json::Value,
+    filter: String,
+}
+
+impl TaskInput {
+    fn engine(&self) -> napi::Result<KernelEngine> {
+        KernelEngine::new(self.dialect, self.options.clone())
+            .map_err(|e| task_error("input", e.message))
+    }
+    fn policy(&self) -> napi::Result<KernelPolicy> {
+        KernelPolicy::new(self.policy_doc.clone(), self.policy_dialect)
+            .map_err(|e| task_error("policy", e.message))
+    }
+    fn catalog(&self) -> napi::Result<Option<Catalog>> {
+        if self.catalog.is_null() {
+            return Ok(None);
+        }
+        serde_json::from_value(self.catalog.clone())
+            .map(Some)
+            .map_err(|e| task_error("input", format!("catalog is not valid: {e}")))
+    }
+}
+
+macro_rules! define_task {
+    ($name:ident, |$input:ident, $engine:ident, $policy:ident, $catalog:ident| $compute:block) => {
+        pub struct $name(TaskInput);
+
+        impl Task for $name {
+            type Output = String;
+            type JsValue = String;
+
+            fn compute(&mut self) -> napi::Result<String> {
+                let $input = &self.0;
+                let $engine = $input.engine()?;
+                #[allow(unused_variables)]
+                let $policy = $input.policy()?;
+                #[allow(unused_variables)]
+                let $catalog = $input.catalog()?;
+                $compute
+            }
+
+            fn resolve(&mut self, _env: Env, output: String) -> napi::Result<String> {
+                Ok(output)
+            }
+        }
+    };
+}
+
+define_task!(CheckTask, |input, engine, policy, catalog| {
+    Ok(engine.check(&input.sql, &policy).to_canonical_json())
+});
+define_task!(GuardTask, |input, engine, policy, catalog| {
+    let row_filter = liannu::parse_filter(&input.filter).map_err(|e| task_error("input", e))?;
+    engine
+        .guard(&input.sql, &policy, &row_filter)
+        .map(|g| g.to_canonical_json())
+        .map_err(|e| match e {
+            liannu::GuardError::Input(i) => task_error("input", i.message),
+            liannu::GuardError::Engine(x) => task_error("internal", x.message),
+        })
+});
+define_task!(AnalyzeTask, |input, engine, policy, catalog| {
+    Ok(engine
+        .analyze(&input.sql, &policy, catalog.as_ref())
+        .to_canonical_json())
+});
+define_task!(LintTask, |input, engine, policy, catalog| {
+    serde_json::to_string(&engine.analyze(&input.sql, &policy, None).advisory)
+        .map_err(|e| task_error("internal", e.to_string()))
+});
+define_task!(ExplainTask, |input, engine, policy, catalog| {
+    let analysis = engine.analyze(&input.sql, &policy, catalog.as_ref());
+    serde_json::to_string(&liannu::explain::explain(&analysis))
+        .map_err(|e| task_error("internal", e.to_string()))
+});
+define_task!(LineageTask, |input, engine, policy, catalog| {
+    let analysis = engine.analyze(&input.sql, &policy, catalog.as_ref());
+    serde_json::to_string(&analysis.lineage).map_err(|e| task_error("internal", e.to_string()))
+});
+define_task!(CatalogTask, |input, engine, policy, catalog| {
+    match liannu::catalog::build_from_ddl(&input.sql, engine.dialect().name()) {
+        Some(c) => Ok(liannu::catalog::to_canonical_json(&c)),
+        None => Ok("null".to_string()),
+    }
+});
+
+fn task_input(
+    dialect: Dialect,
+    options: EngineOptions,
+    policy: &Policy,
+    sql: String,
+    catalog: serde_json::Value,
+    filter: String,
+) -> TaskInput {
+    TaskInput {
+        dialect,
+        options,
+        policy_doc: policy.doc.clone(),
+        policy_dialect: policy.dialect,
+        sql,
+        catalog,
+        filter,
+    }
+}
+
+#[napi]
+impl Engine {
+    /// 判定（异步）：Promise<规范 JSON 文本>；与同步方法结果逐字节一致。
+    #[napi(js_name = "check_async")]
+    pub fn check_async(&self, sql: String, policy: &Policy) -> AsyncTask<CheckTask> {
+        AsyncTask::new(CheckTask(task_input(
+            self.dialect,
+            self.options.clone(),
+            policy,
+            sql,
+            serde_json::Value::Null,
+            String::new(),
+        )))
+    }
+
+    /// 带行级过滤放行（异步）。
+    #[napi(js_name = "guard_async")]
+    pub fn guard_async(
+        &self,
+        sql: String,
+        policy: &Policy,
+        filter: String,
+    ) -> AsyncTask<GuardTask> {
+        AsyncTask::new(GuardTask(task_input(
+            self.dialect,
+            self.options.clone(),
+            policy,
+            sql,
+            serde_json::Value::Null,
+            filter,
+        )))
+    }
+
+    /// 统一分析（异步）。
+    #[napi(js_name = "analyze_async")]
+    pub fn analyze_async(
+        &self,
+        sql: String,
+        policy: &Policy,
+        catalog: serde_json::Value,
+    ) -> AsyncTask<AnalyzeTask> {
+        AsyncTask::new(AnalyzeTask(task_input(
+            self.dialect,
+            self.options.clone(),
+            policy,
+            sql,
+            catalog,
+            String::new(),
+        )))
+    }
+
+    /// 规范审核（异步）。
+    #[napi(js_name = "lint_async")]
+    pub fn lint_async(&self, sql: String, policy: &Policy) -> AsyncTask<LintTask> {
+        AsyncTask::new(LintTask(task_input(
+            self.dialect,
+            self.options.clone(),
+            policy,
+            sql,
+            serde_json::Value::Null,
+            String::new(),
+        )))
+    }
+
+    /// 解释报告（异步）。
+    #[napi(js_name = "explain_async")]
+    pub fn explain_async(
+        &self,
+        sql: String,
+        policy: &Policy,
+        catalog: serde_json::Value,
+    ) -> AsyncTask<ExplainTask> {
+        AsyncTask::new(ExplainTask(task_input(
+            self.dialect,
+            self.options.clone(),
+            policy,
+            sql,
+            catalog,
+            String::new(),
+        )))
+    }
+
+    /// 血缘输出（异步）。
+    #[napi(js_name = "lineage_async")]
+    pub fn lineage_async(
+        &self,
+        sql: String,
+        policy: &Policy,
+        catalog: serde_json::Value,
+    ) -> AsyncTask<LineageTask> {
+        AsyncTask::new(LineageTask(task_input(
+            self.dialect,
+            self.options.clone(),
+            policy,
+            sql,
+            catalog,
+            String::new(),
+        )))
+    }
+
+    /// 从建表语句生成目录（异步）。
+    #[napi(js_name = "catalog_async")]
+    pub fn catalog_async(&self, sql: String) -> AsyncTask<CatalogTask> {
+        AsyncTask::new(CatalogTask(task_input(
+            self.dialect,
+            self.options.clone(),
+            &dummy_policy(),
+            sql,
+            serde_json::Value::Null,
+            String::new(),
+        )))
+    }
+}
+
+/// catalog_async 不需要策略；给一个空文档占位（引擎构造需要，但计算不消费）。
+fn dummy_policy() -> Policy {
+    Policy {
+        inner: liannu::Policy::new(PolicyDoc::default(), Dialect::Postgres)
+            .expect("default policy constructs"),
+        doc: PolicyDoc::default(),
+        dialect: Dialect::Postgres,
+    }
+}
+
+/// 格式化（异步）：Promise<规范 JSON 文本>。
+pub struct FormatTask {
+    sql: String,
+    dialect: Dialect,
+    options: serde_json::Value,
+}
+
+impl Task for FormatTask {
+    type Output = String;
+    type JsValue = String;
+
+    fn compute(&mut self) -> napi::Result<String> {
+        let report = format_report_inner(&self.sql, self.dialect.name(), self.options.clone())
+            .map_err(|e| task_error(e.status.as_ref(), e.reason))?;
+        serde_json::to_string(&report).map_err(|e| task_error("internal", e.to_string()))
+    }
+
+    fn resolve(&mut self, _env: Env, output: String) -> napi::Result<String> {
+        Ok(output)
+    }
+}
+
+#[napi]
+pub fn format_async(
+    sql: String,
+    dialect: String,
+    options: serde_json::Value,
+) -> AsyncTask<FormatTask> {
+    let d = Dialect::from_name(&dialect).unwrap_or(Dialect::Postgres);
+    AsyncTask::new(FormatTask {
+        sql,
+        dialect: d,
+        options,
+    })
+}

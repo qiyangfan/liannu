@@ -1,0 +1,22 @@
+{
+  "name": "liannu-playground",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "build:glue": "wasm-pack build ../crates/liannu-wasm --target web --out-dir ../packages/wasm/dist",
+    "predev": "npm run build:glue",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/check-csp.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@codemirror/lang-sql": "^6.9.0",
+    "codemirror": "^6.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.0",
+    "vite": "8.4.3"
+  }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "liannu-node"
+description = "连弩 Node 绑定：napi-rs 薄层，只做类型转换与错误映射（入口不藏逻辑）"
+rust-version = "1.98.1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[build-dependencies]
+napi-build = "2.7.0"
+
+[dependencies]
+liannu = { path = "../liannu", version = "2.0.0" }
+napi.workspace = true
+napi-derive.workspace = true
+serde_json.workspace = true

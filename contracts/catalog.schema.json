@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Catalog",
+  "description": "目录（全局：版本、方言、名字是否区分大小写、默认 schema、搜索路径）。",
+  "type": "object",
+  "properties": {
+    "case_sensitive": {
+      "type": "boolean",
+      "default": false
+    },
+    "default_schema": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dialect": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "schemas": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Schema"
+      }
+    },
+    "search_path": {
+      "description": "搜索路径（未限定名按此顺序解析；缺省用 default_schema）。",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "version",
+    "schemas"
+  ],
+  "$defs": {
+    "Column": {
+      "description": "列定义。",
+      "type": "object",
+      "properties": {
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "nullable": {
+          "type": "boolean",
+          "default": true
+        },
+        "tags": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "type": {
+          "description": "类型文本（不做类型系统，只供 SEM.010 的类型族归并）。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "ForeignKey": {
+      "description": "外键（带基数）。",
+      "type": "object",
+      "properties": {
+        "cardinality": {
+          "description": "one_to_one / many_to_one / one_to_many。",
+          "type": "string",
+          "default": ""
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ref_columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ref_schema": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ref_table": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "columns",
+        "ref_table",
+        "ref_columns"
+      ]
+    },
+    "Schema": {
+      "description": "schema 定义（完整性标记在 schema 级：不完整时不判「表不存在」）。",
+      "type": "object",
+      "properties": {
+        "complete": {
+          "type": "boolean",
+          "default": true
+        },
+        "name": {
+          "type": "string"
+        },
+        "tables": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Table"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Table": {
+      "description": "表定义（完整性标记在表级：`complete` 为假时不判「列不存在」）。",
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Column"
+          }
+        },
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "complete": {
+          "type": "boolean",
+          "default": true
+        },
+        "foreign_keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForeignKey"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "primary_key": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  }
+}

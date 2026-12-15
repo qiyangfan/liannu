@@ -20,7 +20,7 @@ mod error;
 pub mod explain;
 pub mod format;
 pub use format::doc::FormatOptions;
-pub use format::{format_sql, FormatOutcome, PassthroughReason};
+pub use format::{format_report, format_sql, FormatOutcome, FormatReport, PassthroughReason};
 pub mod lineage;
 mod model;
 mod parse;
@@ -37,15 +37,15 @@ pub use authorization::{
     CompareOp, PredicateValue, RowPredicate, SubjectBindings, MAX_IN_LIST_LENGTH,
     MAX_PREDICATE_DEPTH, MAX_PREDICATE_NODES,
 };
-pub use dialect::{Dialect, Evidence, Tier};
+pub use dialect::{dialects_json, Dialect, Evidence, Tier};
 pub use engine::{Engine, EngineOptions};
 pub use error::{EngineError, GuardError, InputError, PolicyError};
 pub use parse::parser_for;
-pub use policy::{Policy, PolicyDoc};
+pub use policy::{default_policy_json, DefaultPolicyDoc, Policy, PolicyDoc};
 pub use registry::{FunctionCategory, FunctionEntry, FunctionMode, Registry};
 pub use report::{
-    Code, Finding, Guarded, ParamValue, Params, Position, Report, RowFilter, Severity,
-    StatementInfo, TableKind, TableRef, Verdict,
+    parse_filter, Code, ExecutePlan, Finding, Guarded, ParamValue, Params, Position, Report,
+    RowFilter, Severity, StatementInfo, TableKind, TableRef, Verdict,
 };
 
 /// 统一分析结果（003）：判定报告 + 语义问题 + 血缘 + 画像；一次解析。

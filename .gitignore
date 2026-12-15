@@ -5,3 +5,13 @@ __pycache__/
 *.pyc
 .venv/
 dist/
+crates/liannu-wasm/pkg/
+crates/liannu-node/index.js
+crates/liannu-node/index.d.ts
+crates/liannu-node/binding.d.ts
+crates/liannu-node/*.node
+
+# 会话工具产物与可再生成目录（napi 平台包目录由 create-npm-dirs 重建）
+deno.lock
+uv.lock
+crates/liannu-node/npm/

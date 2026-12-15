@@ -1,0 +1,354 @@
+// 生成物：gen_ts_types 由 contracts/*.schema.json 派生（Rust 类型即契约，ADR-0044）。
+// 手改无效：ts_types_sync 测试会重新生成并逐字节比对。字段可缺省 = 运行时键可缺。
+
+export interface Advisory {
+  level: AdvisoryLevel;
+  message: string;
+  params: Record<string, unknown>;
+  rule: string;
+  statement: number;
+  suggestion?: unknown;
+}
+
+export type AdvisoryLevel = 'error' | 'warning' | 'hint';
+
+export interface AdvisoryReport {
+  advisories: Advisory[];
+  contract_version: string;
+  skipped_rules: SkippedRule[];
+}
+
+export interface Analysis {
+  advisory: AdvisoryReport;
+  lineage: LineageOutput;
+  profile: Profile;
+  report: Report;
+  semantic: SemanticFinding[];
+}
+
+export interface Catalog {
+  case_sensitive?: boolean;
+  default_schema?: unknown;
+  dialect?: unknown;
+  schemas: Schema[];
+  search_path?: string[];
+  version: number;
+}
+
+export type Code = 'PARSE_ERROR' | 'DEPTH_EXCEEDED' | 'SQL_TOO_LARGE' | 'EMPTY_STATEMENT' | 'BLOCKED_ROOT' | 'BLOCKED_INTO' | 'BLOCKED_NODE' | 'BLOCKED_LOCK' | 'FORBIDDEN_FUNC' | 'CROSS_SCHEMA' | 'RESERVED_TABLE' | 'SCOPE_NOT_APPLIED' | 'DYNAMIC_NAME';
+
+export interface Column {
+  comment?: unknown;
+  name: string;
+  nullable?: boolean;
+  tags?: string[];
+  type?: unknown;
+}
+
+export type CommaPosition = 'trailing' | 'leading';
+
+export type ComplexityBand = 'low' | 'medium' | 'high';
+
+export interface DefaultPolicyDoc {
+  dialect: string;
+  policy: PolicyDoc;
+  registry_version: string;
+  tier: string;
+}
+
+export type Dialect = 'postgres' | 'mysql' | 'oracle' | 'mssql' | 'sqlite' | 'clickhouse' | 'duckdb' | 'snowflake' | 'bigquery' | 'redshift' | 'hive' | 'spark' | 'databricks' | 'teradata';
+
+export type EdgeRelation = 'direct' | 'transform' | 'aggregate' | 'constant' | 'unknown';
+
+export type Evidence = 'A' | 'B';
+
+export interface ExecutePlan {
+  params: string[];
+  sql: string;
+  status: string;
+}
+
+export interface ExplainReport {
+  code?: Code | null;
+  contract_version: string;
+  findings: SlimFinding[];
+  lineage_mermaid: string;
+  profile_summary: ProfileSummary;
+  reason?: unknown;
+  semantic: SlimSemantic[];
+  unresolved: string[];
+  verdict: Verdict;
+}
+
+export interface Finding {
+  code: Code;
+  location?: Span | null;
+  message: string;
+  params: Record<string, unknown>;
+  severity: Severity;
+  statement: number;
+  suggestion?: unknown;
+}
+
+export interface Fingerprint {
+  algorithm: string;
+  hash: string;
+}
+
+export interface ForeignKey {
+  cardinality?: string;
+  columns: string[];
+  ref_columns: string[];
+  ref_schema?: unknown;
+  ref_table: string;
+}
+
+export interface FormatOptions {
+  comma_position?: CommaPosition;
+  indent?: number;
+  indent_style?: IndentStyle;
+  keyword_case?: KeywordCase;
+  layout?: Layout;
+  line_width?: number;
+  lines_between_statements?: number;
+  newline?: Newline;
+}
+
+export type FormatReport = {
+  changed: boolean;
+  status: 'formatted';
+  text: string;
+} | {
+  detail: string;
+  reason: PassthroughReason;
+  status: 'passthrough';
+  text: string;
+};
+
+export type FunctionMode = 'deny' | 'strict';
+
+export type GuardResult = ExecutePlan | Report;
+
+export type IndentStyle = 'space' | 'tab';
+
+export interface JoinEdge {
+  cartesian: boolean;
+  equijoin_pairs: ([string, string])[];
+  kind: string;
+  left: string;
+  right: string;
+}
+
+export type KeywordCase = 'upper' | 'lower' | 'preserve';
+
+export type Layout = 'adaptive' | 'expanded';
+
+export interface LineageEdge {
+  relation: EdgeRelation;
+  source_column?: unknown;
+  source_table?: unknown;
+  target: string;
+  target_scope: number;
+}
+
+export interface LineageOutput {
+  contract_version: string;
+  edges: LineageEdge[];
+  mermaid: string;
+  openlineage?: unknown;
+}
+
+export interface Metrics {
+  aggregate_functions: number;
+  case_count: number;
+  ctes: number;
+  derived_tables: number;
+  distinct_functions: number;
+  function_calls: number;
+  joins: number;
+  literals: number;
+  max_in_list_length: number;
+  nesting_depth: number;
+  or_count: number;
+  predicates: number;
+  select_items: number;
+  set_operation_branches: number;
+  subqueries: number;
+  tables: number;
+  wildcards: number;
+  window_functions: number;
+}
+
+export type Newline = 'lf' | 'cr_lf';
+
+export type ParamValue = string | number;
+
+export type PassthroughReason = 'unsupported_construct' | 'parse_error' | 'invalid_options' | 'input_too_large' | 'depth_exceeded';
+
+export interface PolicyDoc {
+  allow_nondeterministic?: boolean;
+  allowed_functions?: string[];
+  allowed_schemas?: unknown;
+  forbidden_functions?: string[];
+  function_mode?: FunctionMode;
+  reserved_schemas?: string[];
+  reserved_table_names?: string[];
+  reserved_table_prefixes?: string[];
+  use_dialect_defaults?: boolean;
+}
+
+export interface Position {
+  column: number;
+  line: number;
+  offset: number;
+}
+
+export interface Profile {
+  complexity_band: ComplexityBand;
+  complexity_score: number;
+  contract_version: string;
+  fingerprint: Fingerprint;
+  join_graph: JoinEdge[];
+  metrics: Metrics;
+  read_tables: string[];
+  write_tables: string[];
+}
+
+export interface ProfileSummary {
+  complexity_band: string;
+  complexity_score: number;
+  fingerprint: string;
+  joins: number;
+  max_in_list_length: number;
+  tables: number;
+}
+
+export interface Report {
+  catalog_digest?: unknown;
+  code?: Code | null;
+  contract_version: string;
+  dialect: Dialect;
+  dialect_evidence: Evidence;
+  dialect_tier: Tier;
+  engine_version: string;
+  findings: Finding[];
+  main_table?: TableRef | null;
+  reason: string;
+  resolved?: ResolvedSection | null;
+  statement_count: number;
+  statements: StatementInfo[];
+  tables: TableRef[];
+  verdict: Verdict;
+}
+
+export type ResolveStatus = 'resolved' | 'ambiguous' | 'not_found' | 'catalog_missing';
+
+export interface ResolvedColumn {
+  column?: unknown;
+  depth: number;
+  index: number;
+  location?: Span | null;
+  qualifier?: unknown;
+  scope: number;
+  source?: SourceKind | null;
+  status: ResolveStatus;
+  table?: unknown;
+  text: string;
+}
+
+export interface ResolvedSection {
+  columns: ResolvedColumn[];
+  scopes: ScopeSummary[];
+  tables: ResolvedTable[];
+}
+
+export interface ResolvedTable {
+  catalog?: unknown;
+  kind: SourceKind;
+  location?: Span | null;
+  name: string;
+  schema?: unknown;
+}
+
+export interface Schema {
+  complete?: boolean;
+  name: string;
+  tables?: Table[];
+}
+
+export type ScopeOrigin = 'cte' | 'derived';
+
+export interface ScopeSummary {
+  alias?: unknown;
+  index: number;
+  origin?: ScopeOrigin | null;
+  parent?: unknown;
+}
+
+export interface SemanticFinding {
+  location?: Span | null;
+  message: string;
+  params: Record<string, unknown>;
+  rule: string;
+  severity: SemanticSeverity;
+  statement: number;
+  suggestion?: unknown;
+}
+
+export type SemanticSeverity = 'error' | 'warning' | 'info';
+
+export type Severity = 'block' | 'error';
+
+export interface SkippedRule {
+  missing: string;
+  rule: string;
+}
+
+export interface SlimFinding {
+  code: Code;
+  location?: Span | null;
+  params: Record<string, unknown>;
+  severity: Severity;
+}
+
+export interface SlimSemantic {
+  params: Record<string, unknown>;
+  rule: string;
+  severity: SemanticSeverity;
+}
+
+export type SourceKind = 'table' | 'cte' | 'derived' | 'function' | 'unrecognized';
+
+export interface Span {
+  end: Position;
+  start: Position;
+}
+
+export interface StatementInfo {
+  index: number;
+  kind: string;
+  readonly: boolean;
+}
+
+export interface Table {
+  columns?: Column[];
+  comment?: unknown;
+  complete?: boolean;
+  foreign_keys?: ForeignKey[];
+  name: string;
+  primary_key?: unknown;
+  tags?: string[];
+}
+
+export type TableKind = 'base' | 'cte' | 'function';
+
+export interface TableRef {
+  kind: TableKind;
+  name: string;
+  schema?: unknown;
+}
+
+export type Tier = 'certified' | 'experimental';
+
+export type Verdict = 'PASS' | 'BLOCKED' | 'ERROR';
+

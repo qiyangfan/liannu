@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FormatReport",
+  "description": "格式化调用的结果报告（JS 绑定的契约类型，带 schema；`format_sql` 的展示层包装）。\n命令行 `format --json` 的信封是命令行自己的历史形态（字节契约由 formatter-cli\n测试冻结），二者承载的排版文本一致；信封差异是展示层口径，登记在 012 design D2。",
+  "oneOf": [
+    {
+      "description": "可格式化：产物文本与是否发生改动。",
+      "type": "object",
+      "properties": {
+        "changed": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "const": "formatted"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "text",
+        "changed"
+      ]
+    },
+    {
+      "description": "原样返回：原因、细节与原文。",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/PassthroughReason"
+        },
+        "status": {
+          "type": "string",
+          "const": "passthrough"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "reason",
+        "detail",
+        "text"
+      ]
+    }
+  ],
+  "$defs": {
+    "PassthroughReason": {
+      "description": "原样返回原因的白名单枚举（任务基准 4）：字符串形态与历史一致。",
+      "oneOf": [
+        {
+          "description": "翻译器不支持的语法形态（或语句边界不可恢复）。",
+          "type": "string",
+          "const": "unsupported_construct"
+        },
+        {
+          "description": "解析失败。",
+          "type": "string",
+          "const": "parse_error"
+        },
+        {
+          "description": "选项非法。",
+          "type": "string",
+          "const": "invalid_options"
+        },
+        {
+          "description": "输入超过字节上限。",
+          "type": "string",
+          "const": "input_too_large"
+        },
+        {
+          "description": "嵌套深度超限。",
+          "type": "string",
+          "const": "depth_exceeded"
+        }
+      ]
+    }
+  }
+}

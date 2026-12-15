@@ -7,6 +7,8 @@ members = [
     "crates/liannu-python",
     "crates/liannu-server",
     "crates/liannu-c",
+    "crates/liannu-wasm",
+    "crates/liannu-node",
 ]
 
 [workspace.package]
@@ -26,6 +28,12 @@ thiserror = "2.0"
 clap = { version = "4.6", features = ["derive"] }
 # Python 绑定（只允许出现在 liannu-python）
 pyo3 = { version = "0.30", features = ["extension-module"] }
+# WASM 绑定（只允许出现在 liannu-wasm）
+wasm-bindgen = "0.2.130"
+wasm-bindgen-test = "0.3.80"
+# Node 绑定（只允许出现在 liannu-node）
+napi = { version = "3.17", default-features = false, features = ["napi4", "serde-json"] }
+napi-derive = "3.8"
 # 开发与测试
 proptest = "1.12"
 

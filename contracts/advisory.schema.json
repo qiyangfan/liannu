@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdvisoryReport",
+  "description": "审核结果（004 任务 1.5：与判定报告分开；永不改变 verdict）。",
+  "type": "object",
+  "properties": {
+    "advisories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Advisory"
+      }
+    },
+    "contract_version": {
+      "type": "string"
+    },
+    "skipped_rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SkippedRule"
+      }
+    }
+  },
+  "required": [
+    "contract_version",
+    "advisories",
+    "skipped_rules"
+  ],
+  "$defs": {
+    "Advisory": {
+      "description": "一条审核问题项（沿用 001 问题项的字段结构）。",
+      "type": "object",
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/AdvisoryLevel"
+        },
+        "message": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "rule": {
+          "type": "string"
+        },
+        "statement": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "suggestion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "level",
+        "message",
+        "statement",
+        "params"
+      ]
+    },
+    "AdvisoryLevel": {
+      "description": "审核级别三档加停用（由策略承载；默认级别在元数据里）。",
+      "type": "string",
+      "enum": [
+        "error",
+        "warning",
+        "hint"
+      ]
+    },
+    "ParamValue": {
+      "description": "params 的取值。整数用于个数与上限；其余一律字符串。",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        }
+      ]
+    },
+    "SkippedRule": {
+      "description": "依赖缺位的规则逐条列明（不静默跳过；004 任务 1.9）。",
+      "type": "object",
+      "properties": {
+        "missing": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "missing"
+      ]
+    }
+  }
+}

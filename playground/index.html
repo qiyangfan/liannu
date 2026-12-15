@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1020'/%3E%3Cpath d='M6 10h8v3H9v6h5v3H6zM17 10h9v3h-6v2.5h5v3h-5V23h-3z' fill='%237aa2f7'/%3E%3C/svg%3E"
+    />
+    <title>连弩 · SQL 判定演练场</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>连弩 · SQL 判定演练场</h1>
+      <p class="tagline">
+        所有计算都在你的浏览器里完成，SQL 不出浏览器（CSP 禁外联）。
+        结果与命令行 <code>liannu check</code> 逐字节一致。
+      </p>
+      <div class="controls">
+        <label for="dialect">方言</label>
+        <select id="dialect"></select>
+        <label for="policy">策略（JSON，留空 = 方言默认清单）</label>
+        <textarea id="policy" rows="3" spellcheck="false" placeholder="{}"></textarea>
+        <button id="share" type="button" title="把当前 SQL、方言与策略编码进链接">复制分享链接</button>
+        <span id="share-note"></span>
+      </div>
+    </header>
+
+    <main>
+      <section id="editor-pane">
+        <h2>SQL</h2>
+        <div id="editor"></div>
+      </section>
+
+      <section id="verdict-pane" class="panel">
+        <h2>判定结论与问题</h2>
+        <div id="verdict-out" class="out">…</div>
+      </section>
+
+      <section id="format-pane" class="panel">
+        <h2>格式化差异</h2>
+        <div id="format-out" class="out">…</div>
+      </section>
+
+      <section id="explain-pane" class="panel">
+        <h2>解释报告</h2>
+        <div id="explain-out" class="out">…</div>
+      </section>
+
+      <section id="lineage-pane" class="panel">
+        <h2>血缘</h2>
+        <div id="lineage-out" class="out">…</div>
+      </section>
+    </main>
+
+    <footer>
+      <span id="engine-info"></span>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

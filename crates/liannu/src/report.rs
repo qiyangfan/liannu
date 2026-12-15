@@ -563,11 +563,12 @@ pub enum Guarded {
 }
 
 /// 执行计划的规范 JSON 形态（字段顺序=声明顺序；红线 5 单一来源）。
-#[derive(serde::Serialize)]
-struct ExecutePlan<'a> {
-    status: &'static str,
-    sql: &'a str,
-    params: &'a [String],
+/// 公开给契约生成器：guard 的 JS 类型 = 本类型与 Report 的联合（见 contracts/guard.schema.json）。
+#[derive(serde::Serialize, schemars::JsonSchema)]
+pub struct ExecutePlan<'a> {
+    pub status: &'static str,
+    pub sql: &'a str,
+    pub params: &'a [String],
 }
 
 impl Guarded {
@@ -629,5 +630,28 @@ impl RowFilter {
             ));
         }
         Ok(())
+    }
+}
+
+/// 行级过滤条件文本解析（`列名:eq` 或 `列名:in:个数`）。单一来源上移自
+/// liannu-cli：命令行、Python 门面与 JS 绑定共用同一解析，不再各写一遍。
+pub fn parse_filter(text: &str) -> Result<RowFilter, String> {
+    let parts: Vec<&str> = text.split(':').collect();
+    match parts.as_slice() {
+        [column, "eq"] => Ok(RowFilter::Eq {
+            column: (*column).to_string(),
+        }),
+        [column, "in", count] => {
+            let count: usize = count
+                .parse()
+                .map_err(|_| format!("invalid filter \"{text}\": value count must be a number"))?;
+            Ok(RowFilter::In {
+                column: (*column).to_string(),
+                values: count,
+            })
+        }
+        _ => Err(format!(
+            "invalid filter \"{text}\": expected column:eq or column:in:count"
+        )),
     }
 }

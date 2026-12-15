@@ -6,7 +6,9 @@ use doc::{between_statements, print, Doc, FormatOptions, KeywordCase};
 use sqlparser::tokenizer::{Token as RawToken, Tokenizer};
 
 /// 原样返回原因的白名单枚举（任务基准 4）：字符串形态与历史一致。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum PassthroughReason {
     /// 翻译器不支持的语法形态（或语句边界不可恢复）。
@@ -509,4 +511,39 @@ pub fn format_sql(
         out.push_str(options.newline_str());
     }
     FormatOutcome::Formatted(out)
+}
+
+/// 格式化调用的结果报告（JS 绑定的契约类型，带 schema；`format_sql` 的展示层包装）。
+/// 命令行 `format --json` 的信封是命令行自己的历史形态（字节契约由 formatter-cli
+/// 测试冻结），二者承载的排版文本一致；信封差异是展示层口径，登记在 012 design D2。
+#[derive(Debug, Clone, PartialEq, serde::Serialize, schemars::JsonSchema)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum FormatReport {
+    /// 可格式化：产物文本与是否发生改动。
+    Formatted { text: String, changed: bool },
+    /// 原样返回：原因、细节与原文。
+    Passthrough {
+        reason: PassthroughReason,
+        detail: String,
+        text: String,
+    },
+}
+
+/// 一次格式化调用，直接给出报告（changed 口径与命令行一致：去尾空白后比较）。
+pub fn format_report(
+    sql: &str,
+    dialect: crate::dialect::Dialect,
+    options: &FormatOptions,
+) -> FormatReport {
+    match format_sql(sql, dialect, options) {
+        FormatOutcome::Formatted(text) => {
+            let changed = text.trim_end() != sql.trim_end();
+            FormatReport::Formatted { text, changed }
+        }
+        FormatOutcome::Passthrough { reason, detail } => FormatReport::Passthrough {
+            reason,
+            detail,
+            text: sql.to_string(),
+        },
+    }
 }

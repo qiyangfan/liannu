@@ -182,3 +182,30 @@ impl Evidence {
         }
     }
 }
+
+/// 方言清单的规范 JSON（命令行 `dialects --json`、Python 门面与 JS 绑定共用）。
+/// 单一来源上移自 liannu-cli：三个入口不再各自实现；行限语法走 serde 的
+/// snake_case（评审发现 E-P2-13 口径不变）。
+pub fn dialects_json() -> String {
+    #[derive(serde::Serialize)]
+    struct Row<'a> {
+        dialect: String,
+        tier: String,
+        evidence: String,
+        default_enabled: bool,
+        registry_version: &'static str,
+        execution_syntax: &'a exec_syntax::ExecutionSyntax,
+    }
+    let rows: Vec<Row> = Dialect::all()
+        .iter()
+        .map(|d| Row {
+            dialect: d.name().to_string(),
+            tier: d.pack().tier.name().to_string(),
+            evidence: d.evidence().name().to_string(),
+            default_enabled: true,
+            registry_version: d.registry().version,
+            execution_syntax: exec_syntax::of(*d),
+        })
+        .collect();
+    serde_json::to_string(&rows).expect("dialects serialization cannot fail")
+}

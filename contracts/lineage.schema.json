@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LineageOutput",
+  "description": "血缘输出（契约独立版本号：lineage/1）。",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string"
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LineageEdge"
+      }
+    },
+    "mermaid": {
+      "description": "Mermaid 图（erDiagram 形态；文档站与编辑器渲染）。",
+      "type": "string"
+    },
+    "openlineage": true
+  },
+  "required": [
+    "contract_version",
+    "edges",
+    "mermaid"
+  ],
+  "$defs": {
+    "EdgeRelation": {
+      "description": "源列边的关系。",
+      "oneOf": [
+        {
+          "description": "直通（`SELECT a FROM t`）。",
+          "type": "string",
+          "const": "direct"
+        },
+        {
+          "description": "变换（表达式列）。",
+          "type": "string",
+          "const": "transform"
+        },
+        {
+          "description": "聚合。",
+          "type": "string",
+          "const": "aggregate"
+        },
+        {
+          "description": "常量。",
+          "type": "string",
+          "const": "constant"
+        },
+        {
+          "description": "未知（降级）。",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "LineageEdge": {
+      "description": "一条列级血缘边：目标列 ← 源列。",
+      "type": "object",
+      "properties": {
+        "relation": {
+          "$ref": "#/$defs/EdgeRelation"
+        },
+        "source_column": {
+          "description": "源列名（unknown 时 None）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_table": {
+          "description": "源表（表名 / CTE 名；未知时 None）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "目标列（输出名）。",
+          "type": "string"
+        },
+        "target_scope": {
+          "description": "目标列所在作用域（0 = 最外层）。",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "target",
+        "target_scope",
+        "relation"
+      ]
+    }
+  }
+}

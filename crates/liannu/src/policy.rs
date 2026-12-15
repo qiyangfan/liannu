@@ -410,6 +410,28 @@ fn merge_defaults(doc: &PolicyDoc, pack: &DialectPack) -> Effective {
     }
 }
 
+/// 方言默认清单的规范 JSON（命令行 `policy show-default --json`、Python 门面与
+/// JS 绑定共用）。单一来源上移自 liannu-cli。
+pub fn default_policy_json(dialect: crate::dialect::Dialect) -> String {
+    let doc = Policy::default_doc(dialect);
+    let wrapped = DefaultPolicyDoc {
+        dialect: dialect.name().to_string(),
+        tier: dialect.pack().tier.name().to_string(),
+        registry_version: dialect.registry().version,
+        policy: &doc,
+    };
+    serde_json::to_string(&wrapped).expect("default policy serialization cannot fail")
+}
+
+/// 默认清单导出的信封（契约类型：JS 绑定的 defaultPolicy 返回值，带 schema）。
+#[derive(serde::Serialize, schemars::JsonSchema)]
+pub struct DefaultPolicyDoc<'a> {
+    pub dialect: String,
+    pub tier: String,
+    pub registry_version: &'static str,
+    pub policy: &'a PolicyDoc,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

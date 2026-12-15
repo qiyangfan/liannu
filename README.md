@@ -68,6 +68,28 @@ $ liannu guard --dialect postgres --filter 'tenant_id:eq' "SELECT * FROM orders"
 
 ```sh
 uv pip install liannu   # 已上架 PyPI
+```
+
+Node 与浏览器（npm 上架进行中，见发布清单第 9 步；上架后命令即可用）：
+
+```sh
+npm install @liannu/core   # Node 原生绑定（分平台可选依赖，按当前平台取包）
+npm install @liannu/wasm   # WASM 绑定（浏览器 / Node / Deno / Bun 通用）
+```
+
+```js
+import { Engine, Policy } from '@liannu/core';
+
+const engine = new Engine('postgres', null, null);
+const policy = new Policy(null, 'postgres');
+
+// 判定：返回与 liannu check --json 逐字节一致的规范 JSON 文本
+const verdict = engine.check_text('DELETE FROM users', policy);
+
+// 判定：契约生成的类型对象；异步方法跑在 libuv 线程池，不阻塞事件循环
+const report = await engine.check_async('DELETE FROM users', policy);
+```
+
 uv pip install .        # 或从源码构建安装
 ```
 

@@ -8,7 +8,6 @@
 use std::io::Write;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use liannu::dialect::exec_syntax as dialect_exec_syntax;
 use liannu::{Dialect, Engine, EngineOptions, Guarded, Policy, PolicyDoc, RowFilter, Verdict};
 
 /// 命令行参数（clap 派生；库函数 `run` 消费它）。
@@ -541,47 +540,15 @@ fn run_guard(
 /// 方言默认清单的规范 JSON（CLI `policy show-default --json` 与 Python 门面
 /// 共用——评审发现 E-P3-17：两端形状一致不再是注释声明）。
 pub fn default_policy_json(dialect: Dialect) -> String {
-    #[derive(serde::Serialize)]
-    struct Wrapped<'a> {
-        dialect: String,
-        tier: String,
-        registry_version: &'static str,
-        policy: &'a PolicyDoc,
-    }
-    let doc = Policy::default_doc(dialect);
-    serde_json::to_string(&Wrapped {
-        dialect: dialect.name().to_string(),
-        tier: dialect.pack().tier.name().to_string(),
-        registry_version: dialect.registry().version,
-        policy: &doc,
-    })
-    .expect("default policy serialization cannot fail")
+    // 默认清单序列化单一来源在内核（上移后 CLI 委托）
+    liannu::default_policy_json(dialect)
 }
 
 /// 方言清单的规范 JSON（CLI `dialects --json` 与 Python 门面共用；行限语法
 /// 走 serde 的 snake_case，不再 Debug 小写化——评审发现 E-P2-13）。
 pub fn dialects_json() -> String {
-    #[derive(serde::Serialize)]
-    struct Row<'a> {
-        dialect: String,
-        tier: String,
-        evidence: String,
-        default_enabled: bool,
-        registry_version: &'static str,
-        execution_syntax: &'a dialect_exec_syntax::ExecutionSyntax,
-    }
-    let rows: Vec<Row> = Dialect::all()
-        .iter()
-        .map(|d| Row {
-            dialect: d.name().to_string(),
-            tier: d.pack().tier.name().to_string(),
-            evidence: d.evidence().name().to_string(),
-            default_enabled: true,
-            registry_version: d.registry().version,
-            execution_syntax: dialect_exec_syntax::of(*d),
-        })
-        .collect();
-    serde_json::to_string(&rows).expect("dialects serialization cannot fail")
+    // 方言清单序列化单一来源在内核（上移后 CLI 委托）
+    liannu::dialects_json()
 }
 
 fn run_policy_show_default(
@@ -1093,24 +1060,8 @@ fn run_dialects(json: bool, out: &mut dyn Write) {
 
 /// `列名:eq` 或 `列名:in:个数`。
 pub fn parse_filter(text: &str) -> Result<RowFilter, String> {
-    let parts: Vec<&str> = text.split(':').collect();
-    match parts.as_slice() {
-        [column, "eq"] => Ok(RowFilter::Eq {
-            column: (*column).to_string(),
-        }),
-        [column, "in", count] => {
-            let count: usize = count
-                .parse()
-                .map_err(|_| format!("invalid filter \"{text}\": value count must be a number"))?;
-            Ok(RowFilter::In {
-                column: (*column).to_string(),
-                values: count,
-            })
-        }
-        _ => Err(format!(
-            "invalid filter \"{text}\": expected column:eq or column:in:count"
-        )),
-    }
+    // 过滤条件解析单一来源在内核（上移后 CLI 委托；评审发现 E-P3-19 口径不变）
+    liannu::parse_filter(text)
 }
 
 /// 人读格式：结论、码、原因与问题项（含位置）。

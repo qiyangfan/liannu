@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FormatOptions",
+  "description": "排版选项（005 D6 / ADR-0033）。字段缺省回落到 `Default`（与命令行同一组契约默认值）。",
+  "type": "object",
+  "properties": {
+    "comma_position": {
+      "$ref": "#/$defs/CommaPosition",
+      "default": "trailing"
+    },
+    "indent": {
+      "type": "integer",
+      "format": "uint",
+      "default": 2,
+      "minimum": 0
+    },
+    "indent_style": {
+      "$ref": "#/$defs/IndentStyle",
+      "default": "space"
+    },
+    "keyword_case": {
+      "$ref": "#/$defs/KeywordCase",
+      "default": "upper"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout",
+      "default": "adaptive"
+    },
+    "line_width": {
+      "type": "integer",
+      "format": "uint",
+      "default": 80,
+      "minimum": 0
+    },
+    "lines_between_statements": {
+      "type": "integer",
+      "format": "uint",
+      "default": 1,
+      "minimum": 0
+    },
+    "newline": {
+      "$ref": "#/$defs/Newline",
+      "default": "lf"
+    }
+  },
+  "$defs": {
+    "CommaPosition": {
+      "type": "string",
+      "enum": [
+        "trailing",
+        "leading"
+      ]
+    },
+    "IndentStyle": {
+      "type": "string",
+      "enum": [
+        "space",
+        "tab"
+      ]
+    },
+    "KeywordCase": {
+      "type": "string",
+      "enum": [
+        "upper",
+        "lower",
+        "preserve"
+      ]
+    },
+    "Layout": {
+      "type": "string",
+      "enum": [
+        "adaptive",
+        "expanded"
+      ]
+    },
+    "Newline": {
+      "type": "string",
+      "enum": [
+        "lf",
+        "cr_lf"
+      ]
+    }
+  }
+}

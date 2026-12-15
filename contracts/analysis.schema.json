@@ -1,0 +1,1112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Analysis",
+  "description": "统一分析结果（003）：判定报告 + 语义问题 + 血缘 + 画像；一次解析。",
+  "type": "object",
+  "properties": {
+    "advisory": {
+      "$ref": "#/$defs/AdvisoryReport"
+    },
+    "lineage": {
+      "$ref": "#/$defs/LineageOutput"
+    },
+    "profile": {
+      "$ref": "#/$defs/Profile"
+    },
+    "report": {
+      "$ref": "#/$defs/Report"
+    },
+    "semantic": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SemanticFinding"
+      }
+    }
+  },
+  "required": [
+    "report",
+    "semantic",
+    "advisory",
+    "lineage",
+    "profile"
+  ],
+  "$defs": {
+    "Advisory": {
+      "description": "一条审核问题项（沿用 001 问题项的字段结构）。",
+      "type": "object",
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/AdvisoryLevel"
+        },
+        "message": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "rule": {
+          "type": "string"
+        },
+        "statement": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "suggestion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "level",
+        "message",
+        "statement",
+        "params"
+      ]
+    },
+    "AdvisoryLevel": {
+      "description": "审核级别三档加停用（由策略承载；默认级别在元数据里）。",
+      "type": "string",
+      "enum": [
+        "error",
+        "warning",
+        "hint"
+      ]
+    },
+    "AdvisoryReport": {
+      "description": "审核结果（004 任务 1.5：与判定报告分开；永不改变 verdict）。",
+      "type": "object",
+      "properties": {
+        "advisories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Advisory"
+          }
+        },
+        "contract_version": {
+          "type": "string"
+        },
+        "skipped_rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkippedRule"
+          }
+        }
+      },
+      "required": [
+        "contract_version",
+        "advisories",
+        "skipped_rules"
+      ]
+    },
+    "Code": {
+      "description": "问题码表（固定 12 个；同一主版本内已有码不改义，新增码属兼容变更）。",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "PARSE_ERROR",
+            "DEPTH_EXCEEDED",
+            "SQL_TOO_LARGE",
+            "EMPTY_STATEMENT",
+            "BLOCKED_ROOT",
+            "BLOCKED_INTO",
+            "BLOCKED_NODE",
+            "BLOCKED_LOCK",
+            "FORBIDDEN_FUNC",
+            "CROSS_SCHEMA",
+            "RESERVED_TABLE",
+            "SCOPE_NOT_APPLIED"
+          ]
+        },
+        {
+          "description": "动态对象名（Snowflake 的 IDENTIFIER）：运行时才确定，静态策略无法证明归属。",
+          "type": "string",
+          "const": "DYNAMIC_NAME"
+        }
+      ]
+    },
+    "ComplexityBand": {
+      "description": "复杂度档位。",
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "Dialect": {
+      "description": "14 种方言。认证档两个（PostgreSQL、MySQL），实验档十二个。",
+      "type": "string",
+      "enum": [
+        "postgres",
+        "mysql",
+        "oracle",
+        "mssql",
+        "sqlite",
+        "clickhouse",
+        "duckdb",
+        "snowflake",
+        "bigquery",
+        "redshift",
+        "hive",
+        "spark",
+        "databricks",
+        "teradata"
+      ]
+    },
+    "EdgeRelation": {
+      "description": "源列边的关系。",
+      "oneOf": [
+        {
+          "description": "直通（`SELECT a FROM t`）。",
+          "type": "string",
+          "const": "direct"
+        },
+        {
+          "description": "变换（表达式列）。",
+          "type": "string",
+          "const": "transform"
+        },
+        {
+          "description": "聚合。",
+          "type": "string",
+          "const": "aggregate"
+        },
+        {
+          "description": "常量。",
+          "type": "string",
+          "const": "constant"
+        },
+        {
+          "description": "未知（降级）。",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "Evidence": {
+      "description": "证据等级（ADR-0010）：A 级有官方裁判做差分，B 级靠对照解析器与官方文档。",
+      "type": "string",
+      "enum": [
+        "A",
+        "B"
+      ]
+    },
+    "Finding": {
+      "description": "问题项：码、级别、英文 message、语句序号、params；位置与修正提示尽力提供。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "statement": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "suggestion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "message",
+        "statement",
+        "params"
+      ]
+    },
+    "Fingerprint": {
+      "description": "指纹（BLAKE3，算法版本号在输出里）。语法树规范渲染：字面量换 `?`、注释丢掉、\n关键字小写、标识符按方言语义归一；MySQL 可执行注释在语法树里本来就是代码，\n自然参与指纹（版本号被解析器丢弃）。",
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "description": "算法版本（规范渲染规则变化时递增）。",
+          "type": "string"
+        },
+        "hash": {
+          "description": "BLAKE3 哈希（十六进制）。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "algorithm",
+        "hash"
+      ]
+    },
+    "JoinEdge": {
+      "description": "连接图的边（等值连接带列对；笛卡尔积单独标出）。",
+      "type": "object",
+      "properties": {
+        "cartesian": {
+          "description": "笛卡尔积（没有连接条件的边）。",
+          "type": "boolean"
+        },
+        "equijoin_pairs": {
+          "description": "等值连接的列对（left 列，right 列）。",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "kind": {
+          "description": "INNER / LEFT / RIGHT / FULL / CROSS / COMMA。",
+          "type": "string"
+        },
+        "left": {
+          "type": "string"
+        },
+        "right": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "left",
+        "right",
+        "kind",
+        "equijoin_pairs",
+        "cartesian"
+      ]
+    },
+    "LineageEdge": {
+      "description": "一条列级血缘边：目标列 ← 源列。",
+      "type": "object",
+      "properties": {
+        "relation": {
+          "$ref": "#/$defs/EdgeRelation"
+        },
+        "source_column": {
+          "description": "源列名（unknown 时 None）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_table": {
+          "description": "源表（表名 / CTE 名；未知时 None）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "目标列（输出名）。",
+          "type": "string"
+        },
+        "target_scope": {
+          "description": "目标列所在作用域（0 = 最外层）。",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "target",
+        "target_scope",
+        "relation"
+      ]
+    },
+    "LineageOutput": {
+      "description": "血缘输出（契约独立版本号：lineage/1）。",
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "type": "string"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LineageEdge"
+          }
+        },
+        "mermaid": {
+          "description": "Mermaid 图（erDiagram 形态；文档站与编辑器渲染）。",
+          "type": "string"
+        },
+        "openlineage": true
+      },
+      "required": [
+        "contract_version",
+        "edges",
+        "mermaid"
+      ]
+    },
+    "Metrics": {
+      "description": "全部指标（整数；口径见 design.md D5）。",
+      "type": "object",
+      "properties": {
+        "aggregate_functions": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "case_count": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "ctes": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "derived_tables": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "distinct_functions": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "function_calls": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "joins": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "literals": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "max_in_list_length": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "nesting_depth": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "or_count": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "predicates": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "select_items": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "set_operation_branches": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "subqueries": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "tables": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "wildcards": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "window_functions": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "tables",
+        "joins",
+        "subqueries",
+        "derived_tables",
+        "ctes",
+        "set_operation_branches",
+        "nesting_depth",
+        "function_calls",
+        "distinct_functions",
+        "max_in_list_length",
+        "literals",
+        "predicates",
+        "or_count",
+        "case_count",
+        "window_functions",
+        "aggregate_functions",
+        "select_items",
+        "wildcards"
+      ]
+    },
+    "ParamValue": {
+      "description": "params 的取值。整数用于个数与上限；其余一律字符串。",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        }
+      ]
+    },
+    "Position": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "offset": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "line",
+        "column",
+        "offset"
+      ]
+    },
+    "Profile": {
+      "description": "画像输出（契约独立版本号：profile/1）。",
+      "type": "object",
+      "properties": {
+        "complexity_band": {
+          "$ref": "#/$defs/ComplexityBand"
+        },
+        "complexity_score": {
+          "description": "公开公式：1 + 连接数 + 2×子查询数 + CTE + 派生表 + 集合分支 + 窗口\n+ 深度÷2 + 最大 IN÷100（均向下取整）。",
+          "type": "integer",
+          "format": "int64"
+        },
+        "contract_version": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "$ref": "#/$defs/Fingerprint"
+        },
+        "join_graph": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JoinEdge"
+          }
+        },
+        "metrics": {
+          "$ref": "#/$defs/Metrics"
+        },
+        "read_tables": {
+          "description": "读到的表（不含 CTE 引用；同名去重保序）。",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "write_tables": {
+          "description": "写到的表（数据修改与结构变更）。",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "contract_version",
+        "fingerprint",
+        "metrics",
+        "complexity_score",
+        "complexity_band",
+        "join_graph",
+        "read_tables",
+        "write_tables"
+      ]
+    },
+    "Report": {
+      "description": "判定报告。verdict 与 code 由 findings 派生（`build` 是唯一写入点）。",
+      "type": "object",
+      "properties": {
+        "catalog_digest": {
+          "description": "目录摘要（BLAKE3；给了目录才出现）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Code"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contract_version": {
+          "type": "string"
+        },
+        "dialect": {
+          "$ref": "#/$defs/Dialect"
+        },
+        "dialect_evidence": {
+          "description": "证据等级（ADR-0010）：A 级有官方裁判做差分，B 级靠对照解析器与官方文档。",
+          "$ref": "#/$defs/Evidence"
+        },
+        "dialect_tier": {
+          "$ref": "#/$defs/Tier"
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        },
+        "main_table": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TableRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "resolved": {
+          "description": "归属表（003）：只在调用方请求且解析成功时出现；不带目录时与 001 逐字节相同。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResolvedSection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "statement_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "statements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StatementInfo"
+          }
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TableRef"
+          }
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        }
+      },
+      "required": [
+        "contract_version",
+        "engine_version",
+        "dialect",
+        "dialect_tier",
+        "dialect_evidence",
+        "verdict",
+        "reason",
+        "statement_count",
+        "statements",
+        "tables",
+        "findings"
+      ]
+    },
+    "ResolveStatus": {
+      "description": "归属状态四种（「说不清」不混进「不存在」）。",
+      "oneOf": [
+        {
+          "description": "已归属：引用落到某个来源的某个列。",
+          "type": "string",
+          "const": "resolved"
+        },
+        {
+          "description": "有歧义：本层多个来源都能提供该名字。",
+          "type": "string",
+          "const": "ambiguous"
+        },
+        {
+          "description": "未找到：所在作用域与可见来源完整，但没有该列。",
+          "type": "string",
+          "const": "not_found"
+        },
+        {
+          "description": "目录缺失：目录不在或不完整，说不清。",
+          "type": "string",
+          "const": "catalog_missing"
+        }
+      ]
+    },
+    "ResolvedColumn": {
+      "description": "一个列引用的归属记录（归属表的一行）。",
+      "type": "object",
+      "properties": {
+        "column": {
+          "description": "目录里的列名（目录命中时）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "depth": {
+          "description": "走过的路径（相关子查询向上层数；0 = 本层）。",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "index": {
+          "description": "先序遍历的引用序号（逐字节稳定）。",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "location": {
+          "description": "位置（行列从 1 计；字节偏移由 engine 回填——取不到则省略）。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "qualifier": {
+          "description": "限定段（若有）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "description": "所属作用域序号。",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "source": {
+          "description": "来源归类（resolved 时填）。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/ResolveStatus"
+        },
+        "table": {
+          "description": "归属的表 / CTE 名。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "引用文本（限定名带点）。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "scope",
+        "text",
+        "status",
+        "depth"
+      ]
+    },
+    "ResolvedSection": {
+      "description": "归属表（挂在判定报告的可选 `resolved` 段）。",
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ResolvedColumn"
+          }
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopeSummary"
+          }
+        },
+        "tables": {
+          "description": "归属表（先序）里的表引用清单（003 任务 1.8）。",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ResolvedTable"
+          }
+        }
+      },
+      "required": [
+        "scopes",
+        "columns",
+        "tables"
+      ]
+    },
+    "ResolvedTable": {
+      "description": "归属的表引用（带位置，先序）。",
+      "type": "object",
+      "properties": {
+        "catalog": {
+          "description": "目录里的表（命中时）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/SourceKind"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "schema": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ]
+    },
+    "ScopeOrigin": {
+      "description": "作用域的来源（SEM.013 文案区分真 CTE 与派生表别名；评审发现 D-8）。",
+      "oneOf": [
+        {
+          "description": "CTE 定义体。",
+          "type": "string",
+          "const": "cte"
+        },
+        {
+          "description": "派生表子查询。",
+          "type": "string",
+          "const": "derived"
+        }
+      ]
+    },
+    "ScopeSummary": {
+      "description": "作用域摘要。",
+      "type": "object",
+      "properties": {
+        "alias": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "origin": {
+          "description": "作用域来源（根作用域为 None）。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScopeOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "index"
+      ]
+    },
+    "SemanticFinding": {
+      "description": "语义问题项（沿用 001 问题项的字段结构：编号、级别、语句归属、位置、参数、建议）。",
+      "type": "object",
+      "properties": {
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "rule": {
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/SemanticSeverity"
+        },
+        "statement": {
+          "description": "语句归属：逐语句检查的规则带真实序号；作用域级规则（合并段上判定）\n为 0，表示归属跨语句（ADR-0072 批次评审 D-16）。",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "suggestion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "severity",
+        "message",
+        "statement",
+        "params"
+      ]
+    },
+    "SemanticSeverity": {
+      "description": "语义问题的四档级别（加「停用」由 004 的策略承载）。",
+      "oneOf": [
+        {
+          "description": "数据库一定执行失败。",
+          "type": "string",
+          "const": "error"
+        },
+        {
+          "description": "数据库可能接受（依方言或隐式转换）。",
+          "type": "string",
+          "const": "warning"
+        },
+        {
+          "description": "提示（不影响执行）。",
+          "type": "string",
+          "const": "info"
+        }
+      ]
+    },
+    "Severity": {
+      "description": "问题的两种级别。由码派生，不单独赋值；错误级只出现在 ERROR 报告里，\n拦截级只出现在 BLOCKED 报告里。",
+      "oneOf": [
+        {
+          "description": "拦截：判定通道给出了明确的拒绝结论。",
+          "type": "string",
+          "const": "block"
+        },
+        {
+          "description": "错误：引擎无法完成分析（解析失败、超限、超长）。",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "SkippedRule": {
+      "description": "依赖缺位的规则逐条列明（不静默跳过；004 任务 1.9）。",
+      "type": "object",
+      "properties": {
+        "missing": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "missing"
+      ]
+    },
+    "SourceKind": {
+      "description": "FROM 来源的五种归类。",
+      "oneOf": [
+        {
+          "description": "目录里的表。",
+          "type": "string",
+          "const": "table"
+        },
+        {
+          "description": "CTE 引用。",
+          "type": "string",
+          "const": "cte"
+        },
+        {
+          "description": "派生表（子作用域）。",
+          "type": "string",
+          "const": "derived"
+        },
+        {
+          "description": "表函数。",
+          "type": "string",
+          "const": "function"
+        },
+        {
+          "description": "无法识别（解析得了但归类不了——fail-closed 的兜底）。",
+          "type": "string",
+          "const": "unrecognized"
+        }
+      ]
+    },
+    "Span": {
+      "description": "位置：行号与列号从 1 起、字节偏移从 0 起；起点含、终点不含。\n取不到就不序列化（`skip_serializing_if`），绝不给错位置。",
+      "type": "object",
+      "properties": {
+        "end": {
+          "$ref": "#/$defs/Position"
+        },
+        "start": {
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ]
+    },
+    "StatementInfo": {
+      "description": "语句信息：序号、类型词表、是否只读。词表见 code-design 2.1\n（query / set_operation / subquery / insert / update / delete / merge / values / ddl / other）。",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string"
+        },
+        "readonly": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "index",
+        "kind",
+        "readonly"
+      ]
+    },
+    "TableKind": {
+      "type": "string",
+      "enum": [
+        "base",
+        "cte",
+        "function"
+      ]
+    },
+    "TableRef": {
+      "description": "表引用（报告形态）：schema 缺省时省略；kind 取 base / cte / function。",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/TableKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "schema": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ]
+    },
+    "Tier": {
+      "description": "方言档位（报告字段；002 起十四种方言一律为 certified——两档已被证据等级\n取代，ADR-0010；字段按 011 的弃用政策保留两个次版本后废弃）。",
+      "type": "string",
+      "enum": [
+        "certified",
+        "experimental"
+      ]
+    },
+    "Verdict": {
+      "description": "三态判定结论。没有问题项为 PASS；存在拦截类问题项为 BLOCKED；\n存在错误类问题项为 ERROR；ERROR 优先于 BLOCKED。",
+      "type": "string",
+      "enum": [
+        "PASS",
+        "BLOCKED",
+        "ERROR"
+      ]
+    }
+  }
+}

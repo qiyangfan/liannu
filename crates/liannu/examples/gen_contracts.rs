@@ -1,12 +1,17 @@
 //! 生成 contracts/ 下的 JSON Schema（由 Rust 类型派生，入库后由测试核对逐字节一致）。
 //! 运行：`cargo run -p liannu --example gen_contracts`（在仓库根目录执行）。
+//!
+//! 覆盖面 = JS 绑定的全部结果/参数类型（012 任务 3.1）。guard 的结果是
+//! ExecutePlan 与 Report 的运行时联合（canonical 文本两种形态），schema 在
+//! 生成期用 oneOf 组合——仍是 Rust 类型派生，不手写第二遍。
 
 // 生成器写 contracts/ 是构建期工具；零 IO 禁令针对核心库本体。
 #![allow(clippy::disallowed_methods)]
 
 use schemars::generate::SchemaGenerator;
+use schemars::Schema;
 
-fn write_schema(name: &str, schema: &schemars::Schema) {
+fn write_schema(name: &str, schema: &Schema) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts");
     std::fs::create_dir_all(&root).expect("contracts dir");
     let path = root.join(format!("{name}.schema.json"));
@@ -16,9 +21,39 @@ fn write_schema(name: &str, schema: &schemars::Schema) {
     println!("wrote {}", path.display());
 }
 
+/// 生成器每次全量重建同一组 schema：类型 → 契约文件一一对应。
+fn schema_for<T: schemars::JsonSchema>() -> Schema {
+    SchemaGenerator::default().into_root_schema_for::<T>()
+}
+
 fn main() {
-    let report = SchemaGenerator::default().into_root_schema_for::<liannu::Report>();
-    write_schema("report", &report);
-    let policy = SchemaGenerator::default().into_root_schema_for::<liannu::PolicyDoc>();
-    write_schema("policy", &policy);
+    write_schema("report", &schema_for::<liannu::Report>());
+    write_schema("policy", &schema_for::<liannu::PolicyDoc>());
+    write_schema("analysis", &schema_for::<liannu::Analysis>());
+    write_schema(
+        "advisory",
+        &schema_for::<liannu::advisory::AdvisoryReport>(),
+    );
+    write_schema("lineage", &schema_for::<liannu::lineage::LineageOutput>());
+    write_schema("explain", &schema_for::<liannu::explain::ExplainReport>());
+    write_schema("catalog", &schema_for::<liannu::catalog::Catalog>());
+    write_schema("format", &schema_for::<liannu::FormatReport>());
+    write_schema("format-options", &schema_for::<liannu::FormatOptions>());
+    write_schema(
+        "default-policy-doc",
+        &schema_for::<liannu::DefaultPolicyDoc>(),
+    );
+
+    // guard：canonical 文本 = ExecutePlan（放行）| Report（拒绝）。运行时联合在
+    // schema 层用 oneOf 表达——两支都从 Rust 类型派生。
+    let execute = schema_for::<liannu::ExecutePlan>();
+    let blocked = schema_for::<liannu::Report>();
+    let guard = serde_json::from_value::<Schema>(serde_json::json!({
+        "oneOf": [
+            serde_json::to_value(&execute).expect("execute schema"),
+            serde_json::to_value(&blocked).expect("blocked schema"),
+        ]
+    }))
+    .expect("guard schema composes");
+    write_schema("guard", &guard);
 }

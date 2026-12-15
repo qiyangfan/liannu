@@ -6,6 +6,8 @@
 //! （软换行输出换行）；判定按组编号记忆，一次遍历；「放得下吗」只看本组第一个
 //! 硬换行之前的内容，代价与行宽成正比。
 
+use serde::{Deserialize, Serialize};
+
 /// 显示宽度：全角按 2 列，控制字符按 0。
 pub(crate) fn display_width(text: &str) -> usize {
     text.chars()
@@ -52,8 +54,9 @@ pub enum Doc {
     BreakableText(String, String),
 }
 
-/// 排版选项（005 D6 / ADR-0033）。
-#[derive(Debug, Clone)]
+/// 排版选项（005 D6 / ADR-0033）。字段缺省回落到 `Default`（与命令行同一组契约默认值）。
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
 pub struct FormatOptions {
     pub keyword_case: KeywordCase,
     pub indent: usize,
@@ -65,32 +68,37 @@ pub struct FormatOptions {
     pub newline: Newline,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum KeywordCase {
     Upper,
     Lower,
     Preserve,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum IndentStyle {
     Space,
     Tab,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum CommaPosition {
     Trailing,
     Leading,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Layout {
     Adaptive,
     Expanded,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Newline {
     Lf,
     CrLf,
