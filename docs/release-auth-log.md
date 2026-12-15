@@ -13,6 +13,7 @@
 | 6 | 创建公开测试仓库（007 任务 4.1：GitHub Action 组合动作验证） | 2026-12-13 | owner（授权「公开仓库」） | 见下文执行记录 | 仅用于 CI 集成验证，不含发布产物 |
 | 7 | 微软 SQL Server 容器许可（MSSQL_PID=Express 环境变量即接受 EULA） | 2026-12-13 | owner（授权「微软授权没风险的话也授权」，经风险评估确认无风险） | 见下文风险评估 | 007 任务 5.7 SQL Server 侧验证的许可前提 |
 | 8 | 主分支推送：012 JS 生态切片实现（wasm/napi 绑定、演练场、契约 .d.ts 生成器、CI js-bindings 三作业），触发公开运行器 CI | 2026-12-15 | owner（2026-12-13「公开仓库」授权沿用；2026-12-15 会话中 owner 确认授权已齐） | 已推送，结果见 CI 运行记录 | 新增 js-bindings 工作流；包发布（npm 上架）仍按 011 第 9 步在 CI 产物齐备后单独执行 |
+| 9 | 主分支推送：js-bindings CI 修复（共三轮：依赖前置 01a96ea、out-dir 基准与 runner 钉版 f3c65b7、wasm-pack test 参数修正） | 2026-12-15 | owner（2026-12-13「公开仓库」授权沿用） | 已推送，结果见 CI 运行记录 | 修复均为 CI 环境差异（npx 离库解析、wasm-pack out-dir 相对 crate 解析、playwright 不支持 ubuntu 26.04、test 子命令不收 --out-dir），不涉及包发布 |
 | — | 包发布类动作（npm、crates.io、PyPI、VS Code 市场、Open VSX、MCP 注册表、Maven Central、Go 模块、Homebrew、GitHub Release 的产物上传） | — | owner 明确「不发布」（指 npm 那类包发布） | **待授权，未执行** | 仓库本身的推送与公开运行器 CI 不属于包发布，已按上两行执行 |
 | — | 文档站上线 | — | owner（属「发布」范围，暂缓） | **待授权** | 一次授权不覆盖另一个动作 |
 

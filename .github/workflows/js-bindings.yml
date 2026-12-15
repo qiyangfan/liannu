@@ -34,7 +34,7 @@ jobs:
       - name: 导入表白名单守卫
         run: cargo test --locked -p liannu-wasm --test import_guard
       - name: wasm 单元测试（node 运行时）
-        run: cd crates/liannu-wasm && npx wasm-pack test --node --out-dir pkg
+        run: cd crates/liannu-wasm && wasm-pack test --node
       - name: 语料回放（node / bun / deno × wasm 绑定）
         run: node --test packages/wasm/test/replay.test.mjs
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
