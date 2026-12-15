@@ -11,7 +11,7 @@
   "main": "./dist/liannu_wasm.js",
   "types": "./dist/liannu_wasm.d.ts",
   "scripts": {
-    "build": "wasm-pack build ../../crates/liannu-wasm --target web --out-dir ../../packages/wasm/dist",
+    "build": "wasm-pack build ../../crates/liannu-wasm --target web --out-dir ../../packages/wasm/dist && node -e \"require('node:fs').rmSync('dist/.gitignore',{force:true})\"",
     "test": "node --test test/"
   },
   "files": [
