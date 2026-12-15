@@ -265,8 +265,15 @@ pub fn generate_dts() -> String {
         .expect("contracts dir")
         .map(|e| e.expect("dir entry").path())
         .filter(|p| {
-            let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            let stem = name.strip_suffix(".schema.json").unwrap_or(&name).to_string();
+            let name = p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let stem = name
+                .strip_suffix(".schema.json")
+                .unwrap_or(&name)
+                .to_string();
             p.extension().is_some_and(|ext| ext == "json")
                 && !NON_BINDING_SCHEMAS.contains(&stem.as_str())
         })
