@@ -1,0 +1,24 @@
+[package]
+name = "liannu-lsp"
+description = "liannu language server: pure protocol core + thin stdio transport (LSP 3.17)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# 协议核（lib）纯计算：wasm32 可编译是纯性的机器证明（015 任务 1.2）；
+# stdio 传输（bin）用 lsp-server 0.10，线程/进程依赖按目标收窄进 bin 侧。
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+lsp-server = "0.10.0"
+
+[dependencies]
+liannu = { path = "../liannu", version = "2.0.0" }
+serde = { workspace = true }
+gen-lsp-types = "0.11.0"
+serde_json.workspace = true
+serde_yaml_ng = "0.10.0"
+# 语义高亮 / 大纲 / 悬停的词法面：与内核同一套底层分词器（单一来源，不手写关键词表）。
+sqlparser = { version = "0.64.0", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+serde = { workspace = true }

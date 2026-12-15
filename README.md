@@ -27,6 +27,8 @@ PyPI 可直接 `uv pip install liannu`，crates.io 可直接 `cargo install lian
 ```text
 crates/liannu/         核心库（纯计算，零 IO）
 crates/liannu-cli/     命令行（check / guard / mapper 等）
+crates/liannu-lsp/     语言服务器（纯协议核 + stdio 传输；编辑器里写 SQL 时看到红线）
+editors/vscode/        VS Code 最小宿主（薄客户端，本地 vsix）
 crates/liannu-mapper/  MyBatis mapper XML 静态抽取（语句 → 骨架 → 判定，位置回指源文件）
 crates/liannu-python/  Python 绑定（pyo3）
 python/liannu/         Python 薄门面

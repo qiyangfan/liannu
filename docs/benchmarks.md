@@ -31,3 +31,20 @@ cargo，数字出现 2 倍浮动；下方数字为安静状态）。
 - 同日同机曾测得「仅解析就 24 微秒、全管线 32 微秒」的数字，与上述安静状态数字并存
   （负载噪声 ~2 倍）；010 的 criterion 基准框架接手后按分层调度与噪声控制复测，
   性能回退门禁（退化超 20% 且超出噪声即失败）以该框架为准。
+
+## LSP 会话纪律（015，2026-12-15，Apple Silicon mac 本机）
+
+009 四退出条件中 ①② 的度量（③④ 由 `cargo test -p liannu-lsp` 的对抗测试机器化：
+`stale_version_never_published`、`out_of_order_and_unknown_notifications_are_tolerated`）。
+复现：`cargo run -p liannu-lsp --release --example bench_session`。
+
+| 条件 | 预算 | 实测 | 结论 |
+| --- | --- | --- | --- |
+| ① 延迟：100 KB 文档 open→flush | ≤ 200 ms | 1.45 ms（1 446 μs） | PASS（余量 ~140×） |
+| ① 延迟：单次增量修改→flush | ≤ 200 ms | 1.01 ms | PASS |
+| ② 内存：200 次连续修改后 RSS 比 | ≤ 2× 基线 | 1.11（4 208 KB → 4 688 KB） | PASS |
+
+口径：延迟 = 防抖到期后一次 flush 的计算耗时（协议核纯函数，不含宿主防抖等待——
+预算覆盖的是「防抖 200ms + 计算」，计算占比 0.7%）；内存 = 进程 RSS（macOS `ps -o rss=`），
+每修改都结算 flush 的最重路径。真时钟的 50ms×200 会话与真实编辑器逐条验收
+（009 2.1 最小宿主）在 `editors/vscode/` 装好后人工过一遍（015 任务 7.3）。

@@ -8,6 +8,7 @@
 ```text
 crates/liannu/         核心库：解析适配 / 方言包 / 判定规则 / 行级过滤 / 报告与策略类型（纯库，零 IO）
 crates/liannu-cli/     命令行入口：check / guard / policy / dialects / mapper（库函数化）
+crates/liannu-lsp/     语言服务器（015）：纯协议核（lib，wasm32 可编译）+ stdio 传输（bin）
 crates/liannu-mapper/  MyBatis mapper XML 静态抽取（014）：语句 → 骨架 → 逐骨架过内核
 crates/liannu-python/  Python 扩展（pyo3 只在这里）
 python/liannu/         Python 薄门面：类型桩、异常、__main__ 与命令入口
@@ -43,6 +44,11 @@ node --test packages/wasm/test/replay.test.mjs
 node --test crates/liannu-node/test/replay.test.mjs   # 前提：cd crates/liannu-node && npx napi build --platform --dts binding.d.ts
 # mapper 语料回放（014）：库接口输出与冻结期望逐字节一致
 cargo test --locked -p liannu-mapper --test mapper_replay
+# LSP 协议核纯性（wasm32 lib 编译）与协议回放（桌面二进制 ↔ lib 逐字节一致）
+cargo check --locked -p liannu-lsp --lib --target wasm32-unknown-unknown
+cargo test --locked -p liannu-lsp --test replay
+# LSP 会话纪律基准（009 四退出条件 ①②度量；命令与口径见 docs/benchmarks.md）
+cargo run -p liannu-lsp --release --example bench_session
 # mapper 语料期望重生成（产出后须人工甄别再冻结）
 cargo run -p liannu-mapper --example gen_mapper_corpus
 ```

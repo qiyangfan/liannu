@@ -75,3 +75,44 @@ liannu repl（rustyline）：语句拼接、十个命令、结果展示；终端
 
 - 实现为持续项（rustyline/notify 依赖）。
 
+## ADR-0075 liannu-lsp：框架重新裁决（lsp-server 采纳为传输）与分层
+
+**状态**：已采纳（2026-12-15，change 015；owner 指示历史裁决不约束新决策）
+
+## 决策
+
+009 立项时基于当时事实否决过 `lsp-server`（顾虑线程与 stdio 绑死、网页版同一份实现）。
+按 2026 现状重新裁决（三个候选只看当前证据）：
+
+- **`lsp-server 0.10` 作传输（采纳）**：2026-07 活跃发版、6 个轻依赖、无 tokio、类型已
+  外置。它接管的是自写最容易埋雷且**永远无法与 wasm 宿主共享**的一层（Content-Length
+  分帧、半包重组、握手门禁、shutdown 收口、大消息丢弃——正是四退出条件惩罚的 bug 类别）；
+  内核亚毫秒判定使框架的调度能力毫无用武之地，只取它的传输与帧。
+- **`tower-lsp-server 0.23`（拒绝）**：async-first、tokio 无条件依赖。给纯同步内核套异步
+  运行时：每个 handler 永不 await 却背上运行时调度，「单循环串行 + 版本单调」的过期禁绝
+  纪律在 async 语义下更难推理——运行时重量换不来收益。
+- **全自写协议层（拒绝）**：分帧/握手这层不与 wasm 宿主共享（网页宿主走 postMessage），
+  自写得不到「同一份实现」收益，只多出必须自行模糊测试的传输代码。
+
+落点：单 crate `liannu-lsp`，lib = **纯协议核**（消息序列进、消息序列出；文档状态机、
+方言确定、诊断计算调度；无时钟无线程无 IO——wasm32 lib 编译是纯性的机器证明并进 CI），
+bin = stdio 传输薄层（`Connection::stdio()` 三 IO 线程 + 自写主循环；`lsp-server` 依赖按
+`cfg(not(target_arch = "wasm32"))` 收进 bin 侧）。类型栈 `gen-lsp-types 0.11`（lsp-server
+与 tower-lsp-server 两系已迁移的事实标准）。协议核自写的理由与框架之争无关：协议回放是
+四退出条件的度量载体、桌面与 wasm 宿主共享处理逻辑、lib 纯性可机器证明。防抖 200ms 在
+宿主侧（核只提供「应用状态变化」与「flush 计算」两个纯入口）；诊断 version 恒带、同 uri
+全量替换、清空推空数组——vscode-languageclient 的 push 路径不做版本比对，过期禁绝的
+唯一保证是主循环串行 + 版本单调。通道断开（client 消失）先 flush 待算诊断再退（fail-closed
+出口），exit 路径显式收口防僵尸（rust-analyzer #22521）。
+
+## 理由
+
+owner 指示历史裁决不约束新决策；三候选按当前证据对比，lsp-server 接管的是最易埋雷且
+不可与 wasm 共享的传输层。纯核保留的三条理由（回放度量、宿主共享、机器证明）独立于
+框架之争。200ms 延迟预算对亚毫秒内核是 140× 余量（实测 100KB 文档 1.4ms，见
+docs/benchmarks.md LSP 节）。
+
+## 备选方案
+
+- tower-lsp-server：见上——运行时重量换不来收益，拒绝。
+- 全自写协议层（009 原案）：桌面-only 代码多 400–700 行且无共享收益，拒绝。

@@ -1,0 +1,39 @@
+{
+  "name": "vscode-liannu",
+  "displayName": "liannu",
+  "description": "liannu SQL gate: diagnostics, formatting, hover for SQL in VS Code (thin client over liannu-lsp)",
+  "version": "0.1.0",
+  "publisher": "liannu",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/qiyangfan/liannu" },
+  "engines": { "vscode": "^1.91.0" },
+  "categories": ["Programming Languages", "Linters"],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      { "id": "sql", "aliases": ["SQL", "sql"], "extensions": [".sql"] }
+    ],
+    "configuration": {
+      "title": "liannu",
+      "properties": {
+        "liannu-lsp.server.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the liannu-lsp binary. Empty = bundled binary next to the extension."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "package": "npm run compile && vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.91.0",
+    "typescript": "^5.6.0",
+    "vscode-languageclient": "12.0.0",
+    "@vscode/vsce": "^3.0.0"
+  }
+}

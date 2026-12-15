@@ -1,0 +1,1171 @@
+//! liannu 语言服务器（015）：**纯协议核**。
+//!
+//! 分层纪律（ADR-0075）：本 crate 的 lib 是纯函数核——消息序列进、消息序列出，
+//! 无时钟、无线程、无 IO、无随机数；wasm32 可编译是纯性的机器证明（CI 门禁）。
+//! stdio 传输是 bin 侧薄层（`lsp-server`），桌面与网页宿主共享同一份协议核。
+//!
+//! 时序策略（防抖 200ms）在宿主侧：核只提供「应用状态变化」与「flush 计算」
+//! 两个纯入口；同一段消息序列 + 相同的 flush 时机，桌面与回放输出逐字节一致。
+//!
+//! 方言确定顺序（规格原文）：文档首行 `-- liannu:dialect=` 声明 → 配置文件
+//! 路径规则 → 文档语言标识 → 配置默认方言；都定不了只发「未配置方言」诊断。
+
+pub mod config;
+pub mod doc;
+pub mod features;
+pub mod lex;
+pub mod position;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use gen_lsp_types::{
+    Code, CodeAction, CodeActionKind, CodeActionResponse, Contents, Diagnostic, DiagnosticSeverity,
+    DocumentSymbol, DocumentSymbolResponse, InlayHint, InlayHintKind, Label, MarkupContent,
+    MarkupKind, Message, SemanticToken, SemanticTokens, TextEdit, Uri,
+};
+use liannu::advisory::AdvisoryLevel;
+use liannu::dialect::Dialect;
+use liannu::parser_for;
+use liannu::profile::ComplexityBand;
+use liannu::{
+    Engine, EngineOptions, FormatOptions as KernelFormatOptions, FunctionCategory, FunctionMode,
+    Policy, PolicyDoc,
+};
+
+use crate::config::WorkspaceConfig;
+use crate::doc::{line_col_to_byte, DocumentStore};
+use crate::position::LineIndex;
+
+/// 服务器能力声明（initialize 响应；bin 与回放测试共用，避免双份漂移）。
+pub fn server_capabilities() -> serde_json::Value {
+    serde_json::json!({
+        "capabilities": {
+            "textDocumentSync": {
+                "openClose": true,
+                "change": 2, // incremental
+            },
+            "completionProvider": { "resolveProvider": false },
+            "hoverProvider": true,
+            "codeActionProvider": true,
+            "documentFormattingProvider": true,
+            "documentRangeFormattingProvider": true,
+            "documentSymbolProvider": true,
+            "semanticTokensProvider": {
+                "legend": {
+                    "tokenTypes": lex::TOKEN_TYPES,
+                    "tokenModifiers": [],
+                },
+                "full": true,
+            },
+            "inlayHintProvider": { "resolveProvider": false },
+        },
+        "serverInfo": { "name": "liannu-lsp", "version": liannu::ENGINE_VERSION },
+    })
+}
+
+/// 协议核输出：宿主原样转成 LSP 消息（确定性序列化）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum Output {
+    /// publishDiagnostics（version 恒带；didClose 的清空 = 空数组 + version None）。
+    PublishDiagnostics {
+        uri: String,
+        version: Option<i32>,
+        diagnostics: Vec<gen_lsp_types::Diagnostic>,
+    },
+    /// showMessage（内部错误等，宿主决定呈现级别）。
+    ShowMessage { level: u32, message: String },
+}
+
+/// 请求处理失败（协议层错误）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RequestError {
+    pub code: i32,
+    pub message: String,
+}
+
+impl RequestError {
+    fn internal(message: String) -> Self {
+        Self {
+            code: -32603,
+            message,
+        }
+    }
+}
+
+/// 协议核。
+pub struct Core {
+    docs: DocumentStore,
+    /// uri → 语言标识（didOpen 时记下；方言确定顺序第 3 位）。
+    language_ids: BTreeMap<String, String>,
+    config: WorkspaceConfig,
+    policy_doc: PolicyDoc,
+    /// 脏文档（flush 时重算诊断并清空）。
+    dirty: BTreeSet<String>,
+}
+
+impl Default for Core {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Core {
+    pub fn new() -> Self {
+        Self {
+            docs: DocumentStore::default(),
+            language_ids: BTreeMap::new(),
+            config: WorkspaceConfig::default(),
+            policy_doc: PolicyDoc::default(),
+            dirty: BTreeSet::new(),
+        }
+    }
+
+    /// 配置重载（宿主在 watched-file 事件里读完文件文本后调用）。
+    /// 全部打开文档按新配置重诊（宿主随后 flush_all）。
+    pub fn set_config(&mut self, config: WorkspaceConfig, policy_doc: PolicyDoc) {
+        self.config = config;
+        self.policy_doc = policy_doc;
+        let uris: Vec<String> = self.docs.uris();
+        for uri in uris {
+            self.dirty.insert(uri);
+        }
+    }
+
+    /// 文本协议通知（无响应）。返回要下发的输出（didClose 清空诊断等）。
+    pub fn notify(&mut self, method: &str, params: &serde_json::Value) -> Vec<Output> {
+        match method {
+            "textDocument/didOpen" => {
+                let Some(uri) = params.pointer("/textDocument/uri").and_then(|v| v.as_str()) else {
+                    return vec![];
+                };
+                let version = params
+                    .pointer("/textDocument/version")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0) as i32;
+                let text = params
+                    .pointer("/textDocument/text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let language_id = params
+                    .pointer("/textDocument/languageId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("sql");
+                self.docs.open(uri, version, text.to_string());
+                self.language_ids
+                    .insert(uri.to_string(), language_id.to_string());
+                self.dirty.insert(uri.to_string());
+                vec![]
+            }
+            "textDocument/didChange" => {
+                let Some(uri) = params.pointer("/textDocument/uri").and_then(|v| v.as_str()) else {
+                    return vec![];
+                };
+                let version = params
+                    .pointer("/textDocument/version")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0) as i32;
+                let changes: Vec<doc::Change> = params
+                    .pointer("/contentChanges")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .map(|c| {
+                                let text = c
+                                    .get("text")
+                                    .and_then(|t| t.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let range = c.get("range").and_then(|r| {
+                                    let sl =
+                                        r.pointer("/start/line").and_then(|v| v.as_u64())? as u32;
+                                    let sc =
+                                        r.pointer("/start/character").and_then(|v| v.as_u64())?
+                                            as u32;
+                                    let el =
+                                        r.pointer("/end/line").and_then(|v| v.as_u64())? as u32;
+                                    let ec = r.pointer("/end/character").and_then(|v| v.as_u64())?
+                                        as u32;
+                                    Some((sl, sc, el, ec))
+                                });
+                                (range, text)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if self.docs.change(uri, version, changes.as_slice()).is_err() {
+                    // 应用失败：状态不能撒谎；文档保持客户端上次成功同步的文本，
+                    // 请宿主转告用户重新打开（增量序列失步只能由 didOpen 重置）。
+                    return vec![Output::ShowMessage {
+                        level: 2,
+                        message:
+                            "liannu-lsp: could not apply incremental change; reopen the document."
+                                .to_string(),
+                    }];
+                }
+                self.dirty.insert(uri.to_string());
+                vec![]
+            }
+            "textDocument/didClose" => {
+                let Some(uri) = params.pointer("/textDocument/uri").and_then(|v| v.as_str()) else {
+                    return vec![];
+                };
+                self.docs.close(uri);
+                self.language_ids.remove(uri);
+                self.dirty.remove(uri);
+                // 清空必须显式推空数组（协议替换语义）。
+                vec![Output::PublishDiagnostics {
+                    uri: uri.to_string(),
+                    version: None,
+                    diagnostics: vec![],
+                }]
+            }
+            _ => vec![],
+        }
+    }
+
+    /// flush：对全部脏文档重算诊断（dirty 清空）。宿主在防抖窗口到期后调用。
+    pub fn flush(&mut self) -> Vec<Output> {
+        let uris: Vec<String> = self.dirty.iter().cloned().collect();
+        self.dirty.clear();
+        let mut out = Vec::new();
+        for uri in uris {
+            let Some((version, text)) = self.docs.get(&uri) else {
+                continue;
+            };
+            let text = text.to_string();
+            let diagnostics = match self.dialect_for(&uri) {
+                Ok(dialect) => self.compute_diagnostics(dialect, &text),
+                Err(message) => vec![unconfigured_diagnostic(&message)],
+            };
+            out.push(Output::PublishDiagnostics {
+                uri: uri.clone(),
+                version: Some(version),
+                diagnostics,
+            });
+        }
+        out
+    }
+
+    /// flush 全部打开文档（配置变化后重诊）。
+    pub fn flush_all(&mut self) -> Vec<Output> {
+        for uri in self.docs.uris() {
+            self.dirty.insert(uri);
+        }
+        self.flush()
+    }
+
+    /// 方言确定顺序（规格原文）。Err = 「未配置方言」的原因文案。
+    pub fn dialect_for(&self, uri: &str) -> Result<Dialect, String> {
+        // 1. 首行声明 `-- liannu:dialect=`
+        if let Some((_, text)) = self.docs.get(uri) {
+            let first_line = text.lines().next().unwrap_or("");
+            if let Some(d) = first_line.strip_prefix("-- liannu:dialect=") {
+                return Dialect::from_name(d.trim()).ok_or_else(|| {
+                    format!(
+                        "first-line declaration names unknown dialect `{}`",
+                        d.trim()
+                    )
+                });
+            }
+        }
+        // 2. 配置路径规则（最长前缀）。
+        let path = uri.strip_prefix("file://").unwrap_or(uri);
+        if let Some(d) = self.config.dialect_for_path(path) {
+            return Dialect::from_name(&d)
+                .ok_or_else(|| format!("config rule names unknown dialect `{d}`"));
+        }
+        // 3. 语言标识（登记过的方言名；通用 `sql` 不对应任何方言，落到下一条）。
+        if let Some(lang) = self.language_ids.get(uri) {
+            if !lang.eq_ignore_ascii_case("sql") {
+                if let Some(d) = Dialect::from_name(lang) {
+                    return Ok(d);
+                }
+            }
+        }
+        // 4. 配置默认方言。
+        if let Some(d) = &self.config.dialect {
+            return Dialect::from_name(d)
+                .ok_or_else(|| format!("config default names unknown dialect `{d}`"));
+        }
+        Err("no dialect configured (no first-line declaration, path rule, language id match, or config default)".to_string())
+    }
+
+    fn policy_for(&self, dialect: Dialect) -> Policy {
+        Policy::new(self.policy_doc.clone(), dialect).expect("config policy doc is valid")
+    }
+
+    /// 诊断计算（纯函数：给定方言与文本，结果确定）。
+    fn compute_diagnostics(&self, dialect: Dialect, text: &str) -> Vec<gen_lsp_types::Diagnostic> {
+        let engine = match Engine::new(dialect, EngineOptions::default()) {
+            Ok(e) => e,
+            Err(e) => {
+                return vec![unconfigured_diagnostic(&format!("engine init failed: {e}"))];
+            }
+        };
+        let policy = self.policy_for(dialect);
+        let analysis = engine.analyze(text, &policy, None);
+        let line_index = LineIndex::new(text);
+        let fingerprint = analysis.profile.fingerprint.hash.clone();
+        let findings: Vec<_> = analysis
+            .report
+            .findings
+            .iter()
+            .map(|f| {
+                (
+                    f.code.word().to_string(),
+                    f.severity.word(),
+                    f.message.clone(),
+                    f.statement,
+                    f.location
+                        .as_ref()
+                        .map(|l| (l.start.line, l.start.offset, l.end.line, l.end.offset)),
+                )
+            })
+            .collect();
+        let advisories: Vec<_> = analysis
+            .advisory
+            .advisories
+            .iter()
+            .map(|a| {
+                let level = match a.level {
+                    AdvisoryLevel::Error => "error",
+                    AdvisoryLevel::Warning => "warning",
+                    AdvisoryLevel::Hint => "hint",
+                };
+                (
+                    a.rule.to_string(),
+                    level,
+                    a.message.clone(),
+                    a.statement,
+                    None,
+                )
+            })
+            .collect();
+        let input = features::DiagnosticsInput {
+            text,
+            line_index: &line_index,
+            fingerprint: &fingerprint,
+            findings: &findings,
+            advisories: &advisories,
+        };
+        let mut diagnostics = features::diagnostics_from_analysis(&input);
+        // 被配置停用的审核规则不再呈现（判定结果不受配置停用影响）。
+        if !self.config.disabled_rules.is_empty() {
+            diagnostics.retain(|d| match &d.code {
+                Some(Code::String(code)) => !self.config.disabled_rules.iter().any(|r| r == code),
+                _ => true,
+            });
+        }
+        diagnostics
+    }
+
+    /// 文本请求（返回响应负载或协议错误）。
+    pub fn request(
+        &mut self,
+        method: &str,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, RequestError> {
+        match method {
+            "textDocument/formatting" => self.formatting(params),
+            "textDocument/rangeFormatting" => self.range_formatting(params),
+            "textDocument/hover" => self.hover(params),
+            "textDocument/documentSymbol" => self.document_symbols(params),
+            "textDocument/semanticTokens/full" => self.semantic_tokens(params),
+            "textDocument/inlayHint" => self.inlay_hints(params),
+            "textDocument/codeAction" => self.code_actions(params),
+            _ => Err(RequestError {
+                code: -32601,
+                message: format!("method not supported: {method}"),
+            }),
+        }
+    }
+
+    fn doc_text(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<(String, Dialect, String), RequestError> {
+        let uri = params
+            .pointer("/textDocument/uri")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| RequestError::internal("missing textDocument.uri".into()))?
+            .to_string();
+        let text = self
+            .docs
+            .get(&uri)
+            .map(|(_, t)| t.to_string())
+            .ok_or_else(|| RequestError::internal(format!("document not open: {uri}")))?;
+        let dialect = self.dialect_for(&uri).map_err(RequestError::internal)?;
+        Ok((uri, dialect, text))
+    }
+
+    fn format_options(&self) -> KernelFormatOptions {
+        let mut o = KernelFormatOptions::default();
+        if let Some(case) = &self.config.keyword_case {
+            match case.as_str() {
+                "upper" => o.keyword_case = liannu::format::doc::KeywordCase::Upper,
+                "lower" => o.keyword_case = liannu::format::doc::KeywordCase::Lower,
+                "preserve" => o.keyword_case = liannu::format::doc::KeywordCase::Preserve,
+                _ => {}
+            }
+        }
+        if let Some(w) = self.config.line_width {
+            o.line_width = w;
+        }
+        o
+    }
+
+    /// 全文格式化：内核排版器对整篇做语句级处理（拿不准的语句内核原样保留），
+    /// 有差异时以单个全文 TextEdit 返回。
+    fn formatting(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
+        let (_uri, dialect, text) = self.doc_text(params)?;
+        let options = self.format_options();
+        match liannu::format_sql(&text, dialect, &options) {
+            liannu::format::FormatOutcome::Formatted(formatted) => {
+                let edit = whole_document_edit(&text, &formatted);
+                serde_json::to_value(vec![edit]).map_err(|e| RequestError::internal(e.to_string()))
+            }
+            liannu::format::FormatOutcome::Passthrough { .. } => Ok(serde_json::json!([])),
+        }
+    }
+
+    /// 范围格式化：只替换与范围相交的语句段（拿不准的段原样）。
+    fn range_formatting(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, RequestError> {
+        let (_uri, dialect, text) = self.doc_text(params)?;
+        let start_line = params
+            .pointer("/range/start/line")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let end_line = params
+            .pointer("/range/end/line")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let options = self.format_options();
+        let line_index = LineIndex::new(&text);
+        let mut edits = Vec::new();
+        for (start, end) in statement_spans(&text, dialect) {
+            let sl = line_of(&text, start);
+            let el = line_of(&text, end.saturating_sub(1));
+            if el < start_line || sl > end_line {
+                continue; // 不相交
+            }
+            let segment = &text[start..end];
+            if let liannu::format::FormatOutcome::Formatted(formatted) =
+                liannu::format_sql(segment, dialect, &options)
+            {
+                if formatted != segment {
+                    edits.push(TextEdit {
+                        range: line_index.to_range(&text, (sl + 1, start), (el + 1, end)),
+                        new_text: formatted,
+                    });
+                }
+            }
+        }
+        serde_json::to_value(edits).map_err(|e| RequestError::internal(e.to_string()))
+    }
+
+    /// 悬停：函数给出类别与是否被策略禁止；规则编号的说明随诊断走（悬停只给函数）。
+    fn hover(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
+        let (_uri, dialect, text) = self.doc_text(params)?;
+        let line = params
+            .pointer("/position/line")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u32;
+        let character = params
+            .pointer("/position/character")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u32;
+        let offset = line_col_to_byte(&text, line, character)
+            .ok_or_else(|| RequestError::internal("position out of range".into()))?;
+        let spans = lex::classify(dialect, &text);
+        let Some(span) = spans
+            .iter()
+            .find(|s| offset >= s.start && offset <= s.end && s.kind == lex::LexKind::Function)
+        else {
+            return Ok(serde_json::Value::Null);
+        };
+        let word = &text[span.start..span.end];
+        let category = dialect.registry().category_of(word);
+        let category_word = match category {
+            Some(FunctionCategory::Pure) => "pure",
+            Some(FunctionCategory::Nondeterministic) => "nondeterministic",
+            Some(FunctionCategory::SideEffecting) => "side-effecting",
+            None => "unregistered",
+        };
+        let forbidden = self.function_prohibited(dialect, word);
+        let verdict = if forbidden {
+            "FORBIDDEN by the current policy"
+        } else {
+            "allowed by the current policy"
+        };
+        let hover = gen_lsp_types::Hover {
+            contents: Contents::MarkupContent(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value: format!(
+                    "**`{word}`** — function registry: {category_word}\n\npolicy: {verdict}"
+                ),
+            }),
+            range: Some(gen_lsp_types::Range {
+                start: LineIndex::new(&text).to_lsp(
+                    &text,
+                    line_of(&text, span.start) + 1,
+                    span.start,
+                ),
+                end: LineIndex::new(&text).to_lsp(&text, line_of(&text, span.end) + 1, span.end),
+            }),
+        };
+        serde_json::to_value(hover).map_err(|e| RequestError::internal(e.to_string()))
+    }
+
+    /// 函数禁用判定（信息面重放，不是判定面）：deny 模式下 side-effecting
+    /// 类别或策略清单命中即为禁止；strict 模式下不在允许清单即为禁止。
+    fn function_prohibited(&self, dialect: Dialect, name: &str) -> bool {
+        let doc = &self.policy_doc;
+        let folded = name.to_lowercase();
+        if doc
+            .forbidden_functions
+            .iter()
+            .any(|f| f.to_lowercase() == folded)
+        {
+            return true;
+        }
+        match doc.function_mode {
+            FunctionMode::Deny => dialect
+                .registry()
+                .category_of(name)
+                .is_some_and(|c| c == FunctionCategory::SideEffecting),
+            FunctionMode::Strict => !doc
+                .allowed_functions
+                .iter()
+                .any(|f| f.to_lowercase() == folded),
+        }
+    }
+
+    /// 大纲：每条语句一个符号；CTE 为子符号。
+    fn document_symbols(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, RequestError> {
+        let (_uri, dialect, text) = self.doc_text(params)?;
+        let line_index = LineIndex::new(&text);
+        let policy = self.policy_for(dialect);
+        let engine = match Engine::new(dialect, EngineOptions::default()) {
+            Ok(e) => e,
+            Err(e) => return Err(RequestError::internal(e.to_string())),
+        };
+        let mut symbols = Vec::new();
+        for (start, end) in statement_spans(&text, dialect) {
+            let segment = text[start..end].trim_end().to_string();
+            let Some(first_non_ws) = text[start..end].find(|c: char| !c.is_whitespace()) else {
+                continue;
+            };
+            let name_pos = start + first_non_ws;
+            let kind = engine
+                .check(segment.trim(), &policy)
+                .statements
+                .first()
+                .map(|s| s.kind.to_string())
+                .unwrap_or_else(|| "other".to_string());
+            let children = cte_symbols(dialect, &segment);
+            symbols.push(DocumentSymbol::new(
+                format!("{kind}: {}", preview(&segment)),
+                Some(kind.clone()),
+                symbol_kind_for(&kind),
+                None,
+                None,
+                line_index.to_range(
+                    &text,
+                    (line_of(&text, start) + 1, start),
+                    (line_of(&text, end.saturating_sub(1)) + 1, end),
+                ),
+                line_index.to_range(
+                    &text,
+                    (line_of(&text, name_pos) + 1, name_pos),
+                    (
+                        line_of(&text, (name_pos + 8).min(end)) + 1,
+                        (name_pos + 8).min(end),
+                    ),
+                ),
+                if children.is_empty() {
+                    None
+                } else {
+                    Some(children)
+                },
+            ));
+        }
+        let response = DocumentSymbolResponse::DocumentSymbolList(symbols);
+        serde_json::to_value(response).map_err(|e| RequestError::internal(e.to_string()))
+    }
+
+    /// 语义高亮（full 模式）：词法分类 → delta 编码（行/列 UTF-16）。
+    fn semantic_tokens(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, RequestError> {
+        let (_uri, dialect, text) = self.doc_text(params)?;
+        let spans = lex::classify(dialect, &text);
+        let line_index = LineIndex::new(&text);
+        let mut data: Vec<SemanticToken> = Vec::new();
+        let mut prev = gen_lsp_types::Position {
+            line: 0,
+            character: 0,
+        };
+        for s in spans {
+            let start = line_index.to_lsp(&text, line_of(&text, s.start) + 1, s.start);
+            let end_line = line_of(&text, s.end.saturating_sub(1));
+            let end_char = line_index.to_lsp(&text, end_line + 1, s.end).character;
+            let delta_line = start.line - prev.line;
+            let delta_char = if delta_line == 0 {
+                start.character - prev.character
+            } else {
+                start.character
+            };
+            let length = if start.line as usize == end_line {
+                end_char.saturating_sub(start.character)
+            } else {
+                (s.end - s.start) as u32
+            };
+            data.push(SemanticToken {
+                delta_line,
+                delta_start: delta_char,
+                length,
+                token_type: s.kind.legend_index(),
+                token_modifiers_bitset: 0,
+            });
+            prev = start;
+        }
+        let tokens = SemanticTokens {
+            result_id: None,
+            data,
+        };
+        serde_json::to_value(tokens).map_err(|e| RequestError::internal(e.to_string()))
+    }
+
+    /// 内嵌提示：每条语句起点给复杂度评分与档位（不声明 resolve，一次给全）。
+    fn inlay_hints(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
+        let (_uri, dialect, text) = self.doc_text(params)?;
+        let policy = self.policy_for(dialect);
+        let engine = match Engine::new(dialect, EngineOptions::default()) {
+            Ok(e) => e,
+            Err(e) => return Err(RequestError::internal(e.to_string())),
+        };
+        let line_index = LineIndex::new(&text);
+        let mut hints = Vec::new();
+        for (start, end) in statement_spans(&text, dialect) {
+            let segment = text[start..end].trim().to_string();
+            if segment.is_empty() {
+                continue;
+            }
+            let profile = engine.analyze(&segment, &policy, None).profile;
+            let band = match profile.complexity_band {
+                ComplexityBand::Low => "low",
+                ComplexityBand::Medium => "medium",
+                ComplexityBand::High => "high",
+            };
+            let pos = line_index.to_lsp(&text, line_of(&text, start) + 1, start);
+            hints.push(InlayHint {
+                position: pos,
+                label: Label::String(format!(
+                    "complexity {} · {}",
+                    profile.complexity_score, band
+                )),
+                kind: Some(InlayHintKind::Parameter),
+                text_edits: None,
+                tooltip: None,
+                padding_left: Some(true),
+                padding_right: None,
+                data: None,
+            });
+        }
+        serde_json::to_value(hints).map_err(|e| RequestError::internal(e.to_string()))
+    }
+
+    /// 代码动作：修正按规则码注册（可修正的规则给快速修正——编辑；不安全的给
+    /// 需要确认的命令）。当前修正表：范围内 `COUNT(1)` → `COUNT(*)` 的机械改写
+    /// （规格场景；内核 PERF 包补齐后由诊断驱动接入）。
+    fn code_actions(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
+        let (uri, _dialect, text) = self.doc_text(params)?;
+        let start_line = params
+            .pointer("/range/start/line")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let end_line = params
+            .pointer("/range/end/line")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let mut actions: Vec<CodeActionResponse> = Vec::new();
+        if let Some((range, old, new)) = mechanical_count_fix(&text, start_line, end_line) {
+            let changes = HashMap::from([(
+                Uri(uri.to_string()),
+                vec![TextEdit {
+                    range,
+                    new_text: new.clone(),
+                }],
+            )]);
+            actions.push(CodeActionResponse::CodeAction(CodeAction::new(
+                format!("liannu: rewrite `{old}` → `{new}`"),
+                Some(CodeActionKind::QuickFix),
+                None,
+                Some(true),
+                None,
+                Some(gen_lsp_types::WorkspaceEdit {
+                    changes: Some(changes),
+                    document_changes: None,
+                    change_annotations: None,
+                }),
+                None,
+                None,
+                None,
+            )));
+        }
+        serde_json::to_value(actions).map_err(|e| RequestError::internal(e.to_string()))
+    }
+}
+
+/// 「未配置方言」诊断（规格：定不了方言不判定）。
+fn unconfigured_diagnostic(message: &str) -> gen_lsp_types::Diagnostic {
+    Diagnostic::new(
+        gen_lsp_types::Range {
+            start: gen_lsp_types::Position {
+                line: 0,
+                character: 0,
+            },
+            end: gen_lsp_types::Position {
+                line: 0,
+                character: 0,
+            },
+        },
+        Some(DiagnosticSeverity::Warning),
+        Some(Code::String("NO_DIALECT".to_string())),
+        None,
+        Some("liannu".to_string()),
+        Message::String(format!(
+            "No dialect configured; nothing is analyzed. {message}"
+        )),
+        None,
+        None,
+        None,
+    )
+}
+
+/// 整文替换编辑（全文格式化）。
+fn whole_document_edit(old: &str, new: &str) -> TextEdit {
+    TextEdit {
+        range: gen_lsp_types::Range {
+            start: gen_lsp_types::Position {
+                line: 0,
+                character: 0,
+            },
+            end: gen_lsp_types::Position {
+                line: old.matches('\n').count() as u32 + 1,
+                character: 0,
+            },
+        },
+        new_text: new.to_string(),
+    }
+}
+
+/// 文本内行号（0 基）。
+fn line_of(text: &str, offset: usize) -> usize {
+    text[..offset.min(text.len())].matches('\n').count()
+}
+
+/// 语句段（字节段）：按分号分割（分词器流，字符串/注释里的分号不算）。
+fn statement_spans(text: &str, dialect: Dialect) -> Vec<(usize, usize)> {
+    let parser_dialect = parser_for(dialect);
+    let mut tokenizer = sqlparser::tokenizer::Tokenizer::new(parser_dialect, text);
+    let Ok(tokens) = tokenizer.tokenize_with_location() else {
+        return vec![(0, text.len())];
+    };
+    let lines = lex::LineStarts::new(text);
+    let mut spans = Vec::new();
+    let mut start = 0usize;
+    for t in &tokens {
+        // end Location 含端点：换算到末字符的下一字节。
+        let last = lines
+            .byte_at(text, t.span.end.line, t.span.end.column)
+            .min(text.len());
+        if t.token == sqlparser::tokenizer::Token::SemiColon {
+            if !text[start..last].trim().is_empty() {
+                spans.push((start, last));
+            }
+            start = last;
+        }
+    }
+    if !text[start..].trim_end().is_empty() {
+        spans.push((start, start + text[start..].trim_end().len()));
+    }
+    spans.retain(|(s, e)| !text[*s..*e].trim().is_empty());
+    spans
+}
+
+/// 语句段的符号种类（内核 statement kind → LSP SymbolKind）。
+fn symbol_kind_for(kind: &str) -> gen_lsp_types::SymbolKind {
+    match kind {
+        "query" => gen_lsp_types::SymbolKind::Function,
+        "ddl" => gen_lsp_types::SymbolKind::Class,
+        _ => gen_lsp_types::SymbolKind::Object,
+    }
+}
+
+/// 语句预览（大纲名字的第二段）。
+fn preview(segment: &str) -> String {
+    let head = segment.trim().lines().next().unwrap_or("").trim();
+    let mut s: String = head.chars().take(40).collect();
+    if head.chars().count() > 40 {
+        s.push('…');
+    }
+    s
+}
+
+/// CTE 子符号（sqlparser 直连解析段内 With 的 CTE 名）。
+fn cte_symbols(dialect: Dialect, segment: &str) -> Vec<DocumentSymbol> {
+    let parser_dialect = parser_for(dialect);
+    let Ok(statements) = sqlparser::parser::Parser::new(parser_dialect)
+        .try_with_sql(segment)
+        .and_then(|mut p| p.parse_statements())
+    else {
+        return vec![];
+    };
+    let mut out = Vec::new();
+    for st in &statements {
+        let sqlparser::ast::Statement::Query(q) = st else {
+            continue;
+        };
+        let Some(with) = &q.with else {
+            continue;
+        };
+        for cte in &with.cte_tables {
+            out.push(DocumentSymbol::new(
+                cte.alias.name.value.clone(),
+                Some("cte".to_string()),
+                gen_lsp_types::SymbolKind::Function,
+                None,
+                None,
+                gen_lsp_types::Range {
+                    start: gen_lsp_types::Position {
+                        line: 0,
+                        character: 0,
+                    },
+                    end: gen_lsp_types::Position {
+                        line: 0,
+                        character: 0,
+                    },
+                },
+                gen_lsp_types::Range {
+                    start: gen_lsp_types::Position {
+                        line: 0,
+                        character: 0,
+                    },
+                    end: gen_lsp_types::Position {
+                        line: 0,
+                        character: 0,
+                    },
+                },
+                None,
+            ));
+        }
+    }
+    out
+}
+
+/// 范围内的 `count(1)` 机械改写（大小写不敏感；返回 LSP range）。
+fn mechanical_count_fix(
+    text: &str,
+    start_line: usize,
+    end_line: usize,
+) -> Option<(gen_lsp_types::Range, String, String)> {
+    let lowered = text.to_lowercase();
+    let needle = "count(1)";
+    let mut search_from = 0usize;
+    while let Some(pos) = lowered[search_from..].find(needle) {
+        let abs = search_from + pos;
+        let line = line_of(text, abs);
+        if line >= start_line && line <= end_line {
+            let end_abs = abs + needle.len();
+            let line_index = LineIndex::new(text);
+            let range = line_index.to_range(
+                text,
+                (line_of(text, abs) + 1, abs),
+                (line_of(text, end_abs) + 1, end_abs),
+            );
+            let original = text[abs..end_abs].to_string();
+            let fixed = original.to_lowercase().replace("count(1)", "count(*)");
+            return Some((range, original, fixed));
+        }
+        search_from = abs + needle.len();
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const POSTGRES_DOC: &str = "-- liannu:dialect=postgres\nSELECT pg_sleep(1)";
+
+    fn open(core: &mut Core, uri: &str, text: &str, language_id: &str) {
+        let params = serde_json::json!({
+            "textDocument": {
+                "uri": uri, "languageId": language_id, "version": 1, "text": text
+            }
+        });
+        assert!(core.notify("textDocument/didOpen", &params).is_empty());
+    }
+
+    #[test]
+    fn first_line_declaration_wins_over_language_id() {
+        let mut core = Core::new();
+        open(&mut core, "file:///a.sql", POSTGRES_DOC, "mysql");
+        // 首行声明优先于语言标识（规格确定顺序第 1 位）。
+        assert_eq!(
+            core.dialect_for("file:///a.sql").expect("dialect"),
+            Dialect::Postgres
+        );
+    }
+
+    #[test]
+    fn language_id_matches_registered_dialect() {
+        let mut core = Core::new();
+        open(&mut core, "file:///a.sql", "SELECT 1", "mysql");
+        assert_eq!(
+            core.dialect_for("file:///a.sql").expect("dialect"),
+            Dialect::Mysql
+        );
+    }
+
+    #[test]
+    fn generic_sql_language_id_does_not_match() {
+        let mut core = Core::new();
+        open(&mut core, "file:///a.sql", "SELECT 1", "sql");
+        assert!(
+            core.dialect_for("file:///a.sql").is_err(),
+            "通用 sql 不猜方言"
+        );
+    }
+
+    #[test]
+    fn unconfigured_dialect_publishes_only_marker() {
+        let mut core = Core::new();
+        open(&mut core, "file:///a.sql", "SELECT 1", "sql");
+        let out = core.flush();
+        assert_eq!(out.len(), 1);
+        match &out[0] {
+            Output::PublishDiagnostics {
+                uri,
+                version,
+                diagnostics,
+            } => {
+                assert_eq!(uri, "file:///a.sql");
+                assert_eq!(*version, Some(1));
+                assert_eq!(diagnostics.len(), 1);
+                match &diagnostics[0].code {
+                    Some(Code::String(c)) => assert_eq!(c, "NO_DIALECT"),
+                    other => panic!("unexpected code {other:?}"),
+                }
+            }
+            other => panic!("unexpected output {other:?}"),
+        }
+    }
+
+    #[test]
+    fn diagnostics_carry_version_rule_and_fingerprint() {
+        let mut core = Core::new();
+        // pg_sleep 是副作用函数：默认策略拦截（postgres）。
+        open(&mut core, "file:///a.sql", POSTGRES_DOC, "sql");
+        let out = core.flush();
+        let Some(Output::PublishDiagnostics { diagnostics, .. }) = out.first() else {
+            panic!("publish expected");
+        };
+        assert!(diagnostics
+            .iter()
+            .any(|d| { matches!(&d.code, Some(Code::String(c)) if c == "FORBIDDEN_FUNC") }));
+        // data 含规则编号与语句指纹。
+        let any = diagnostics
+            .iter()
+            .find(|d| matches!(&d.code, Some(Code::String(c)) if c == "FORBIDDEN_FUNC"))
+            .expect("finding");
+        let data = any.data.as_ref().expect("data");
+        assert!(data.get("rule").is_some());
+        assert!(data.get("statement_fingerprint").is_some());
+        assert_eq!(any.source.as_deref(), Some("liannu"));
+    }
+
+    #[test]
+    fn stale_version_never_published() {
+        let mut core = Core::new();
+        open(&mut core, "file:///a.sql", POSTGRES_DOC, "sql");
+        let _ = core.flush();
+        // 连续修改三次（防抖内只算最新版本）：flush 只发一个 publish，version=3。
+        for v in 2..=3 {
+            let params = serde_json::json!({
+                "textDocument": { "uri": "file:///a.sql", "version": v },
+                "contentChanges": [ { "text": format!("{POSTGRES_DOC} -- v{v}") } ]
+            });
+            assert!(core.notify("textDocument/didChange", &params).is_empty());
+        }
+        let out = core.flush();
+        assert_eq!(out.len(), 1, "同一 uri 只发最新版本的诊断");
+        match &out[0] {
+            Output::PublishDiagnostics { version, .. } => assert_eq!(*version, Some(3)),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn did_close_publishes_empty_array() {
+        let mut core = Core::new();
+        open(&mut core, "file:///a.sql", "SELECT 1", "sql");
+        let _ = core.flush();
+        let params = serde_json::json!({ "textDocument": { "uri": "file:///a.sql" } });
+        let out = core.notify("textDocument/didClose", &params);
+        assert_eq!(out.len(), 1);
+        match &out[0] {
+            Output::PublishDiagnostics {
+                diagnostics,
+                version,
+                ..
+            } => {
+                assert!(diagnostics.is_empty(), "清空 = 空数组");
+                assert_eq!(*version, None, "didClose 清空不带 version");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn out_of_order_and_unknown_notifications_are_tolerated() {
+        let mut core = Core::new();
+        // 未打开文档的 didChange、未知通知：不 panic、不产出。
+        let bad = serde_json::json!({
+            "textDocument": { "uri": "file:///ghost.sql", "version": 9 },
+            "contentChanges": [ { "text": "x" } ]
+        });
+        // 未打开文档的修改：不出诊断，只回一条请宿主转告的 showMessage。
+        let out = core.notify("textDocument/didChange", &bad);
+        assert!(out.iter().all(|o| matches!(o, Output::ShowMessage { .. })));
+        assert!(core
+            .notify("$/noSuchNotification", &serde_json::json!({}))
+            .is_empty());
+        // 未知方法请求回「方法不支持」（协议错误码 -32601）。
+        let err = core
+            .request("textDocument/noSuchMethod", &serde_json::json!({}))
+            .expect_err("unknown method");
+        assert_eq!(err.code, -32601);
+    }
+
+    #[test]
+    fn formatting_returns_edit_via_kernel() {
+        let mut core = Core::new();
+        open(&mut core, "file:///a.sql", "select a,b from t", "mysql");
+        let params = serde_json::json!({
+            "textDocument": { "uri": "file:///a.sql" },
+            "options": { "tabSize": 4, "insertSpaces": true }
+        });
+        let result = core
+            .request("textDocument/formatting", &params)
+            .expect("format");
+        let edits = result.as_array().expect("edits");
+        assert_eq!(edits.len(), 1);
+        // 内核语句级处理：结构保留、自适应排版（大小写策略按配置/默认）。
+        let new_text = edits[0]["newText"].as_str().expect("newText");
+        assert!(new_text.contains("a,b"), "{new_text}");
+    }
+
+    #[test]
+    fn quickfix_rewrites_count_one() {
+        let mut core = Core::new();
+        open(
+            &mut core,
+            "file:///a.sql",
+            "SELECT COUNT(1) FROM orders",
+            "mysql",
+        );
+        let params = serde_json::json!({
+            "textDocument": { "uri": "file:///a.sql" },
+            "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 30 } },
+            "context": { "diagnostics": [] }
+        });
+        let result = core
+            .request("textDocument/codeAction", &params)
+            .expect("actions");
+        let actions = result.as_array().expect("actions");
+        assert_eq!(actions.len(), 1);
+        assert!(actions[0].to_string().contains("count(*)"));
+        assert!(actions[0].to_string().contains("quickfix"));
+    }
+
+    #[test]
+    fn disabled_rules_remove_advisory_diagnostics() {
+        let mut core = Core::new();
+        open(&mut core, "file:///a.sql", "SELECT * FROM t", "mysql");
+        let baseline = core.flush();
+        let Some(Output::PublishDiagnostics { diagnostics, .. }) = baseline.first() else {
+            panic!("publish expected");
+        };
+        assert!(diagnostics
+            .iter()
+            .any(|d| matches!(&d.code, Some(Code::String(c)) if c == "PERF.001")));
+        // 配置停用 PERF.001：重诊后不再出现（判定结果不受影响）。
+        let cfg =
+            WorkspaceConfig::parse("disabled_rules: [PERF.001]\n", ".liannu.yaml").expect("cfg");
+        core.set_config(cfg, liannu::PolicyDoc::default());
+        let out = core.flush_all();
+        let Some(Output::PublishDiagnostics { diagnostics, .. }) = out.first() else {
+            panic!("publish expected");
+        };
+        assert!(!diagnostics
+            .iter()
+            .any(|d| matches!(&d.code, Some(Code::String(c)) if c == "PERF.001")));
+    }
+
+    #[test]
+    fn config_path_rule_beats_language_id() {
+        let mut core = Core::new();
+        let cfg =
+            WorkspaceConfig::parse("dialects:\n  mig/: oracle\n", ".liannu.yaml").expect("cfg");
+        core.set_config(cfg, liannu::PolicyDoc::default());
+        open(&mut core, "file:///w/mig/x.sql", "SELECT 1", "mysql");
+        // 路径规则（第 2 位）压过语言标识（第 3 位）。
+        assert_eq!(
+            core.dialect_for("file:///w/mig/x.sql").expect("dialect"),
+            Dialect::Oracle
+        );
+    }
+
+    #[test]
+    fn semantic_tokens_are_delta_encoded() {
+        let mut core = Core::new();
+        open(&mut core, "file:///a.sql", "SELECT 1", "mysql");
+        let params = serde_json::json!({ "textDocument": { "uri": "file:///a.sql" } });
+        let result = core
+            .request("textDocument/semanticTokens/full", &params)
+            .expect("tokens");
+        let data = result["data"].as_array().expect("data array");
+        assert!(!data.is_empty());
+        // 第一条 delta_line=0、delta_start=0（SELECT 在文档起点）。
+        assert_eq!(data[0], serde_json::json!(0));
+        assert_eq!(data[1], serde_json::json!(0));
+    }
+
+    #[test]
+    fn inlay_hints_carry_score_and_band() {
+        let mut core = Core::new();
+        open(
+            &mut core,
+            "file:///a.sql",
+            "SELECT * FROM t WHERE a = 1",
+            "mysql",
+        );
+        let params = serde_json::json!({ "textDocument": { "uri": "file:///a.sql" } });
+        let result = core
+            .request("textDocument/inlayHint", &params)
+            .expect("hints");
+        let hints = result.as_array().expect("hints");
+        assert_eq!(hints.len(), 1);
+        let label = hints[0]["label"].as_str().expect("label");
+        assert!(label.contains("complexity"), "{label}");
+    }
+}
