@@ -189,8 +189,8 @@ PostgreSQL（官方裁定）：合法只读写法 214 条，解析器可解析 2
 | Rust 库 | `liannu` 及各功能 crate | crates.io |
 | C 接口 | 头文件 + 静态库 / 动态库 | 随发行版；任何能调 C 的语言都能用 |
 | Python | `liannu`（带类型标注的原生扩展，abi3 一个轮子兼容多个解释器版本） | PyPI：macOS arm64 / x86_64、Linux x86_64 / arm64 |
-| Node | `@liannu/core`（原生插件，六平台预编译）、`@liannu/wasm`（无原生插件的环境） | npm |
-| WASM | `@liannu/wasm` + 网页演练场（全部在浏览器里算，SQL 不出浏览器） | npm、GitHub Pages |
+| Node | `@qiuyefei/liannu`（原生插件，五平台预编译）、`@qiuyefei/liannu-wasm`（无原生插件的环境） | npm |
+| WASM | `@qiuyefei/liannu-wasm` + 网页演练场（全部在浏览器里算，SQL 不出浏览器） | npm、GitHub Pages |
 | JVM | 经 C 接口 + FFM 调用 | Maven Central |
 | Go | 经 C 接口 + cgo | Go 模块 |
 | 命令行 | `liannu`，18 个子命令：check、guard、lint、format、analyze、explain、lineage、catalog、policy、rules、functions、dialects、judges、schema、completions、man、repl、watch；另有可选的核对工具 `liannu-verify` | Homebrew、安装脚本、GitHub Releases、`uv tool install` |

@@ -1,12 +1,12 @@
-# @liannu/core
+# @qiuyefei/liannu
 
 连弩（liannu）SQL 安全引擎的 Node 绑定：napi-rs 原生模块，同步与异步双面，接口面与
-[@liannu/wasm](https://www.npmjs.com/package/@liannu/wasm) 相同。核心库纯计算、零 IO。
+[@qiuyefei/liannu-wasm](https://www.npmjs.com/package/@qiuyefei/liannu-wasm) 相同。核心库纯计算、零 IO。
 
 ## 安装
 
 ```sh
-npm install @liannu/core
+npm install @qiuyefei/liannu
 ```
 
 平台二进制以 optionalDependencies 分发（darwin-arm64 / darwin-x64 / linux-x64-gnu /
@@ -15,7 +15,7 @@ linux-arm64-gnu / win32-x64-msvc），安装时按当前平台自动选择。
 ## 用法
 
 ```js
-import { Engine, Policy, engine_version } from '@liannu/core';
+import { Engine, Policy, engine_version } from '@qiuyefei/liannu';
 
 const engine = new Engine('MySQL', null, null);   // 方言、最大深度上限、最大长度上限
 const policy = new Policy(null, 'MySQL');          // 策略 JSON（null = 内置默认策略）

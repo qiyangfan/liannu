@@ -73,12 +73,12 @@ uv pip install liannu   # 已上架 PyPI
 Node 与浏览器（npm 上架进行中，见发布清单第 9 步；上架后命令即可用）：
 
 ```sh
-npm install @liannu/core   # Node 原生绑定（分平台可选依赖，按当前平台取包）
-npm install @liannu/wasm   # WASM 绑定（浏览器 / Node / Deno / Bun 通用）
+npm install @qiuyefei/liannu   # Node 原生绑定（分平台可选依赖，按当前平台取包）
+npm install @qiuyefei/liannu-wasm   # WASM 绑定（浏览器 / Node / Deno / Bun 通用）
 ```
 
 ```js
-import { Engine, Policy } from '@liannu/core';
+import { Engine, Policy } from '@qiuyefei/liannu';
 
 const engine = new Engine('postgres', null, null);
 const policy = new Policy(null, 'postgres');

@@ -16,3 +16,5 @@ deno.lock
 uv.lock
 crates/liannu-node/npm/
 .npmrc
+crates/liannu-node/artifacts/
+crates/.liannu-node.napi-stage-*/

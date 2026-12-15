@@ -1,18 +1,18 @@
-# @liannu/wasm
+# @qiuyefei/liannu-wasm
 
 连弩（liannu）SQL 安全引擎的 WASM 绑定：纯计算、零 IO，接口面与
-[@liannu/core](https://www.npmjs.com/package/@liannu/core) 相同，全部计算在 wasm 内存内完成。
+[@qiuyefei/liannu](https://www.npmjs.com/package/@qiuyefei/liannu) 相同，全部计算在 wasm 内存内完成。
 
 ## 安装
 
 ```sh
-npm install @liannu/wasm
+npm install @qiuyefei/liannu-wasm
 ```
 
 ## 用法
 
 ```js
-import init, { Engine, Policy } from '@liannu/wasm';
+import init, { Engine, Policy } from '@qiuyefei/liannu-wasm';
 
 // 浏览器 / bundler：默认 init() 按 import.meta.url 相对定位同目录的 wasm 字节
 await init();
@@ -26,10 +26,10 @@ const report = JSON.parse(engine.check_text('SELECT * FROM t WHERE id = 1', poli
 // Node：fetch 不解析 file://，需显式传入 wasm 字节
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import init, { Engine, Policy } from '@liannu/wasm';
+import init, { Engine, Policy } from '@qiuyefei/liannu-wasm';
 
 const require = createRequire(import.meta.url);
-await init(readFileSync(require.resolve('@liannu/wasm/dist/liannu_wasm_bg.wasm')));
+await init(readFileSync(require.resolve('@qiuyefei/liannu-wasm/dist/liannu_wasm_bg.wasm')));
 ```
 
 `Engine` 操作面（snake_case，出参为报告 JSON 字符串）：`check_text` / `guard_text` /

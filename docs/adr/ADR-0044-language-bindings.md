@@ -106,3 +106,16 @@ liannu-go 用 cgo 绑定；结构体参数；Close 与 runtime.AddCleanup；并�
 
 - 实现为持续项（需要 Go 工具链）。
 
+
+## ADR-0051 npm scope 定名 @qiuyefei 与 staged publishing
+
+状态：已接受　日期：2026-12-15
+
+## 决策
+
+npm 的 scope 是包名的一部分且一经发布不可迁移（迁移=弃号重发，下载与依赖关系清零），命名空间按长期使用的伞品牌定名。`liannu` 与 `longzhong` 两个组织名均被占用，owner 定名 `qiuyefei`：Node 入口包 `@qiuyefei/liannu`（五平台可选依赖 `@qiuyefei/liannu-<platform>`）、WASM 包 `@qiuyefei/liannu-wasm`；Rust 侧 binaryName `liannu-core` 与 crates.io/PyPI 的无 scope 名不变。发布面走 staged publishing：`npm stage publish` 对非 bypass 令牌不触发 2FA，维护者在 npmjs.com 的 Staged Packages 页批量批准（一次 2FA 挑战，至多 100 版）——bypass-2fa 令牌已被官方弃用（2026-07-08 公告，2027-01 起直发收窄），不申请。
+
+## 影响
+
+- 规格标识符经 change 013 的规格增量同步（node-binding、wasm-binding 各一条 requirement）。
+- 后续 JS 包发布一律走 stage → 批准两段式。

@@ -1,7 +1,7 @@
 {
-  "name": "@liannu/wasm",
+  "name": "@qiuyefei/liannu-wasm",
   "version": "2.0.0",
-  "description": "连弩 SQL 安全引擎的 WASM 绑定：接口面与 @liannu/core 相同，全部计算在 wasm 内存内完成",
+  "description": "连弩 SQL 安全引擎的 WASM 绑定：接口面与 @qiuyefei/liannu 相同，全部计算在 wasm 内存内完成",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
