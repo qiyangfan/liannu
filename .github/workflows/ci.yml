@@ -64,5 +64,7 @@ jobs:
       # 1.98.1 是对外承诺的最低支持版本（AGENTS.md / ADR-0071）：显式固定，防 channel 上漂后失守
       - name: 安装最低支持工具链
         run: rustup toolchain install 1.98.1 --profile minimal
-      - name: 最低支持版本对核心库的编译检查
-        run: cargo +1.98.1 check --locked -p liannu
+      # 全 workspace 口径：-p 选择会触发 workspace 锁裁剪（新成员的 target-gate
+      # 依赖如 crossbeam 不在 liannu 图内 → --locked 拒绝）；全图与门禁一致且更强。
+      - name: 最低支持版本对全 workspace 的编译检查
+        run: cargo +1.98.1 check --locked --workspace

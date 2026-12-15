@@ -4,6 +4,7 @@ resolver = "2"
 members = [
     "crates/liannu",
     "crates/liannu-cli",
+    "crates/liannu-lsp",
     "crates/liannu-mapper",
     "crates/liannu-python",
     "crates/liannu-server",
@@ -13,7 +14,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/qiyangfan/liannu"

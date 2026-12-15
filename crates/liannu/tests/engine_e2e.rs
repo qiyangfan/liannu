@@ -217,7 +217,8 @@ fn serialization_is_deterministic() {
     assert!(a.contains("\"dialect_tier\":\"certified\""));
     assert!(a.contains("\"dialect\":\"postgres\""));
     // 数值字段只用整数（契约：没有浮点数）；版本号字符串里的点不算
-    assert!(a.contains("\"engine_version\":\"2.0.0\""));
+    let engine_version_json = format!("\"engine_version\":\"{}\"", liannu::ENGINE_VERSION);
+    assert!(a.contains(&engine_version_json));
 }
 
 #[test]
