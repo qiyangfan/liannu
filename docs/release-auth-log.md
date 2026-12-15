@@ -17,11 +17,11 @@
 | 10 | GitHub Release 产物上传（liannu v2.0.0） | 2026-12-15 | owner（2026-12-15 解除「不授权包发布类」限制） | 已完成 | 进度登记 ceb252a |
 | 11 | PyPI 上架（liannu 2.0.0） | 2026-12-15 | owner（同上） | 已完成 | 进度登记 ceb252a |
 | 12 | crates.io 上架（liannu 及五个子 crate，2.0.0） | 2026-12-15 | owner（同上） | 已完成 | 进度登记 c99d7e5 |
-| 13 | npm 上架（@liannu/core 及五平台子包、@liannu/wasm，2.0.0） | 2026-12-15 | owner（2026-12-15 会话明确授权并核验令牌） | 已授权，待 CI 五平台产物齐备后执行 | 011 第 9 步；令牌经仓内 git-ignored .npmrc 映射 NODE_AUTH_TOKEN |
+| 13 | npm 上架（@liannu/core 及五平台子包、@liannu/wasm，2.0.0） | 2026-12-15 | owner（2026-12-15 会话明确授权并核验令牌） | 受阻：发布被账户 2FA 政策拦（registry 403「Two-factor authentication or granular access token with bypass 2fa enabled」）——五平台二进制已按 napi 流程组装、CI release 档 darwin-arm64 实机回放 1979 条通过，待 owner 换发 bypass-2fa 令牌或提供发布 OTP | 011 第 9 步；令牌经 ~/.npmrc 与仓内 .npmrc 映射 NODE_AUTH_TOKEN（读权限验证通过，写权限缺 bypass） |
 | 14 | Maven Central、Go 模块 | — | — | 代理拍板「随 JVM/Go 绑定不做而关闭」（2026-12-15）；如重启绑定须重新逐个授权 | 载体不存在，留痕备查 |
 | 15 | Homebrew、容器镜像、持续模糊服务、公开对抗基准、VS Code 市场、Open VSX | — | — | 代理拍板「不做」（2026-12-15，翻转条件见拍板记录）；原「不发布」限制延续为无执行计划 | 执行其中任何一项仍须 owner 逐个授权 |
 | 16 | MCP 注册表 | — | — | 随 007 MCP 骨架实现后再拍 | rmcp 3.14.0 已上架 crates.io（2026-12-14），骨架的 crate 可得性阻塞解除、转待办 |
-| 17 | 演练场对外上线（GitHub Pages，部署 playground 构建产物） | 2026-12-15 | owner（2026-12-15 会话明确授权「演练场/文档站的对外上线授权」） | 已授权，部署中 | 011 第 7 步；纯静态 + 页面内嵌 CSP meta（Pages 无响应头），结果与本行提交一并更新 |
+| 17 | 演练场对外上线（GitHub Pages，部署 playground 构建产物） | 2026-12-15 | owner（2026-12-15 会话明确授权「演练场/文档站的对外上线授权」） | **已完成**：https://qiyangfan.github.io/liannu/ （HTTPS 强制；页面 title、内嵌 CSP meta、JS 资产均实curl 验证） | 011 第 7 步；独立文档站按拍板不做 |
 
 ## 微软许可风险评估（2026-12-13）
 
