@@ -59,3 +59,4 @@
   以 5 个 crate 的 rust-version、rust-toolchain.toml channel 与 CI min-rust 三处同步落地。
 | #18 | 工具链与裁判拉取（owner 授权 2026-12-15） | cargo-fuzz 0.13.2 / cargo-mutants 27.1.0 / Kani 0.68.0（含 CBMC 6.11.0 setup）本机安装；duckdb 2.0.1 / chdb 4.5.1（内嵌 ClickHouse）/ sqlglot 30.40.0 装入 .venv；mysql:8.4 经 AWS 公共 ECR 镜像拉取并本地打标（registry-1.docker.io 证书链异常，绕行）；mcr.microsoft.com/mssql/server:2022-latest 直接拉取 | 2026-12-15 | owner（会话授权） | 完成，全量就绪 |
 | #19 | 推送 014 mapper 面实现提交（main 常规提交流，owner 已授权本车道立项→实现） | feat: mapper 面——MyBatis mapper XML 静态抽取与骨架判定（014），commit 742652b | 2026-12-15 | owner（车道授权） | 已推送，CI 监视中 |
+| #20 | 推送 015 语言服务器实现提交（main 常规提交流，owner 已授权 LSP 车道立项→实现） | feat: 语言服务器 liannu-lsp 与最小 VS Code 宿主（015），commit ab949bd | 2026-12-15 | owner（车道授权） | 已推送，CI 监视中 |
