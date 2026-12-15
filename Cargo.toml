@@ -4,6 +4,7 @@ resolver = "2"
 members = [
     "crates/liannu",
     "crates/liannu-cli",
+    "crates/liannu-mapper",
     "crates/liannu-python",
     "crates/liannu-server",
     "crates/liannu-c",

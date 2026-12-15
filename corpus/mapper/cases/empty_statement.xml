@@ -1,0 +1,5 @@
+<mapper namespace="com.demo.Empty">
+  <select id="blank"></select>
+  <select id="wsOnly">   </select>
+  <select id="real">SELECT 1</select>
+</mapper>

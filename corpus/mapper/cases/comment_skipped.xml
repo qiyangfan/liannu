@@ -1,0 +1,8 @@
+<mapper namespace="com.demo.Comment">
+  <!-- <sql id="ghost">SELECT secret</sql> -->
+  <select id="q">
+    SELECT a /* inline */ FROM t
+    <!-- ORDER BY ${hidden} -->
+    WHERE a = #{a}
+  </select>
+</mapper>

@@ -1,0 +1,8 @@
+<mapper namespace="com.demo.Key">
+  <insert id="ins">
+    INSERT INTO t(name) VALUES(#{name})
+    <selectKey keyProperty="id" resultType="long" order="BEFORE">
+      SELECT nextval('t_id_seq')
+    </selectKey>
+  </insert>
+</mapper>

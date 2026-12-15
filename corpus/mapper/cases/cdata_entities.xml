@@ -1,0 +1,9 @@
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.Cdata">
+  <select id="lt">
+    SELECT * FROM t WHERE a &lt; #{x} AND b &gt; ${y}
+  </select>
+  <select id="cdata">
+    SELECT * FROM t WHERE a <![CDATA[<]]> #{x} AND c <![CDATA[>=]]> #{z}
+  </select>
+</mapper>

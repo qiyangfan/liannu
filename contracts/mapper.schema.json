@@ -1,0 +1,491 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MapperReport",
+  "description": "mapper 判定报告。verdict 派生与内核同构（ERROR 优先于 BLOCKED）。",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string"
+    },
+    "dialect": {
+      "$ref": "#/$defs/Dialect"
+    },
+    "dialect_evidence": {
+      "$ref": "#/$defs/Evidence"
+    },
+    "dialect_tier": {
+      "$ref": "#/$defs/Tier"
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "file_count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MapperFileReport"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MapperFinding"
+      }
+    },
+    "reason": {
+      "type": "string"
+    },
+    "statement_count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "statements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MapperStatement"
+      }
+    },
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    }
+  },
+  "required": [
+    "contract_version",
+    "engine_version",
+    "dialect",
+    "dialect_tier",
+    "dialect_evidence",
+    "verdict",
+    "reason",
+    "file_count",
+    "statement_count",
+    "files",
+    "statements",
+    "findings"
+  ],
+  "$defs": {
+    "Code": {
+      "description": "问题码表（固定 12 个；同一主版本内已有码不改义，新增码属兼容变更）。",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "PARSE_ERROR",
+            "DEPTH_EXCEEDED",
+            "SQL_TOO_LARGE",
+            "EMPTY_STATEMENT",
+            "BLOCKED_ROOT",
+            "BLOCKED_INTO",
+            "BLOCKED_NODE",
+            "BLOCKED_LOCK",
+            "FORBIDDEN_FUNC",
+            "CROSS_SCHEMA",
+            "RESERVED_TABLE",
+            "SCOPE_NOT_APPLIED"
+          ]
+        },
+        {
+          "description": "动态对象名（Snowflake 的 IDENTIFIER）：运行时才确定，静态策略无法证明归属。",
+          "type": "string",
+          "const": "DYNAMIC_NAME"
+        }
+      ]
+    },
+    "Dialect": {
+      "description": "14 种方言。认证档两个（PostgreSQL、MySQL），实验档十二个。",
+      "type": "string",
+      "enum": [
+        "postgres",
+        "mysql",
+        "oracle",
+        "mssql",
+        "sqlite",
+        "clickhouse",
+        "duckdb",
+        "snowflake",
+        "bigquery",
+        "redshift",
+        "hive",
+        "spark",
+        "databricks",
+        "teradata"
+      ]
+    },
+    "Evidence": {
+      "description": "证据等级（ADR-0010）：A 级有官方裁判做差分，B 级靠对照解析器与官方文档。",
+      "type": "string",
+      "enum": [
+        "A",
+        "B"
+      ]
+    },
+    "MapperCode": {
+      "description": "mapper 面的问题码表。`DOLLAR` 是唯一拦截级（运行时字符串拼接即注入面）；\n其余全部是「解析不了就不放行」的 error 级。同一主版本内已有码不改义。",
+      "oneOf": [
+        {
+          "description": "`${}` 运行时字符串拼接（注入点）。",
+          "type": "string",
+          "const": "DOLLAR"
+        },
+        {
+          "description": "`<include>` 展开环。",
+          "type": "string",
+          "const": "INCLUDE_CYCLE"
+        },
+        {
+          "description": "`<include>` 片段缺失或 refid 解析不出。",
+          "type": "string",
+          "const": "INCLUDE_UNRESOLVED"
+        },
+        {
+          "description": "文件不是可解析的 XML 或根元素不是 `<mapper>`。",
+          "type": "string",
+          "const": "XML_UNPARSABLE"
+        },
+        {
+          "description": "语句（或 mapper 根）内的未知元素。",
+          "type": "string",
+          "const": "UNKNOWN_ELEMENT"
+        },
+        {
+          "description": "语句没有任何可分析的 SQL 文本。",
+          "type": "string",
+          "const": "EMPTY_STATEMENT"
+        },
+        {
+          "description": "`namespace` 属性缺失或为空。",
+          "type": "string",
+          "const": "NAMESPACE_MISSING"
+        },
+        {
+          "description": "`lang` 属性切换了语言驱动（本面只支持默认 XML 语言）。",
+          "type": "string",
+          "const": "LANG_UNSUPPORTED"
+        },
+        {
+          "description": "`#{(expr)}` 圆括号参数形式（MyBatis 明确不支持）。",
+          "type": "string",
+          "const": "PARAM_EXPR_INVALID"
+        },
+        {
+          "description": "`<choose>` 里出现多于一个 `<otherwise>`。",
+          "type": "string",
+          "const": "OTHERWISE_DUPLICATE"
+        }
+      ]
+    },
+    "MapperFileReport": {
+      "description": "每个输入文件的汇总。",
+      "type": "object",
+      "properties": {
+        "analyzed": {
+          "type": "boolean"
+        },
+        "finding_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "statement_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "index",
+        "statement_count",
+        "finding_count",
+        "analyzed"
+      ]
+    },
+    "MapperFinding": {
+      "description": "mapper 级 finding：码、级别、英文 message、文件序号、语句序号（文件级为空）、\n位置（源文件坐标，尽力提供）、params 与修正提示。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/MapperCode"
+        },
+        "file": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "statement": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "suggestion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "message",
+        "file",
+        "params"
+      ]
+    },
+    "MapperStatement": {
+      "description": "mapper 报告里的语句：身份、种类、骨架数与分析状态。",
+      "type": "object",
+      "properties": {
+        "analyzed": {
+          "description": "false 表示该语句因结构问题（缺 include、环、lang 切换等）未完成判定。",
+          "type": "boolean"
+        },
+        "database_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "语句 id（`<selectKey>` 带 `!selectKey` 后缀，同 MyBatis 注册名）。",
+          "type": "string"
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "kind": {
+          "$ref": "#/$defs/MapperStatementKind"
+        },
+        "skeleton_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "skeletons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkeletonResult"
+          }
+        }
+      },
+      "required": [
+        "index",
+        "file",
+        "id",
+        "kind",
+        "skeleton_count",
+        "analyzed",
+        "skeletons"
+      ]
+    },
+    "MapperStatementKind": {
+      "description": "语句种类词表。",
+      "type": "string",
+      "enum": [
+        "select",
+        "insert",
+        "update",
+        "delete",
+        "select_key"
+      ]
+    },
+    "ParamValue": {
+      "description": "params 的取值。整数用于个数与上限；其余一律字符串。",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        }
+      ]
+    },
+    "Position": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "offset": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "line",
+        "column",
+        "offset"
+      ]
+    },
+    "Severity": {
+      "description": "问题的两种级别。由码派生，不单独赋值；错误级只出现在 ERROR 报告里，\n拦截级只出现在 BLOCKED 报告里。",
+      "oneOf": [
+        {
+          "description": "拦截：判定通道给出了明确的拒绝结论。",
+          "type": "string",
+          "const": "block"
+        },
+        {
+          "description": "错误：引擎无法完成分析（解析失败、超限、超长）。",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "SkeletonFinding": {
+      "description": "内核 finding 的映射形态：与内核 `Finding` 同构，location 已是源文件坐标。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "statement": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "suggestion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "message",
+        "statement",
+        "params"
+      ]
+    },
+    "SkeletonResult": {
+      "description": "单条骨架过内核的结果：verdict、原因与已映射回源文件坐标的内核 finding。\n`Code` 直接复用内核枚举（契约单一来源，不复制码表）。",
+      "type": "object",
+      "properties": {
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkeletonFinding"
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        }
+      },
+      "required": [
+        "verdict",
+        "reason",
+        "findings"
+      ]
+    },
+    "Span": {
+      "description": "位置：行号与列号从 1 起、字节偏移从 0 起；起点含、终点不含。\n取不到就不序列化（`skip_serializing_if`），绝不给错位置。",
+      "type": "object",
+      "properties": {
+        "end": {
+          "$ref": "#/$defs/Position"
+        },
+        "start": {
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ]
+    },
+    "Tier": {
+      "description": "方言档位（报告字段；002 起十四种方言一律为 certified——两档已被证据等级\n取代，ADR-0010；字段按 011 的弃用政策保留两个次版本后废弃）。",
+      "type": "string",
+      "enum": [
+        "certified",
+        "experimental"
+      ]
+    },
+    "Verdict": {
+      "description": "三态判定结论。没有问题项为 PASS；存在拦截类问题项为 BLOCKED；\n存在错误类问题项为 ERROR；ERROR 优先于 BLOCKED。",
+      "type": "string",
+      "enum": [
+        "PASS",
+        "BLOCKED",
+        "ERROR"
+      ]
+    }
+  }
+}

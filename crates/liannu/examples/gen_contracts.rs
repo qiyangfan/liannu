@@ -1,9 +1,9 @@
 //! 生成 contracts/ 下的 JSON Schema（由 Rust 类型派生，入库后由测试核对逐字节一致）。
 //! 运行：`cargo run -p liannu --example gen_contracts`（在仓库根目录执行）。
 //!
-//! 覆盖面 = JS 绑定的全部结果/参数类型（012 任务 3.1）。guard 的结果是
-//! ExecutePlan 与 Report 的运行时联合（canonical 文本两种形态），schema 在
-//! 生成期用 oneOf 组合——仍是 Rust 类型派生，不手写第二遍。
+//! 覆盖面 = JS 绑定的全部结果/参数类型（012 任务 3.1）+ mapper 报告（014 任务 1.2）。
+//! guard 的结果是 ExecutePlan 与 Report 的运行时联合（canonical 文本两种形态），
+//! schema 在生成期用 oneOf 组合——仍是 Rust 类型派生，不手写第二遍。
 
 // 生成器写 contracts/ 是构建期工具；零 IO 禁令针对核心库本体。
 #![allow(clippy::disallowed_methods)]
@@ -43,6 +43,7 @@ fn main() {
         "default-policy-doc",
         &schema_for::<liannu::DefaultPolicyDoc>(),
     );
+    write_schema("mapper", &schema_for::<liannu::MapperReport>());
 
     // guard：canonical 文本 = ExecutePlan（放行）| Report（拒绝）。运行时联合在
     // schema 层用 oneOf 表达——两支都从 Rust 类型派生。

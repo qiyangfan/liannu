@@ -1,0 +1,9 @@
+<mapper namespace="com.demo.Dollar">
+  <select id="ew">SELECT * FROM t ${ew.customSqlSegment}</select>
+  <select id="ewSeg">SELECT COUNT(*) FROM t ${ew.sqlSegment}</select>
+  <select id="bindRef">
+    <bind name="kw" value="'%' + q + '%'"/>
+    SELECT * FROM t WHERE name LIKE '${kw}'
+  </select>
+  <select id="paramPath">SELECT * FROM t WHERE id = #{map[${key}]}</select>
+</mapper>

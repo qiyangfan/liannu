@@ -1,0 +1,14 @@
+[package]
+name = "liannu-mapper"
+description = "MyBatis mapper XML static extraction for liannu: statements → skeletons → kernel checks, with byte-level position mapping"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+liannu = { path = "../liannu", version = "2.0.0" }
+roxmltree = "0.21.3"
+
+[dev-dependencies]
+serde_json = { workspace = true }

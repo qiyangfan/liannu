@@ -67,3 +67,47 @@ liannu-verify 只认执行计划（plan/1）：摘要核对（SQL 与策略的 B
 
 - 在边车里直接执行：破坏「只检查」边界。
 
+## ADR-0074 MyBatis mapper 面：归属、骨架化与 `${}` 分类
+
+**状态**：已采纳（2026-12-15，change 014）
+
+## 决策
+
+mapper 面是一个新输入面，不是内核的第十矢：新 crate `liannu-mapper`（依赖 `liannu`）承载
+XML 抽取、include 展开、骨架化与内核编排，CLI 增 `liannu mapper` 子命令；内核零改动。
+`MapperReport` 等纯数据契约类型放核心库（与 `FormatReport` 同例——`gen_contracts` 是核心库
+的 example，反向依赖不成立）。XML 解析用 `roxmltree 0.21.3`（默认特性含 positions，
+`allow_dtd: true` 接受 mapper 惯例 DOCTYPE 而绝不取回外部 DTD）：候选中唯一提供属性值
+字节段的库，`#![forbid(unsafe_code)]` + 仅 memchr 依赖，wasm32 可编译，2026-12-11 发版
+维护活跃。文本位置不信任 roxmltree 的文本节点 range（上游 issue #156：合并文本只覆盖
+首段）——元素内部文本由子元素间隙重扫 + 自写实体/CDATA 逐字符解码得出，字节偏移天然精确。
+
+骨架化按 MyBatis 运行时语义的静态保守近似（语义全部经官方文档与源码核实）：
+`<if>` 恒纳入、`<choose>` 互斥分支产有界变体（每分支至少出现在一条骨架）、
+`<where>/<set>/<trim>` 精确模拟（只剥首个 override 命中、内容空白不出关键字）、
+`<foreach>` open/body/sep/body/close 两轮展开（separator 属性文本进骨架）。
+顶层 `#{}` 与 `${}` 在骨架中统一化为 `$N` 占位符（探针实测：`?` 在 postgres/redshift
+方言不解析，`$N` 全 14 方言可解析）；`${}` 的注入点信号由 `DOLLAR`(block) finding 承载
+（原文在 params.token，context 区分 text/bind/wrapper/param_path 四类）。
+位置映射用片表（每字符来源 → 压缩成片），内核 finding 的骨架坐标经片表回指源文件字节。
+include 期属性替换先于运行时拼接消费 `${}`（MyBatis 装载期语义），未命中的原样保留并归
+运行时注入点；展开环自建检测（MyBatis 运行时无保护、直接栈溢出，抽取器不得照搬）。
+
+**新增判定类别的依据**（规格红线：不凭推测扩规则面）：MyBatis 官方文档明确 `${}` 为
+字符串替换并警告 SQL 注入；公开注入模式（`order by ${column}`、`like '%${q}%'`、
+`in (${})`、动态表名、`<bind>` + `${var}`、foreach `${item}`、MyBatis-Plus
+`${ew.sqlSegment}`）为业界与漏洞报告的常客。`${ew.customSqlSegment}`（自带 WHERE）与
+`${ew.sqlSegment}`（不带）在 finding 说明中区分语义。
+
+## 理由
+
+MyBatis 是 Java 生态最主流的持久层模板，mapper XML 里的 SQL 是「占位符 + 动态标签 +
+拼接」的模板文本，直接喂内核审不了；`${}` 是该生态第一大注入来源。保守骨架（if 全纳入、
+choose 变体化）保证「每段 SQL 文本至少被一条骨架覆盖」的安全性质，代价是可能命中运行时
+不可达的组合——静态审计的已知代价，报告以语句/骨架结构透明呈现。
+
+## 备选方案
+
+- 骨架化时判 OGNL 条件：需要参数与运行时语义，超出确定性静态审计边界——拒绝。
+- `${}` 保留原文进骨架：每条带 `${}` 的语句都落 PARSE_ERROR，PARSE_ERROR 淹没真实信号——拒绝（化为占位符，信号由 DOLLAR finding 承载）。
+- quick-xml 流式解析：无属性级位置 API；xot：DOCTYPE 直接报错且依赖重；xml5ever：无位置且宽松解析与 fail-closed 相悖——均拒绝。

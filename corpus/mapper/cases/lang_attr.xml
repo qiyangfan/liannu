@@ -1,0 +1,3 @@
+<mapper namespace="com.demo.Lang">
+  <select id="q" lang="my.driver.Raw">SELECT * FROM t</select>
+</mapper>

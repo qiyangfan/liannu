@@ -1,0 +1,20 @@
+<mapper namespace="com.demo.Dynamic">
+  <update id="upd">
+    UPDATE t
+    <set>
+      <if test="name != null">name = #{name},</if>
+      <if test="age != null">age = #{age},</if>
+    </set>
+    <where>
+      <if test="id != null">id = #{id}</if>
+      <if test="flag">AND flag = 1</if>
+    </where>
+  </update>
+  <select id="trimDemo">
+    SELECT * FROM t
+    <trim prefix="WHERE" prefixOverrides="AND |OR ">
+      <if test="a">AND a = #{a}</if>
+      <if test="b">OR b = #{b}</if>
+    </trim>
+  </select>
+</mapper>

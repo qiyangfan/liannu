@@ -1,0 +1,5 @@
+<mapper namespace="com.demo.Hash">
+  <select id="typed">SELECT * FROM t WHERE a = #{a, javaType=int, jdbcType=NUMERIC, mode=IN} AND b = #{b,jdbcType=VARCHAR}</select>
+  <select id="nested">SELECT * FROM t WHERE c = #{user.name} AND d = #{ids[0]}</select>
+  <select id="paren">SELECT * FROM t WHERE e = #{(1+1)}</select>
+</mapper>

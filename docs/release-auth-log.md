@@ -57,3 +57,4 @@
 - owner 决定（2026-12-13）：升级最低支持版本（ADR-0071）。核实发现 Dependabot 提的
   1.120 并非真实发行版（上两行该 PR 的 CI 红因即此）；MSRV 升至真实最新稳定版 1.98.1，
   以 5 个 crate 的 rust-version、rust-toolchain.toml channel 与 CI min-rust 三处同步落地。
+| #18 | 工具链与裁判拉取（owner 授权 2026-12-15） | cargo-fuzz 0.13.2 / cargo-mutants 27.1.0 / Kani 0.68.0（含 CBMC 6.11.0 setup）本机安装；duckdb 2.0.1 / chdb 4.5.1（内嵌 ClickHouse）/ sqlglot 30.40.0 装入 .venv；mysql:8.4 经 AWS 公共 ECR 镜像拉取并本地打标（registry-1.docker.io 证书链异常，绕行）；mcr.microsoft.com/mssql/server:2022-latest 直接拉取 | 2026-12-15 | owner（会话授权） | 完成，全量就绪 |

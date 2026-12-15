@@ -1,0 +1,423 @@
+//! MyBatis mapper XML 静态抽取（014）：语句清单 → include 展开 → 骨架化 →
+//! 逐骨架过内核 → 汇成 [`MapperReport`]，全部位置回指原始字节。
+//!
+//! 纯计算零 IO：输入是文件内容切片（读文件是调用方的事），XML 解析依赖
+//! （roxmltree）只进本 crate，内核 `liannu` 零 IO 面不变。
+//!
+//! 库接口与 CLI（`liannu mapper`）对同一输入产出逐字节相同的规范序列化。
+
+pub mod expand;
+pub mod position;
+pub mod skeleton;
+pub mod tokens;
+pub mod xml;
+
+use std::collections::BTreeSet;
+
+use liannu::dialect::Dialect;
+use liannu::mapper_report::{
+    MapperCode, MapperFileReport, MapperFinding, MapperReport, MapperStatement,
+    MapperStatementKind, SkeletonFinding, SkeletonResult,
+};
+use liannu::Policy;
+use liannu::{Engine, EngineOptions};
+use liannu::{Params, Span};
+
+use crate::expand::{
+    collect_fragments, expand_children, finding_at, param1, ExpandCx, Fragments, Vars,
+};
+use crate::position::LineIndex;
+use crate::skeleton::{choose_branches, materialize, selection_for, SrcChar};
+use crate::xml::{parse_file, Elem, MNode};
+
+/// mapper 面的入口：`files` 按调用方给定顺序参与（报告以序号标识文件，
+/// CLI 按路径字典序排序后传入以保确定性）。
+pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperReport {
+    let engine = Engine::new(dialect, EngineOptions::default()).expect("typed dialect is valid");
+    let lines: Vec<LineIndex> = files.iter().map(|s| LineIndex::new(s)).collect();
+
+    let mut findings: Vec<MapperFinding> = Vec::new();
+    let mut statements: Vec<MapperStatement> = Vec::new();
+    let mut roots: Vec<Option<Elem>> = Vec::new();
+    let mut namespaces: Vec<Option<String>> = Vec::new();
+    let mut parsed: Vec<bool> = Vec::new();
+
+    // 1. 解析全部文件；结构错误的文件没有语句也没有片段。
+    for (fi, src) in files.iter().enumerate() {
+        match parse_file(fi as u32, src) {
+            Ok(root) => {
+                let ns = root
+                    .attr("namespace")
+                    .map(|v| v.text())
+                    .filter(|s| !s.trim().is_empty());
+                if ns.is_none() {
+                    findings.push(
+                        MapperFinding::new(
+                            MapperCode::NamespaceMissing,
+                            fi as u32,
+                            Params::default(),
+                        )
+                        .with_location(lines[fi].span(
+                            src,
+                            root.range.0,
+                            root.range.1,
+                        )),
+                    );
+                }
+                roots.push(Some(root));
+                namespaces.push(ns);
+                parsed.push(true);
+            }
+            Err(fail) => {
+                findings.push(
+                    MapperFinding::new(
+                        MapperCode::XmlUnparsable,
+                        fi as u32,
+                        param1("detail", fail.detail),
+                    )
+                    .with_location(lines[fi].span(src, 0, src.len() as u32)),
+                );
+                roots.push(None);
+                namespaces.push(None);
+                parsed.push(false);
+            }
+        }
+    }
+
+    // 2. 片段注册表（全部文件先收集——跨文件 include 按文件全集解析）。
+    let mut frags = Fragments::default();
+    for (fi, root) in roots.iter().enumerate() {
+        if let (Some(root), Some(ns)) = (root, &namespaces[fi]) {
+            frags.extend(&collect_fragments(root, ns, &mut findings, files, &lines));
+        }
+    }
+    let cx = ExpandCx {
+        frags: &frags,
+        files,
+        lines: &lines,
+    };
+
+    // 3. 语句收集：select/insert/update/delete；insert/update 的 selectKey 独立成条。
+    let mut stmts_src: Vec<StmtSrc> = Vec::new();
+    for (fi, root) in roots.iter().enumerate() {
+        let Some(root) = root else { continue };
+        for child in &root.children {
+            let MNode::Elem(e) = child else { continue };
+            match e.name.as_str() {
+                "sql" | "cache-ref" | "cache" | "parameterMap" | "resultMap" => {}
+                "select" | "insert" | "update" | "delete" => {
+                    collect_statement(e, &mut stmts_src, &mut findings, files, &lines);
+                }
+                _ => {
+                    findings.push(
+                        MapperFinding::new(
+                            MapperCode::UnknownElement,
+                            fi as u32,
+                            param1("element", e.name.clone()),
+                        )
+                        .with_location(lines[fi].span(files[fi], e.range.0, e.range.1)),
+                    );
+                }
+            }
+        }
+    }
+
+    // 4. 逐语句：展开 → 物化变体 → 逐骨架过内核。
+    for (idx, s) in stmts_src.iter().enumerate() {
+        let fi = s.file as usize;
+        let mut analyzed = true;
+        let mut skeletons: Vec<SkeletonResult> = Vec::new();
+        if namespaces[fi].is_none() {
+            analyzed = false; // 文件级 NAMESPACE_MISSING 已报
+        } else if let Some(lang) = &s.lang {
+            findings.push(
+                MapperFinding::new(
+                    MapperCode::LangUnsupported,
+                    s.file,
+                    param1("lang", lang.clone()),
+                )
+                .with_statement(idx)
+                .with_location(lines[fi].span(
+                    files[fi],
+                    s.elem_range.0,
+                    s.elem_range.1,
+                )),
+            );
+            analyzed = false;
+        } else {
+            let ns = namespaces[fi].as_deref().expect("checked above");
+            let empty_vars = Vars::default();
+            let mut path = Vec::new();
+            let content = expand_children(
+                &s.content,
+                ns,
+                s.dbid.as_deref(),
+                &empty_vars,
+                &cx,
+                &mut path,
+                &mut findings,
+            );
+            let mut branches = Vec::new();
+            choose_branches(&content, &mut branches);
+            let variant_count = 1 + branches
+                .iter()
+                .map(|(_, c)| c.saturating_sub(1))
+                .sum::<usize>();
+            let mut primary_empty = true;
+            for variant in 0..variant_count {
+                let sel = selection_for(&branches, variant);
+                let m = materialize(&content, &sel, &lines);
+                for rf in m.findings {
+                    let span = lines[rf.file as usize].span(
+                        files[rf.file as usize],
+                        rf.range.0,
+                        rf.range.1,
+                    );
+                    findings.push(
+                        MapperFinding::new(rf.code, rf.file, rf.params)
+                            .with_statement(idx)
+                            .with_location(span),
+                    );
+                }
+                if m.skeleton.text.trim().is_empty() {
+                    continue;
+                }
+                primary_empty = false;
+                let rep = engine.check(&m.skeleton.text, policy);
+                let kf: Vec<SkeletonFinding> = rep
+                    .findings
+                    .iter()
+                    .map(|f| map_kernel_finding(f, &m.skeleton.pieces, s, files, &lines))
+                    .collect();
+                skeletons.push(SkeletonResult {
+                    verdict: rep.verdict,
+                    reason: rep.reason,
+                    findings: kf,
+                });
+            }
+            if primary_empty {
+                findings.push(
+                    MapperFinding::new(MapperCode::EmptyStatement, s.file, Params::default())
+                        .with_statement(idx)
+                        .with_location(lines[fi].span(files[fi], s.elem_range.0, s.elem_range.1)),
+                );
+                analyzed = false;
+            }
+        }
+        statements.push(MapperStatement {
+            index: idx,
+            file: s.file,
+            id: s.id.clone(),
+            kind: s.kind,
+            database_id: s.dbid.clone(),
+            skeleton_count: skeletons.len(),
+            analyzed,
+            skeletons,
+        });
+    }
+
+    // 5. 去重：foreach 两轮与跨变体的重复（同一码 + 同一源字节段 + 同 message）。
+    dedupe_findings(&mut findings);
+    for st in &mut statements {
+        let mut seen = BTreeSet::new();
+        for sk in &mut st.skeletons {
+            sk.findings.retain(|f| {
+                seen.insert((
+                    f.code.word().to_string(),
+                    f.location.as_ref().map(|l| (l.start.offset, l.end.offset)),
+                    f.message.clone(),
+                ))
+            });
+        }
+    }
+
+    // 6. 文件汇总与报告。
+    let mut files_out: Vec<MapperFileReport> = Vec::new();
+    for fi in 0..files.len() {
+        let statement_count = statements.iter().filter(|s| s.file as usize == fi).count();
+        let finding_count = findings.iter().filter(|f| f.file as usize == fi).count();
+        let analyzed = parsed[fi]
+            && namespaces[fi].is_some()
+            && statements
+                .iter()
+                .filter(|s| s.file as usize == fi)
+                .all(|s| s.analyzed);
+        files_out.push(MapperFileReport {
+            index: fi as u32,
+            statement_count,
+            finding_count,
+            analyzed,
+        });
+    }
+    MapperReport::build(dialect, findings, statements, files.len(), files_out)
+}
+
+/// 单条语句（analyze 内部形态）。
+struct StmtSrc {
+    file: u32,
+    id: String,
+    kind: MapperStatementKind,
+    dbid: Option<String>,
+    elem_range: (u32, u32),
+    content: Vec<MNode>,
+    lang: Option<String>,
+}
+
+/// 语句（含 selectKey 拆分）收集。
+#[allow(clippy::too_many_arguments)]
+fn collect_statement(
+    e: &Elem,
+    out: &mut Vec<StmtSrc>,
+    findings: &mut Vec<MapperFinding>,
+    files: &[&str],
+    lines: &[LineIndex],
+) {
+    fn kind_of(name: &str) -> MapperStatementKind {
+        match name {
+            "insert" => MapperStatementKind::Insert,
+            "update" => MapperStatementKind::Update,
+            "delete" => MapperStatementKind::Delete,
+            _ => MapperStatementKind::Select,
+        }
+    }
+    let Some(id) = e.attr("id") else {
+        findings.push(finding_at(
+            MapperCode::XmlUnparsable,
+            e.file,
+            param1(
+                "detail",
+                format!("<{}> statement without id attribute", e.name),
+            ),
+            e,
+            files,
+            lines,
+        ));
+        return;
+    };
+    let lang = e.attr("lang").map(|v| v.text()).filter(|s| !s.is_empty());
+    // selectKey：insert/update 的独立子语句（id = 父 id + "!selectKey"，同 MyBatis
+    // 注册名）；其余语句类型里的 selectKey 按 DTD 视为未知元素。
+    let mut content = Vec::new();
+    let mut select_keys = Vec::new();
+    for node in &e.children {
+        match node {
+            MNode::Elem(x) if x.name == "selectKey" => {
+                if matches!(e.name.as_str(), "insert" | "update") {
+                    select_keys.push(x.clone());
+                } else {
+                    findings.push(finding_at(
+                        MapperCode::UnknownElement,
+                        x.file,
+                        param1("element", "selectKey"),
+                        x,
+                        files,
+                        lines,
+                    ));
+                }
+            }
+            other => content.push(other.clone()),
+        }
+    }
+    out.push(StmtSrc {
+        file: e.file,
+        id: id.text(),
+        kind: kind_of(&e.name),
+        dbid: e.attr("databaseId").map(|v| v.text()),
+        elem_range: e.range,
+        content,
+        lang,
+    });
+    for key in &select_keys {
+        // selectKey 没有 id 属性（DTD 不定义）；注册名由父语句 id 派生。
+        out.push(StmtSrc {
+            file: key.file,
+            id: format!("{}!selectKey", id.text()),
+            kind: MapperStatementKind::SelectKey,
+            dbid: key.attr("databaseId").map(|v| v.text()),
+            elem_range: key.range,
+            content: key.children.clone(),
+            lang: key.attr("lang").map(|v| v.text()).filter(|s| !s.is_empty()),
+        });
+    }
+}
+
+/// 内核 finding 的骨架坐标 → 源文件坐标。
+fn map_kernel_finding(
+    f: &liannu::Finding,
+    pieces: &[skeleton::Piece],
+    stmt: &StmtSrc,
+    files: &[&str],
+    lines: &[LineIndex],
+) -> SkeletonFinding {
+    let location = match &f.location {
+        Some(span) => {
+            let (sf, ss) = map_offset(pieces, span.start.offset, stmt.file, stmt.elem_range);
+            let (ef, se) = map_offset(pieces, span.end.offset, stmt.file, stmt.elem_range);
+            Some(Span {
+                start: lines[sf as usize].position(files[sf as usize], ss),
+                end: lines[ef as usize].position(files[ef as usize], se),
+            })
+        }
+        None => Some(lines[stmt.file as usize].span(
+            files[stmt.file as usize],
+            stmt.elem_range.0,
+            stmt.elem_range.1,
+        )),
+    };
+    SkeletonFinding {
+        code: f.code,
+        severity: f.severity,
+        message: f.message.clone(),
+        statement: f.statement,
+        location,
+        params: f.params.clone(),
+        suggestion: f.suggestion.clone(),
+    }
+}
+
+/// 骨架字节偏移 → (文件, 源字节)。合成片映射到锚区间内（按骨架内偏移钳制）。
+fn map_offset(
+    pieces: &[skeleton::Piece],
+    offset: usize,
+    fallback_file: u32,
+    fallback_range: (u32, u32),
+) -> (u32, u32) {
+    let offset = offset as u32;
+    let piece = pieces
+        .iter()
+        .find(|p| offset >= p.sk_start && offset < p.sk_end)
+        .or_else(|| pieces.last());
+    match piece {
+        Some(p) => {
+            let delta = offset.saturating_sub(p.sk_start);
+            match p.src {
+                SrcChar::File {
+                    file,
+                    offset: start,
+                } => (file, start.saturating_add(delta)),
+                SrcChar::Synth {
+                    file,
+                    anchor: (a0, a1),
+                } => {
+                    let anchor_len = a1.saturating_sub(a0);
+                    (file, a0.saturating_add(delta.min(anchor_len)))
+                }
+            }
+        }
+        None => (fallback_file, fallback_range.0),
+    }
+}
+
+/// 去重：同一 (码, 文件, 语句, 源字节段, message) 只保留一条。
+fn dedupe_findings(findings: &mut Vec<MapperFinding>) {
+    let mut seen = BTreeSet::new();
+    findings.retain(|f| {
+        seen.insert((
+            f.code.word().to_string(),
+            f.file,
+            f.statement,
+            f.location.as_ref().map(|l| (l.start.offset, l.end.offset)),
+            f.message.clone(),
+        ))
+    });
+}

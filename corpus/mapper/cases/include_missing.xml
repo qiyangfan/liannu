@@ -1,0 +1,3 @@
+<mapper namespace="com.demo.Missing">
+  <select id="q">SELECT <include refid="com.demo.Absent"/> FROM t</select>
+</mapper>

@@ -1,0 +1,3 @@
+<mapper namespace="com.demo.Unknown">
+  <select id="q">SELECT * FROM t WHERE <foo>x</foo> a = #{a}</select>
+</mapper>

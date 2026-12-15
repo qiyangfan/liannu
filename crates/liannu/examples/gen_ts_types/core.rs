@@ -254,13 +254,22 @@ fn sanitize_name(name: &str) -> String {
     cleaned
 }
 
+/// 不进 JS 绑定 TS 面的契约：mapper 报告（014）只服务于 Rust 库与 CLI，
+/// wasm/node 包不暴露 mapper 接口，其类型不进 .d.ts（JSON Schema 契约仍在）。
+const NON_BINDING_SCHEMAS: &[&str] = &["mapper"];
+
 /// 生成完整 .d.ts 文本（确定性：文件按名排序、$defs 按名排序）。
 pub fn generate_dts() -> String {
     let dir = contracts_dir();
     let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
         .expect("contracts dir")
         .map(|e| e.expect("dir entry").path())
-        .filter(|p| p.extension().is_some_and(|ext| ext == "json"))
+        .filter(|p| {
+            let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let stem = name.strip_suffix(".schema.json").unwrap_or(&name).to_string();
+            p.extension().is_some_and(|ext| ext == "json")
+                && !NON_BINDING_SCHEMAS.contains(&stem.as_str())
+        })
         .collect();
     files.sort();
 

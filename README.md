@@ -26,12 +26,13 @@ PyPI 可直接 `uv pip install liannu`，crates.io 可直接 `cargo install lian
 
 ```text
 crates/liannu/         核心库（纯计算，零 IO）
-crates/liannu-cli/     命令行
+crates/liannu-cli/     命令行（check / guard / mapper 等）
+crates/liannu-mapper/  MyBatis mapper XML 静态抽取（语句 → 骨架 → 判定，位置回指源文件）
 crates/liannu-python/  Python 绑定（pyo3）
 python/liannu/         Python 薄门面
-corpus/                一致性语料（全入口回放）
+corpus/                一致性语料（全入口回放；mapper 语料在 corpus/mapper/）
 contracts/             JSON Schema（由 Rust 类型生成）
-openspec/              宪法、蓝图、13 个变更的立项材料与实测证据
+openspec/              宪法、蓝图与各变更的立项材料与实测证据
 ```
 
 ## 安装与快速上手

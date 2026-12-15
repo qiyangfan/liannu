@@ -1,0 +1,18 @@
+<mapper namespace="com.demo.Choose">
+  <select id="q">
+    SELECT * FROM t
+    <choose>
+      <when test="x == 1">ORDER BY x</when>
+      <when test="x == 2">ORDER BY y</when>
+      <otherwise>ORDER BY id</otherwise>
+    </choose>
+  </select>
+  <select id="dupOtherwise">
+    SELECT * FROM t
+    <choose>
+      <when test="x">ORDER BY x</when>
+      <otherwise>ORDER BY a</otherwise>
+      <otherwise>ORDER BY b</otherwise>
+    </choose>
+  </select>
+</mapper>

@@ -1,0 +1,3 @@
+<mapper namespace="com.demo.Bad">
+  <select id="q">SELECT * FROM t
+</mapper>

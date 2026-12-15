@@ -1,0 +1,5 @@
+<mapper namespace="com.demo.Cycle">
+  <sql id="a">SELECT <include refid="b"/></sql>
+  <sql id="b">FROM <include refid="a"/></sql>
+  <select id="q"><include refid="a"/></select>
+</mapper>

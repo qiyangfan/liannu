@@ -22,6 +22,7 @@ pub mod format;
 pub use format::doc::FormatOptions;
 pub use format::{format_report, format_sql, FormatOutcome, FormatReport, PassthroughReason};
 pub mod lineage;
+pub mod mapper_report;
 mod model;
 mod parse;
 mod policy;
@@ -40,12 +41,16 @@ pub use authorization::{
 pub use dialect::{dialects_json, Dialect, Evidence, Tier};
 pub use engine::{Engine, EngineOptions};
 pub use error::{EngineError, GuardError, InputError, PolicyError};
+pub use mapper_report::{
+    MapperCode, MapperFileReport, MapperFinding, MapperReport, MapperStatement,
+    MapperStatementKind, SkeletonFinding, SkeletonResult,
+};
 pub use parse::parser_for;
 pub use policy::{default_policy_json, DefaultPolicyDoc, Policy, PolicyDoc};
 pub use registry::{FunctionCategory, FunctionEntry, FunctionMode, Registry};
 pub use report::{
     parse_filter, Code, ExecutePlan, Finding, Guarded, ParamValue, Params, Position, Report,
-    RowFilter, Severity, StatementInfo, TableKind, TableRef, Verdict,
+    RowFilter, Severity, Span, StatementInfo, TableKind, TableRef, Verdict,
 };
 
 /// 统一分析结果（003）：判定报告 + 语义问题 + 血缘 + 画像；一次解析。

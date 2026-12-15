@@ -7,7 +7,8 @@
 
 ```text
 crates/liannu/         核心库：解析适配 / 方言包 / 判定规则 / 行级过滤 / 报告与策略类型（纯库，零 IO）
-crates/liannu-cli/     命令行入口：check / guard / policy / dialects（库函数化）
+crates/liannu-cli/     命令行入口：check / guard / policy / dialects / mapper（库函数化）
+crates/liannu-mapper/  MyBatis mapper XML 静态抽取（014）：语句 → 骨架 → 逐骨架过内核
 crates/liannu-python/  Python 扩展（pyo3 只在这里）
 python/liannu/         Python 薄门面：类型桩、异常、__main__ 与命令入口
 corpus/                一致性语料（可执行规格，全入口回放）
@@ -40,6 +41,10 @@ cargo test --locked -p liannu-wasm --test import_guard   # 前提：wasm-pack bu
 # （node 24 的 --test 不收裸目录参数，一律显式文件路径；node 26 才支持目录形式）
 node --test packages/wasm/test/replay.test.mjs
 node --test crates/liannu-node/test/replay.test.mjs   # 前提：cd crates/liannu-node && npx napi build --platform --dts binding.d.ts
+# mapper 语料回放（014）：库接口输出与冻结期望逐字节一致
+cargo test --locked -p liannu-mapper --test mapper_replay
+# mapper 语料期望重生成（产出后须人工甄别再冻结）
+cargo run -p liannu-mapper --example gen_mapper_corpus
 ```
 
 构建一律带 `--locked`。最低 Rust 版本检查（核心库 1.98.1，ADR-0071）：

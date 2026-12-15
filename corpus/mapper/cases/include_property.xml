@@ -1,0 +1,9 @@
+<mapper namespace="com.demo.Include">
+  <sql id="cols">${alias}.id, ${alias}.name</sql>
+  <select id="withProp">
+    SELECT <include refid="cols"><property name="alias" value="u"/></include> FROM sys_user u
+  </select>
+  <select id="withoutProp">
+    SELECT <include refid="cols"/> FROM sys_user u
+  </select>
+</mapper>

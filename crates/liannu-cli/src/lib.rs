@@ -158,6 +158,21 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// mapper 面扫描 MyBatis mapper XML（014）：目录递归 `*.xml`（按路径字典序）。
+    Mapper {
+        /// mapper 文件或目录（可多个；目录递归收集 `*.xml`）。
+        #[arg(value_name = "PATH")]
+        paths: Vec<String>,
+        /// 方言（必填，用于骨架的内核判定）。
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// 策略 JSON 文件；省略时只用方言默认清单。
+        #[arg(long)]
+        policy_file: Option<String>,
+        /// 输出格式（JSON 为规范序列化，与库接口逐字节一致）。
+        #[arg(long, value_enum, default_value_t = FormatArg::Json)]
+        format: FormatArg,
+    },
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -382,6 +397,19 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             run_functions(dialect.to_dialect(), *category, *json, out);
             0
         }
+        Command::Mapper {
+            paths,
+            dialect,
+            policy_file,
+            format,
+        } => run_mapper(
+            paths,
+            dialect.to_dialect(),
+            policy_file.clone(),
+            *format == FormatArg::Json,
+            out,
+            err,
+        ),
     }
 }
 
@@ -429,6 +457,129 @@ fn build_engine(
         let _ = writeln!(err, "error: {e}");
         2
     })
+}
+
+/// mapper 面（014）：收集文件（目录递归 `*.xml`、路径字典序）→ 库接口 →
+/// 输出与三态退出码。JSON 与库接口的规范序列化逐字节一致。
+fn run_mapper(
+    paths: &[String],
+    dialect: Dialect,
+    policy_file: Option<String>,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    if paths.is_empty() {
+        let _ = writeln!(
+            err,
+            "error: no mapper path given (pass files or directories)"
+        );
+        return 2;
+    }
+    let mut file_paths: Vec<String> = Vec::new();
+    for p in paths {
+        let meta = match std::fs::metadata(p) {
+            Ok(m) => m,
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read path \"{p}\": {e}");
+                return 2;
+            }
+        };
+        if meta.is_dir() {
+            if let Err(e) = collect_xml_files(std::path::Path::new(p), &mut file_paths) {
+                let _ = writeln!(err, "error: cannot walk directory \"{p}\": {e}");
+                return 2;
+            }
+        } else {
+            file_paths.push(p.clone());
+        }
+    }
+    if file_paths.is_empty() {
+        let _ = writeln!(err, "error: no *.xml file found under the given paths");
+        return 2;
+    }
+    // 目录递归结果与多路径输入都按字典序固定，报告里的文件序号因此确定。
+    file_paths.sort();
+    let mut contents = Vec::with_capacity(file_paths.len());
+    for p in &file_paths {
+        match std::fs::read_to_string(p) {
+            Ok(s) => contents.push(s),
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read file \"{p}\": {e}");
+                return 2;
+            }
+        }
+    }
+    let policy = match load_policy_file(&policy_file, dialect, err) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let refs: Vec<&str> = contents.iter().map(String::as_str).collect();
+    let report = liannu_mapper::analyze(dialect, &policy, &refs);
+    if json {
+        let _ = writeln!(out, "{}", report.to_canonical_json());
+    } else {
+        let _ = write!(out, "{}", format_mapper_text(&report, &file_paths));
+    }
+    match report.verdict {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+fn collect_xml_files(dir: &std::path::Path, out: &mut Vec<String>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir() {
+            collect_xml_files(&path, out)?;
+        } else if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("xml"))
+        {
+            out.push(path.to_string_lossy().into_owned());
+        }
+    }
+    Ok(())
+}
+
+fn format_mapper_text(report: &liannu::MapperReport, paths: &[String]) -> String {
+    let mut s = String::new();
+    s.push_str(&format!("verdict: {}\n", report.verdict.word()));
+    s.push_str(&format!(
+        "files: {} (analyzed {}), statements: {}\n",
+        report.file_count,
+        report.files.iter().filter(|f| f.analyzed).count(),
+        report.statement_count
+    ));
+    for f in &report.findings {
+        let file = paths
+            .get(f.file as usize)
+            .map(String::as_str)
+            .unwrap_or("<file>");
+        match &f.location {
+            Some(loc) => {
+                s.push_str(&format!(
+                    "- [{}] {} {}:{}:{} {}\n",
+                    f.severity.word(),
+                    f.code.word(),
+                    file,
+                    loc.start.line,
+                    loc.start.column,
+                    f.message
+                ));
+            }
+            None => {
+                s.push_str(&format!(
+                    "- [{}] {} {file} {}\n",
+                    f.severity.word(),
+                    f.code.word(),
+                    f.message
+                ));
+            }
+        }
+    }
+    s
 }
 
 #[allow(clippy::too_many_arguments)]

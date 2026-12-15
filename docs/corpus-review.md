@@ -84,3 +84,32 @@ research 的 14 条为立项时手工计数；本清单以冻结语料的逐条�
 - 回放门禁（`cargo test -p liannu --test corpus_replay`）对全量语料逐字节比对；
 - 对抗语料与冒烟集只增不删由 `adversarial_corpus_append_only` 强制；
 - 修改任何期望值须在本文件追加条目（改了什么、为什么）。
+
+## mapper 语料（014，2026-12-15）
+
+mapper 语料是独立冻结集（`corpus/mapper/`），不动 1979 条 SQL 语料的任何一条。
+16 案覆盖 design D8 矩阵：CDATA/实体、include 递归 + property（命中消费 vs 残余归
+运行时）、展开环、缺失片段（fail-closed）、九个动态标签全形态、choose 互斥变体
+（3 骨架）、foreach 两轮展开、`#{}` 全形态（属性列表、嵌套导航、圆括号拒绝）、
+`${}` 四类 context（text / bind / wrapper 具名 `ew.*` / param_path）、XML 注释跳过、
+`<selectKey>` 独立成条（`id+"!selectKey"`）、`lang` 切换拒绝、空语句、namespace 缺失、
+畸形 XML、DOCTYPE 在场。期望由分析器产出（`cargo run -p liannu-mapper --example
+gen_mapper_corpus`）并逐案人工甄别后冻结；回放门禁逐字节比对（`cargo test --locked
+-p liannu-mapper --test mapper_replay`）。每码一触发例一干净例：DOLLAR（dollar_forms/
+foreach_dollar 触发；include_property 干净侧）、INCLUDE_CYCLE（include_cycle）、
+INCLUDE_UNRESOLVED（include_missing）、XML_UNPARSABLE（malformed）、UNKNOWN_ELEMENT
+（unknown_element）、EMPTY_STATEMENT（empty_statement）、NAMESPACE_MISSING
+（no_namespace）、LANG_UNSUPPORTED（lang_attr）、PARAM_EXPR_INVALID（hash_forms）、
+OTHERWISE_DUPLICATE（choose_variants）。
+
+**占位符形态的实测依据**（design D5 的证据）：对 14 种方言以 `SELECT ?, ?` / `$1, $2` /
+`:1, :2` / `@1, @2` 四形态探针（Engine::check verdict ≠ ERROR 计可解析）——`?` 在
+postgres 与 redshift 落 PARSE_ERROR，`$N` 全 14 方言可解析；骨架占位符统一 `$N` 编号。
+方言选择：除 no_namespace / select_key 两案用 postgres（pg_sleep 的 FORBIDDEN_FUNC 与
+nextval 的 FORBIDDEN_FUNC 是内核规则的穿透信号）外均为 mysql。
+
+**实现期抓出的语义级缺陷**（语料回放前修正，全部有对抗用例锁定）：include 期属性替换
+最初只替换属性值、漏了片段文本与 CDATA（MyBatis 对三者都替换）；`#{}` 内嵌 `${}` 曾
+产出双占位符（外壳已是占位符，嵌套 `${}` 只应出 finding）；token 内容切片把 `{` 包进
+content 导致 bind/wrapper 具名识别失灵；骨架字符流曾按文件偏移重排（替换后的文本偏移
+不单调，逻辑顺序才是真序）。

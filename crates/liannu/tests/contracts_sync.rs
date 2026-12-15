@@ -38,6 +38,12 @@ fn policy_schema_matches_types() {
 }
 
 #[test]
+fn mapper_schema_matches_types() {
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::MapperReport>();
+    committed("mapper", &schema);
+}
+
+#[test]
 fn report_schema_has_no_floats() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts/report.schema.json");
