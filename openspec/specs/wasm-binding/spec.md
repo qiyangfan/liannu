@@ -2,18 +2,18 @@
 
 ## Purpose
 
-WASM 包（`@liannu/wasm`）与 WASI 组件接口：同一套接口在浏览器、Node、Deno、Bun 里都能用；内核零 IO，在沙箱里不需要任何宿主能力。另给一份 WIT 描述的组件接口，给插件宿主与边缘运行时用。
+WASM 包（`@qiuyefei/liannu-wasm`）与 WASI 组件接口：同一套接口在浏览器、Node、Deno、Bun 里都能用；内核零 IO，在沙箱里不需要任何宿主能力。另给一份 WIT 描述的组件接口，给插件宿主与边缘运行时用。
 
 ## Requirements
 
 ### Requirement: 接口面与 Node 包相同
 
-`@liannu/wasm` 的方法名、参数与返回结构 SHALL 与 `@liannu/core` 相同，调用方 SHALL 能在不改业务代码的情况下互换两者。
+`@qiuyefei/liannu-wasm` 的方法名、参数与返回结构 SHALL 与 `@qiuyefei/liannu` 相同，调用方 SHALL 能在不改业务代码的情况下互换两者。
 
 #### Scenario: 互换不改代码
 
-- **GIVEN** 一段只调用 `@liannu/core` 的同步方法的代码
-- **WHEN** 把导入换成 `@liannu/wasm`
+- **GIVEN** 一段只调用 `@qiuyefei/liannu` 的同步方法的代码
+- **WHEN** 把导入换成 `@qiuyefei/liannu-wasm`
 - **THEN** 不改其余代码即可运行，输出逐字节相同
 
 ### Requirement: 四个运行时可用

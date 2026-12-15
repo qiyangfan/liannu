@@ -2,17 +2,17 @@
 
 ## Purpose
 
-Node 包（`@liannu/core`）：原生部分拆成按平台的可选依赖，同步方法给小输入，异步方法在线程池里跑。声明文件由契约生成；同一份原生模块在 Node 的多个大版本与 Electron 里可用。
+Node 包（`@qiuyefei/liannu`）：原生部分拆成按平台的可选依赖，同步方法给小输入，异步方法在线程池里跑。声明文件由契约生成；同一份原生模块在 Node 的多个大版本与 Electron 里可用。
 
 ## Requirements
 
 ### Requirement: 包结构与安装
 
-`@liannu/core` SHALL 是入口包；原生模块 SHALL 拆成按平台的可选依赖；安装时 SHALL 只下载当前平台的那一份；不支持的平台上 SHALL 给出明确的英文错误。
+`@qiuyefei/liannu` SHALL 是入口包；原生模块 SHALL 拆成按平台的可选依赖；安装时 SHALL 只下载当前平台的那一份；不支持的平台上 SHALL 给出明确的英文错误。
 
 #### Scenario: 安装后可调用
 
-- **WHEN** 在受支持的平台上安装 `@liannu/core` 并导入
+- **WHEN** 在受支持的平台上安装 `@qiuyefei/liannu` 并导入
 - **THEN** 导入成功，依赖里只多出当前平台的一个包
 
 ### Requirement: 同步与异步两种调用
