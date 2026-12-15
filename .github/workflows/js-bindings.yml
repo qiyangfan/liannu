@@ -26,7 +26,7 @@ jobs:
         run: npm install && npm install --prefix playground
       # wasm-pack 构建产物（pkg/）是 JS 回放与导入表守卫的输入
       - name: 构建 wasm 绑定
-        run: cargo install wasm-pack --locked --version 0.15.1 && wasm-pack build crates/liannu-wasm --target web --out-dir crates/liannu-wasm/pkg
+        run: cargo install wasm-pack --locked --version 0.15.1 && cd crates/liannu-wasm && wasm-pack build --target web --out-dir pkg
       - name: 构建 napi 绑定（dev）
         run: cd crates/liannu-node && npx napi build --platform --dts binding.d.ts
       - name: 契约同步（JSON Schema 与 .d.ts）
@@ -82,7 +82,7 @@ jobs:
           if-no-files-found: error
 
   browser-replay:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -94,7 +94,7 @@ jobs:
         with:
           node-version: 24
       - name: 构建 wasm 绑定
-        run: cargo install wasm-pack --locked --version 0.15.1 && wasm-pack build crates/liannu-wasm --target web --out-dir crates/liannu-wasm/pkg
+        run: cargo install wasm-pack --locked --version 0.15.1 && cd crates/liannu-wasm && wasm-pack build --target web --out-dir pkg
       - name: 安装依赖与 chromium
         run: npm install && npx playwright install chromium
       - name: 浏览器语料回放
