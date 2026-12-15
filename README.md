@@ -20,8 +20,8 @@
 ## 当前状态
 
 **2.0.0 已发布（2026-12-15）。** 11 个立项变更全部实施并归档，每个变更归档前门禁全绿；
-安装包见 [GitHub Releases](https://github.com/qiyangfan/liannu/releases)，
-crates.io 与 PyPI 上架后也可直接安装（见下）。
+安装包见 [GitHub Releases](https://github.com/qiyangfan/liannu/releases)；
+PyPI 可直接 `uv pip install liannu`，crates.io 上架后可 `cargo install liannu-cli`。
 
 ```text
 crates/liannu/         核心库（纯计算，零 IO）
@@ -67,7 +67,7 @@ $ liannu guard --dialect postgres --filter 'tenant_id:eq' "SELECT * FROM orders"
 需要 Python 3.9+（abi3 wheel 兼容多个版本）：
 
 ```sh
-uv pip install liannu   # PyPI 上架后
+uv pip install liannu   # 已上架 PyPI
 uv pip install .        # 或从源码构建安装
 ```
 
