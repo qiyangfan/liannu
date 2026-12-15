@@ -46,6 +46,9 @@ cargo install liannu-cli                 # 已上架 crates.io
 cargo install --path crates/liannu-cli   # 或从源码构建
 ```
 
+MCP 注册表条目：`io.github.qiyangfan/liannu`（`liannu mcp` 子命令，stdio）。
+- MCP Registry name: `mcp-name: io.github.qiyangfan/liannu`
+
 判定一条 SQL（放行 / 拦截 / 错误，退出码 0 / 1 / 2）：
 
 ```sh

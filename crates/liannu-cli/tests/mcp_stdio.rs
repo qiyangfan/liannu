@@ -1,0 +1,299 @@
+//! MCP stdio 集成测试（016 任务 2.x/3.x）：握手、11 工具、结果与 CLI 逐字节一致、
+//! 错误形态（用法错误 isError 真 / 拦截与超限 isError 假）、参数路径红线。
+
+// 集成测试拉起子进程是合法的；零 IO 禁令针对核心库本体。
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, Command, Stdio};
+
+struct Session {
+    child: Child,
+    stdin: std::process::ChildStdin,
+    reader: BufReader<std::process::ChildStdout>,
+    next_id: i64,
+}
+
+impl Session {
+    fn spawn() -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_liannu"))
+            .args(["mcp"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn liannu mcp");
+        let stdin = child.stdin.take().expect("stdin");
+        let reader = BufReader::new(child.stdout.take().expect("stdout"));
+        let mut s = Self {
+            child,
+            stdin,
+            reader,
+            next_id: 1,
+        };
+        let init = s.request(
+            "initialize",
+            serde_json::json!({
+                "protocolVersion": "2026-07-28",
+                "capabilities": {},
+                "clientInfo": { "name": "liannu-test", "version": "0" }
+            }),
+        );
+        assert_eq!(init["result"]["serverInfo"]["name"], "liannu");
+        s.notify("notifications/initialized", serde_json::json!({}));
+        s
+    }
+
+    fn frame(body: &str) -> Vec<u8> {
+        // MCP stdio 传输：换行分隔 JSON（不是 LSP 的 Content-Length 帧）。
+        format!("{body}\n").into_bytes()
+    }
+
+    fn send(&mut self, body: &str) {
+        self.stdin
+            .write_all(&Self::frame(body))
+            .expect("write frame");
+        self.stdin.flush().expect("flush");
+    }
+
+    fn read(&mut self) -> serde_json::Value {
+        let mut line = String::new();
+        if self.reader.read_line(&mut line).expect("read line") == 0 {
+            panic!("server closed early");
+        }
+        serde_json::from_str(line.trim()).expect("json line")
+    }
+
+    fn request(&mut self, method: &str, params: serde_json::Value) -> serde_json::Value {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.send(
+            serde_json::json!({
+                "jsonrpc": "2.0", "id": id, "method": method, "params": params
+            })
+            .to_string()
+            .as_str(),
+        );
+        loop {
+            let msg = self.read();
+            if msg["id"] == serde_json::json!(id) {
+                return msg;
+            }
+            // 服务器可能先发通知（publishDiagnostics 之类的面这里没有；跳过）。
+        }
+    }
+
+    fn notify(&mut self, method: &str, params: serde_json::Value) {
+        self.send(
+            &serde_json::json!({ "jsonrpc": "2.0", "method": method, "params": params })
+                .to_string(),
+        );
+    }
+
+    /// 调工具并返回 (isError, structuredContent, content 文本)。
+    fn call_tool(
+        &mut self,
+        name: &str,
+        arguments: serde_json::Value,
+    ) -> (bool, serde_json::Value, String) {
+        let msg = self.request(
+            "tools/call",
+            serde_json::json!({ "name": name, "arguments": arguments }),
+        );
+        let result = &msg["result"];
+        let is_error = result["isError"].as_bool().unwrap_or(false);
+        let text: String = result["content"]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|c| c["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default();
+        (is_error, result["structuredContent"].clone(), text)
+    }
+
+    fn shutdown(mut self) {
+        let _ = self.request("shutdown", serde_json::json!(null));
+        self.notify("exit", serde_json::json!({}));
+        drop(self.stdin);
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn mcp_stdio_handshake_and_tool_list() {
+    let mut s = Session::spawn();
+    let msg = s.request("tools/list", serde_json::json!({}));
+    let tools = msg["result"]["tools"].as_array().expect("tools");
+    let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+    // 规格工具清单：11 个固定工具，每个都有 inputSchema 与 description。
+    let expected = [
+        "check_sql",
+        "guard_sql",
+        "lint_sql",
+        "format_sql",
+        "explain_sql",
+        "lineage_sql",
+        "analyze_sql",
+        "list_dialects",
+        "list_rules",
+        "get_default_policy",
+        "validate_policy",
+    ];
+    assert_eq!(names.len(), expected.len(), "tool count: {names:?}");
+    for name in expected {
+        assert!(names.contains(&name), "missing tool {name}: {names:?}");
+    }
+    for t in tools {
+        assert!(t["inputSchema"].is_object(), "inputSchema missing");
+        assert!(t["description"].is_string(), "description missing");
+    }
+    s.shutdown();
+}
+
+#[test]
+fn check_sql_matches_cli_byte_identical() {
+    let mut s = Session::spawn();
+    let (is_error, content, _) = s.call_tool(
+        "check_sql",
+        serde_json::json!({ "sql": "SELECT pg_sleep(1)", "dialect": "postgres" }),
+    );
+    assert!(!is_error, "拦截也是正常结果");
+    assert_eq!(content["verdict"], "BLOCKED");
+
+    // 与命令行逐字节一致：structuredContent 解析出的值 == liannu check --json 的值。
+    let out = Command::new(env!("CARGO_BIN_EXE_liannu"))
+        .args([
+            "check",
+            "--dialect",
+            "postgres",
+            "--format",
+            "json",
+            "SELECT pg_sleep(1)",
+        ])
+        .output()
+        .expect("run cli");
+    let cli: serde_json::Value =
+        serde_json::from_str(&String::from_utf8_lossy(&out.stdout)).expect("cli json");
+    assert_eq!(content, cli, "工具结果与命令行逐字节一致");
+    s.shutdown();
+}
+
+#[test]
+fn usage_errors_are_tool_execution_errors_without_sql_echo() {
+    let mut s = Session::spawn();
+    // 方言未登记：isError 真。
+    let (is_error, _content, text) = s.call_tool(
+        "check_sql",
+        serde_json::json!({ "sql": "SELECT 1", "dialect": "db2" }),
+    );
+    assert!(is_error, "方言未登记是执行错误");
+    assert!(text.contains("unknown dialect"), "{text}");
+    assert!(!text.contains("SELECT 1"), "不回显 SQL: {text}");
+
+    // 策略参数传路径：按未登记名处理（规格红线，绝对/相对/file:// 三形态）。
+    for p in ["/etc/hosts", "../../etc/hosts", "file:///etc/hosts"] {
+        let (is_error, _content, text) = s.call_tool(
+            "check_sql",
+            serde_json::json!({ "sql": "SELECT 1", "dialect": "mysql", "policy": p }),
+        );
+        assert!(is_error, "策略 {p} 应按未登记名处理");
+        assert!(text.contains("not registered"), "{text}");
+        assert!(!text.contains("root:"), "不得含文件内容");
+    }
+    s.shutdown();
+}
+
+#[test]
+fn blocked_sql_is_a_normal_result() {
+    let mut s = Session::spawn();
+    let (is_error, content, _) = s.call_tool(
+        "check_sql",
+        serde_json::json!({ "sql": "DELETE FROM t", "dialect": "postgres" }),
+    );
+    assert!(!is_error, "拦截是正常结果");
+    assert_eq!(content["verdict"], "BLOCKED");
+    s.shutdown();
+}
+
+#[test]
+fn oversized_sql_is_error_verdict_not_usage_error() {
+    let mut s = Session::spawn();
+    // 65 KiB：超过内核默认 64 KiB 上限 → verdict=ERROR、code=SQL_TOO_LARGE，
+    // isError 为假（与命令行一致）。
+    let big = format!("SELECT {}, 1", "1, ".repeat(24 * 1024));
+    assert!(big.len() > 64 * 1024, "fixture must exceed the limit");
+    let (is_error, content, _) = s.call_tool(
+        "check_sql",
+        serde_json::json!({ "sql": big, "dialect": "mysql" }),
+    );
+    assert!(!is_error, "超限不是用法错误");
+    assert_eq!(content["verdict"], "ERROR");
+    let codes: Vec<&str> = content["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter_map(|f| f["code"].as_str())
+        .collect();
+    assert!(codes.contains(&"SQL_TOO_LARGE"), "{codes:?}");
+    s.shutdown();
+}
+
+#[test]
+fn repeated_calls_are_deterministic() {
+    let mut s = Session::spawn();
+    let (_, a, _) = s.call_tool(
+        "analyze_sql",
+        serde_json::json!({ "sql": "SELECT 1", "dialect": "postgres" }),
+    );
+    let (_, b, _) = s.call_tool(
+        "analyze_sql",
+        serde_json::json!({ "sql": "SELECT 1", "dialect": "postgres" }),
+    );
+    assert_eq!(a.to_string(), b.to_string(), "重复调用逐字节一致");
+    s.shutdown();
+}
+
+/// 真实 MCP 客户端验证（016 任务 5.3）：rmcp 官方 SDK 的 client 走 stdio 连
+/// `liannu mcp`——tools/list 11 工具 + check_sql 一条判定（verdict=BLOCKED）。
+#[tokio::test]
+async fn real_rmcp_client_lists_tools_and_checks() {
+    use rmcp::model::CallToolRequestParams;
+    use rmcp::service::{serve_client, RunningService};
+    use rmcp::transport::async_rw::AsyncRwTransport;
+    use tokio::process::{Child, Command};
+
+    let mut child: Child = Command::new(env!("CARGO_BIN_EXE_liannu"))
+        .args(["mcp"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn liannu mcp");
+    let stdin = child.stdin.take().expect("stdin");
+    let stdout = child.stdout.take().expect("stdout");
+
+    let transport = AsyncRwTransport::new_client(stdout, stdin);
+    let service: RunningService<rmcp::RoleClient, ()> =
+        serve_client((), transport).await.expect("client handshake");
+
+    let tools = service.list_tools(None).await.expect("tools/list");
+    assert_eq!(tools.tools.len(), 11, "11 tools");
+
+    let params = CallToolRequestParams::new("check_sql").with_arguments(
+        serde_json::json!({ "sql": "SELECT pg_sleep(1)", "dialect": "postgres" })
+            .as_object()
+            .expect("object")
+            .clone(),
+    );
+    // call_tool 直接返回 CallToolResult（call_tool_once 的便利形态）。
+    let result = service.call_tool(params).await.expect("call check_sql");
+    let structured = result.structured_content.expect("structured content");
+    assert_eq!(structured["verdict"], "BLOCKED");
+
+    let _ = service.cancel().await;
+    let _ = child.kill().await;
+}

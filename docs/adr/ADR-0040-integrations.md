@@ -111,3 +111,44 @@ choose 变体化）保证「每段 SQL 文本至少被一条骨架覆盖」的�
 - 骨架化时判 OGNL 条件：需要参数与运行时语义，超出确定性静态审计边界——拒绝。
 - `${}` 保留原文进骨架：每条带 `${}` 的语句都落 PARSE_ERROR，PARSE_ERROR 淹没真实信号——拒绝（化为占位符，信号由 DOLLAR finding 承载）。
 - quick-xml 流式解析：无属性级位置 API；xot：DOCTYPE 直接报错且依赖重；xml5ever：无位置且宽松解析与 fail-closed 相悖——均拒绝。
+## ADR-0076 MCP 服务：rmcp 3.14 采纳与 `liannu mcp` 子命令形态
+
+**状态**：已采纳（2026-12-15，change 016）
+
+## 决策
+
+MCP 骨架的唯一阻塞（官方 Rust SDK）随 rmcp 3.14.0（2026-12-14 上架，MSRV 1.88 < 仓内
+1.98.1，Apache-2.0，实现 MCP 2026-07-28 规范）解除。采纳要点：
+
+- **分发形态**：`liannu mcp` 子命令，不另立 crate/二进制——`cargo install liannu` 一步
+  同时给出 CLI 与 MCP server；注册表条目最干净（`registryType: cargo`、identifier:
+  `liannu`、`packageArguments: ["mcp"]`，sysknife 先例同构）。tokio（rmcp 无条件依赖）
+  只进 liannu-cli 的依赖树，核心库零 IO 面不变（`cargo tree` 门禁断言）。
+- **工具实现**：`#[tool_router]` + `#[tool]` 宏 + schemars 派生 inputSchema；结果走
+  `CallToolResult::structured`（契约 JSON）+ `content`（英文摘要 + 同一份 JSON 文本）。
+  错误二分按规格：用法错误（方言未登记、参数不合法、被限速）→ isError 真的执行错误；
+  SQL 超限 → 正常结果（内核 verdict=ERROR、SQL_TOO_LARGE，与 CLI 逐字节一致）。
+  策略/目录参数只接受内联 JSON 对象（启动期无登记名字机制），服务绝不按工具参数开文件。
+- **并发限速**：tokio Semaphore 默认 32，`try_acquire` 立即拒绝不排队（规格场景）。
+- **HTTP 传输**：rmcp `transport-streamable-http-server` + axum 直跑；无会话
+  （legacy_session_mode=false——2026-07-28 版协议一律 stateless）；Origin 校验用 rmcp
+  内建 allowed_origins（对不上 403、不带 Origin 照常）；默认只绑 127.0.0.1，
+  对外必须显式 `--http`。
+- **注册表上架**：README 增**可见** `mcp-name: io.github.qiyangfan/liannu` 行（crates.io
+  渲染 README 时剥离 HTML 注释——令牌必须可见文本）；`server.json` 入库（description
+  ≤100 字符、版本与 crate 同步）；`mcp-publisher` GitHub 设备流认证（个人命名空间
+  `io.github.qiyangfan/*` 设备流即可）；已发布版本元数据不可变，发版即新 server.json 版本。
+
+## 理由
+
+MCP 是「AI 代理执行 SQL 之前调用连弩」的最直接产品面。rmcp 3.14 解除阻塞后，stdio 面
+一天内可交付 11 工具全量；注册表 cargo 条目是一等支持（约 210 个先例），上架门槛全部
+自动校验、无人工审核。tokio 边界用依赖树门禁守住——若未来嫌 CLI 依赖树重，拆
+`liannu-mcp` 独立 crate 的路径已核实（rustunnel 先例），注册表写法只差 identifier。
+
+## 备选方案
+
+- 独立 `liannu-mcp` crate：多一份安装文档与发布面；子命令形态一步到位——拒绝（保留为
+  将来瘦身路径）。
+- 手写 JSON-RPC 分帧：rmcp 已实现 2026-07-28 规范全量（含 SEP-2567 无会话化），自写
+  得不到任何规格外收益——拒绝。

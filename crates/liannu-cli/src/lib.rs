@@ -7,6 +7,8 @@
 
 use std::io::Write;
 
+pub mod mcp;
+
 use clap::{Parser, Subcommand, ValueEnum};
 use liannu::{Dialect, Engine, EngineOptions, Guarded, Policy, PolicyDoc, RowFilter, Verdict};
 
@@ -157,6 +159,15 @@ pub enum Command {
         /// JSON 输出。
         #[arg(long)]
         json: bool,
+    },
+    /// MCP 服务（016）：11 个只检查不执行的工具；stdio 默认，--http 显式才对外。
+    Mcp {
+        /// Streamable HTTP 绑定地址（缺省只跑 stdio；对外必须显式给出）。
+        #[arg(long)]
+        http: Option<String>,
+        /// 允许的浏览器来源（HTTP 传输的 Origin 校验白名单；可多次）。
+        #[arg(long)]
+        allow_origin: Vec<String>,
     },
     /// mapper 面扫描 MyBatis mapper XML（014）：目录递归 `*.xml`（按路径字典序）。
     Mapper {
@@ -397,6 +408,7 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             run_functions(dialect.to_dialect(), *category, *json, out);
             0
         }
+        Command::Mcp { http, allow_origin } => mcp::serve(http.clone(), allow_origin.clone()),
         Command::Mapper {
             paths,
             dialect,

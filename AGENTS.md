@@ -49,6 +49,8 @@ cargo check --locked -p liannu-lsp --lib --target wasm32-unknown-unknown
 cargo test --locked -p liannu-lsp --test replay
 # LSP 会话纪律基准（009 四退出条件 ①②度量；命令与口径见 docs/benchmarks.md）
 cargo run -p liannu-lsp --release --example bench_session
+# MCP 依赖树门禁（016）：核心库依赖树不得含 tokio / 数据库驱动；stdio 集成测试
+cargo test --locked -p liannu-cli --test mcp_gates --test mcp_stdio
 # mapper 语料期望重生成（产出后须人工甄别再冻结）
 cargo run -p liannu-mapper --example gen_mapper_corpus
 ```

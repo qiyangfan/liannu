@@ -1,0 +1,528 @@
+//! liannu mcp 子命令（016）：11 个只检查不执行的工具，stdio 默认传输；
+//! `--http <addr>` 显式开启 Streamable HTTP（默认只绑 127.0.0.1，校验 Origin）。
+//!
+//! 错误形态按 mcp-server 规格：SQL 被拦截 = 正常结果（isError 假、verdict=BLOCKED）；
+//! 用法错误（方言未登记、参数不合法、被限速）= isError 真的执行错误——英文说明、
+//! 不含堆栈、不回显 SQL；SQL 超限 = 正常结果（内核 verdict=ERROR、code=SQL_TOO_LARGE）。
+//! 策略/目录参数只接受内联 JSON 对象（启动期无登记名字机制——任何名字都按未登记处理），
+//! 服务绝不按工具参数打开文件。
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::{tool, tool_handler, tool_router, ErrorData as McpError, ServerHandler, ServiceExt};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use tokio::sync::Semaphore;
+
+use liannu::advisory::AdvisoryOptions;
+use liannu::catalog::Catalog;
+use liannu::dialect::Dialect;
+
+use liannu::{default_policy_json, format_report, Engine, EngineOptions, Policy, PolicyDoc};
+
+/// 并发限速默认（mcp-server 规格：默认 32，超限立即拒绝不排队）。
+const MAX_CONCURRENCY: usize = 32;
+
+/// 共享状态：每方言一个引擎 + 并发信号量。
+#[derive(Clone)]
+pub struct McpServer {
+    engines: Arc<BTreeMap<String, Engine>>,
+    permits: Arc<Semaphore>,
+}
+
+impl Default for McpServer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl McpServer {
+    #[must_use]
+    pub fn new() -> Self {
+        let mut engines = BTreeMap::new();
+        for dialect in Dialect::all() {
+            engines.insert(
+                dialect.name().to_string(),
+                Engine::new(*dialect, EngineOptions::default()).expect("typed dialect"),
+            );
+        }
+        Self {
+            engines: Arc::new(engines),
+            permits: Arc::new(Semaphore::new(MAX_CONCURRENCY)),
+        }
+    }
+
+    /// 并发许可：拿不到立即拒绝（isError 真的执行错误，不排队）。
+    fn acquire(&self) -> Result<tokio::sync::OwnedSemaphorePermit, CallToolResult> {
+        self.permits.clone().try_acquire_owned().map_err(|_| {
+            tool_error_result(format!(
+                "rate limited: concurrency cap of {MAX_CONCURRENCY} reached; try again later"
+            ))
+        })
+    }
+
+    fn engine_for(&self, dialect: &str) -> Result<(&Engine, Dialect), CallToolResult> {
+        let d = Dialect::from_name(dialect).ok_or_else(|| {
+            tool_error_result(format!(
+                "unknown dialect \"{dialect}\"; see list_dialects for the registered set"
+            ))
+        })?;
+        Ok((
+            self.engines
+                .get(dialect)
+                .ok_or_else(|| tool_error_result(format!("unknown dialect \"{dialect}\"")))?,
+            d,
+        ))
+    }
+}
+
+/// 用法错误的执行错误体：isError 真的「正常返回」（规格——客户端能看到说明；
+/// Err(McpError) 会被映射成 JSON-RPC 协议错误，内容对调用方不可见）。
+/// 英文说明、无堆栈、不回显 SQL。
+fn tool_error_result(message: String) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(message)])
+}
+
+/// 策略参数解析：None → 方言默认清单；内联 JSON 对象 → 构造；其余（登记名、
+/// 路径等任何字符串）→ 未登记错误。服务不按工具参数打开任何文件（规格红线）。
+fn policy_param(
+    policy: &Option<serde_json::Value>,
+    dialect: Dialect,
+) -> Result<Policy, CallToolResult> {
+    match policy {
+        None => Policy::new(PolicyDoc::default(), dialect)
+            .map_err(|e| tool_error_result(format!("policy rejected: {}", e.message))),
+        Some(serde_json::Value::Object(map)) => {
+            let doc: PolicyDoc = serde_json::from_value(serde_json::Value::Object(map.clone()))
+                .map_err(|e| tool_error_result(format!("invalid inline policy object: {e}")))?;
+            Policy::new(doc, dialect)
+                .map_err(|e| tool_error_result(format!("policy rejected: {}", e.message)))
+        }
+        Some(other) => Err(tool_error_result(format!(
+            "policy name not registered: policy parameters accept an inline JSON object only \
+             (got {}); the server never opens files by tool arguments",
+            json_kind(other)
+        ))),
+    }
+}
+
+/// 工具体内的早退：用法错误走 Ok(isError 结果) 而不是 Err(McpError)。
+macro_rules! try_tool {
+    ($e:expr) => {
+        match $e {
+            Ok(v) => v,
+            Err(r) => return Ok(r),
+        }
+    };
+}
+
+/// 工具结果：结构化契约 + 英文摘要与同一份 JSON 的文本。
+fn structured_result(summary: String, json: String) -> Result<CallToolResult, McpError> {
+    let value: serde_json::Value =
+        serde_json::from_str(&json).expect("kernel canonical json is valid");
+    let mut result = CallToolResult::structured(value);
+    result.content = vec![ContentBlock::text(summary), ContentBlock::text(json)];
+    Ok(result)
+}
+
+fn json_kind(v: &serde_json::Value) -> &'static str {
+    match v {
+        serde_json::Value::String(_) => "a string",
+        serde_json::Value::Number(_) => "a number",
+        serde_json::Value::Bool(_) => "a boolean",
+        serde_json::Value::Array(_) => "an array",
+        serde_json::Value::Null => "null",
+        _ => "an object",
+    }
+}
+
+fn catalog_param(catalog: &Option<serde_json::Value>) -> Result<Option<Catalog>, CallToolResult> {
+    match catalog {
+        None => Ok(None),
+        Some(serde_json::Value::Object(map)) => {
+            let c: Catalog = serde_json::from_value(serde_json::Value::Object(map.clone()))
+                .map_err(|e| tool_error_result(format!("invalid inline catalog object: {e}")))?;
+            Ok(Some(c))
+        }
+        Some(other) => Err(tool_error_result(format!(
+            "catalog name not registered: catalog parameters accept an inline JSON object only \
+             (got {}); the server never opens files by tool arguments",
+            json_kind(other)
+        ))),
+    }
+}
+
+// ---------- 工具参数结构（schemars 派生 inputSchema） ----------
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SqlParams {
+    /// The SQL text to inspect.
+    pub sql: String,
+    /// Registered dialect name (see list_dialects).
+    pub dialect: String,
+    /// Inline policy JSON object (registered names are not supported).
+    #[serde(default)]
+    pub policy: Option<serde_json::Value>,
+    /// Inline catalog JSON object (registered names are not supported).
+    #[serde(default)]
+    pub catalog: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GuardParams {
+    /// The SQL text to inspect.
+    pub sql: String,
+    /// Registered dialect name (see list_dialects).
+    pub dialect: String,
+    /// Row filter in the CLI syntax: `column:eq` (single value) or `column:in:N`
+    /// (N values, bound by the caller when executing the plan).
+    pub filter: String,
+    /// Inline policy JSON object (registered names are not supported).
+    #[serde(default)]
+    pub policy: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DialectParams {
+    /// Registered dialect name.
+    pub dialect: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PolicyParams {
+    /// Registered dialect name.
+    pub dialect: String,
+    /// Inline policy JSON object.
+    pub policy: serde_json::Value,
+}
+
+// ---------- 服务端（工具路由 + ServerHandler 同体生成） ----------
+
+#[tool_router]
+impl McpServer {
+    #[tool(description = "Full SQL verdict report (verdict, findings, statements, tables).")]
+    fn check_sql(&self, Parameters(p): Parameters<SqlParams>) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let (engine, d) = try_tool!(self.engine_for(&p.dialect));
+        let policy = try_tool!(policy_param(&p.policy, d));
+        let _ = d;
+        let catalog = try_tool!(catalog_param(&p.catalog));
+        let report = engine.check_with_catalog(&p.sql, &policy, catalog.as_ref());
+        let json = report.to_canonical_json();
+        structured_result(format!("verdict: {}", report.verdict.word()), json)
+    }
+
+    #[tool(
+        description = "Row-filter guarded execution plan; refused queries carry the verdict report and no SQL."
+    )]
+    fn guard_sql(
+        &self,
+        Parameters(p): Parameters<GuardParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let (engine, d) = try_tool!(self.engine_for(&p.dialect));
+        let policy = try_tool!(policy_param(&p.policy, d));
+        let _ = d;
+        // 过滤条件解析单一来源在内核（CLI 同款语法）；行级值不进 MCP——
+        // guard 产物计划只含参数名，值由调用方在执行时绑定。
+        let filter = try_tool!(liannu::parse_filter(&p.filter)
+            .map_err(|e| tool_error_result(format!("invalid filter: {e}"))));
+        match engine.guard(&p.sql, &policy, &filter) {
+            Ok(guarded) => {
+                let summary = match &guarded {
+                    liannu::Guarded::Execute { .. } => "status: execute".to_string(),
+                    liannu::Guarded::Blocked(_) => {
+                        "status: blocked (no SQL is returned)".to_string()
+                    }
+                };
+                structured_result(summary, guarded.to_canonical_json())
+            }
+            Err(e) => Ok(tool_error_result(format!("guard input error: {e}"))),
+        }
+    }
+
+    #[tool(
+        description = "Advisory review report (PERF/QUALITY packs; warnings and hints, not verdicts)."
+    )]
+    fn lint_sql(&self, Parameters(p): Parameters<SqlParams>) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let (engine, d) = try_tool!(self.engine_for(&p.dialect));
+        let policy = try_tool!(policy_param(&p.policy, d));
+        let _ = d;
+        let catalog = try_tool!(catalog_param(&p.catalog));
+        let analysis = engine.analyze_with_options(
+            &p.sql,
+            &policy,
+            catalog.as_ref(),
+            &AdvisoryOptions::default(),
+        );
+        let json = serde_json::to_string(&analysis.advisory).expect("advisory serialization");
+        structured_result(
+            format!("advisories: {}", analysis.advisory.advisories.len()),
+            json,
+        )
+    }
+
+    #[tool(
+        description = "Formatter result (statement-level layout; uncertain statements pass through unchanged)."
+    )]
+    fn format_sql(&self, Parameters(p): Parameters<SqlParams>) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let d = try_tool!(Dialect::from_name(&p.dialect)
+            .ok_or_else(|| tool_error_result(format!("unknown dialect \"{}\"", p.dialect))));
+        let report = format_report(&p.sql, d, &liannu::FormatOptions::default());
+        let json = serde_json::to_string(&report).expect("format serialization");
+        let summary = match &report {
+            liannu::FormatReport::Formatted { changed, .. } => format!("changed: {changed}"),
+            liannu::FormatReport::Passthrough { reason, .. } => format!("passthrough: {reason:?}"),
+        };
+        structured_result(summary, json)
+    }
+
+    #[tool(description = "Plain-language explanation report with lineage diagram for the query.")]
+    fn explain_sql(
+        &self,
+        Parameters(p): Parameters<SqlParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let (engine, d) = try_tool!(self.engine_for(&p.dialect));
+        let policy = try_tool!(policy_param(&p.policy, d));
+        let _ = d;
+        let catalog = try_tool!(catalog_param(&p.catalog));
+        let analysis = engine.analyze_with_options(
+            &p.sql,
+            &policy,
+            catalog.as_ref(),
+            &AdvisoryOptions::default(),
+        );
+        let explain = liannu::explain::explain(&analysis);
+        let json = serde_json::to_string(&explain).expect("explain serialization");
+        structured_result(format!("verdict: {}", explain.verdict.word()), json)
+    }
+
+    #[tool(description = "Column-level lineage output (edges, mermaid diagram).")]
+    fn lineage_sql(
+        &self,
+        Parameters(p): Parameters<SqlParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let (engine, d) = try_tool!(self.engine_for(&p.dialect));
+        let policy = try_tool!(policy_param(&p.policy, d));
+        let _ = d;
+        let catalog = try_tool!(catalog_param(&p.catalog));
+        let analysis = engine.analyze_with_options(
+            &p.sql,
+            &policy,
+            catalog.as_ref(),
+            &AdvisoryOptions::default(),
+        );
+        let json = serde_json::to_string(&analysis.lineage).expect("lineage serialization");
+        structured_result(
+            format!("lineage edges: {}", analysis.lineage.edges.len()),
+            json,
+        )
+    }
+
+    #[tool(description = "Unified analysis: verdict + advisories + lineage + profile in one pass.")]
+    fn analyze_sql(
+        &self,
+        Parameters(p): Parameters<SqlParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let (engine, d) = try_tool!(self.engine_for(&p.dialect));
+        let policy = try_tool!(policy_param(&p.policy, d));
+        let _ = d;
+        let catalog = try_tool!(catalog_param(&p.catalog));
+        let analysis = engine.analyze_with_options(
+            &p.sql,
+            &policy,
+            catalog.as_ref(),
+            &AdvisoryOptions::default(),
+        );
+        let json = analysis.to_canonical_json();
+        structured_result(format!("verdict: {}", analysis.report.verdict.word()), json)
+    }
+
+    #[tool(description = "List registered dialects with evidence tiers.")]
+    fn list_dialects(&self) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        structured_result("registered dialects".to_string(), liannu::dialects_json())
+    }
+
+    #[tool(description = "List advisory rule metadata (ids, severities, fix categories).")]
+    fn list_rules(&self) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let json = serde_json::to_string(&liannu::advisory::RULES).expect("rules serialization");
+        structured_result(format!("rules: {}", liannu::advisory::RULES.len()), json)
+    }
+
+    #[tool(description = "Default policy document for a dialect.")]
+    fn get_default_policy(
+        &self,
+        Parameters(p): Parameters<DialectParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let d = try_tool!(Dialect::from_name(&p.dialect)
+            .ok_or_else(|| tool_error_result(format!("unknown dialect \"{}\"", p.dialect))));
+        structured_result(
+            format!("default policy for {}", d.name()),
+            default_policy_json(d),
+        )
+    }
+
+    #[tool(
+        description = "Validate a policy document (inline JSON object); rejects unknown keys and bad matchers."
+    )]
+    fn validate_policy(
+        &self,
+        Parameters(p): Parameters<PolicyParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let d = try_tool!(Dialect::from_name(&p.dialect)
+            .ok_or_else(|| tool_error_result(format!("unknown dialect \"{}\"", p.dialect))));
+        let doc: PolicyDoc = try_tool!(serde_json::from_value(p.policy.clone())
+            .map_err(|e| tool_error_result(format!("invalid policy document: {e}"))));
+        match Policy::new(doc, d) {
+            Ok(_) => structured_result(
+                "policy is valid".to_string(),
+                serde_json::json!({ "valid": true }).to_string(),
+            ),
+            Err(e) => structured_result(
+                "policy is invalid".to_string(),
+                serde_json::json!({ "valid": false, "error": e.message }).to_string(),
+            ),
+        }
+    }
+}
+
+/// ServerHandler 的元信息（工具路由由 #[tool_router] 生成）。
+#[tool_handler]
+impl ServerHandler for McpServer {
+    fn get_info(&self) -> rmcp::model::ServerConfig {
+        let mut info = rmcp::model::ServerConfig::new(
+            rmcp::model::ServerCapabilities::builder()
+                .enable_tools()
+                .build(),
+        );
+        let mut impl_info = rmcp::model::Implementation::from_build_env();
+        impl_info.name = "liannu".to_string();
+        impl_info.version = liannu::ENGINE_VERSION.to_string();
+        info.server_info = impl_info;
+        info.instructions = Some(
+            "Check SQL before executing: call check_sql first, then guard_sql to obtain an \
+             executable plan, then execute only that plan. This server never executes SQL."
+                .to_string(),
+        );
+        info
+    }
+}
+
+/// HTTP 形态：rmcp 的 StreamableHttpService（tower Service）+ axum 直跑。
+/// 无会话（legacy_session_mode=false，2026-07-28 版协议一律 stateless）；
+/// Origin 校验交给 rmcp 内建 allowed_origins（对不上 403，不带 Origin 照常）。
+async fn serve_http(
+    factory: impl Fn() -> Result<McpServer, std::io::Error> + Send + Sync + 'static,
+    listener: tokio::net::TcpListener,
+    allowed_origins: Vec<String>,
+) -> Result<(), String> {
+    use rmcp::transport::streamable_http_server::{
+        tower::StreamableHttpServerConfig, StreamableHttpService,
+    };
+    // #[non_exhaustive] 结构：只能走 builder 链。
+    let config = StreamableHttpServerConfig::default()
+        .with_legacy_session_mode(false) // 无会话：2026-07-28 版协议一律 stateless
+        .with_json_response(true)
+        .with_allowed_origins(allowed_origins);
+    let service: StreamableHttpService<
+        McpServer,
+        rmcp::transport::streamable_http_server::session::local::LocalSessionManager,
+    > = StreamableHttpService::new(factory, Default::default(), config);
+    let router = axum::Router::new().route_service("/mcp", service);
+    axum::serve(listener, router)
+        .await
+        .map_err(|e| e.to_string())
+}
+pub fn serve(http_addr: Option<String>, allow_origins: Vec<String>) -> i32 {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: cannot start async runtime: {e}");
+            return 2;
+        }
+    };
+    runtime.block_on(async move {
+        let server = McpServer::new();
+        match http_addr {
+            None => {
+                let service = match server.serve(rmcp::transport::stdio()).await {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("error: mcp stdio server failed to start: {e}");
+                        return 2;
+                    }
+                };
+                if let Err(e) = service.waiting().await {
+                    eprintln!("error: mcp stdio server stopped: {e}");
+                    return 1;
+                }
+                0
+            }
+            Some(addr) => {
+                // Streamable HTTP：默认只绑 127.0.0.1；显式地址才对外。
+                let listener = match tokio::net::TcpListener::bind(&addr).await {
+                    Ok(l) => l,
+                    Err(e) => {
+                        eprintln!("error: cannot bind {addr}: {e}");
+                        return 2;
+                    }
+                };
+                eprintln!("liannu mcp: listening on {addr}");
+                match serve_http(move || Ok(McpServer::new()), listener, allow_origins).await {
+                    Ok(()) => 0,
+                    Err(e) => {
+                        eprintln!("error: mcp http server stopped: {e}");
+                        1
+                    }
+                }
+            }
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn concurrency_cap_rejects_immediately() {
+        // 规格「并发超限不排队」：占满 32 个许可后，第 33 个调用立即被拒。
+        let server = McpServer::new();
+        let mut held = Vec::new();
+        for _ in 0..MAX_CONCURRENCY {
+            held.push(server.acquire().expect("permit within cap"));
+        }
+        let err = server.acquire().expect_err("33rd call is rejected");
+        assert_eq!(
+            err.is_error,
+            Some(true),
+            "rate limited is a tool execution error"
+        );
+        let text: String = err
+            .content
+            .iter()
+            .filter_map(|c| match c {
+                rmcp::model::ContentBlock::Text(t) => Some(t.text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(text.contains("rate limited"), "{text}");
+        drop(held); // 释放后可再取
+        assert!(server.acquire().is_ok());
+    }
+}
