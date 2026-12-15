@@ -111,9 +111,10 @@
 - **执行进度（2026-12-15）**：第 5 步完成——提交 `e76fcf3`（README 状态改「已发布」）公开运行器
   全绿后打标签 `v2.0.0`，发布页含源码包、abi3 wheel（macOS arm64）、CLI 二进制（macOS arm64）
   与 `SHA256SUMS`，CLI 冒烟通过；第 8 步完成——PyPI 上架 `liannu 2.0.0`（uv publish，wheel +
-  sdist 双产物），全新虚拟环境从 PyPI 安装并实测判定通过。第 6 步（crates.io）就绪待 owner 在
-  crates.io 完成邮箱验证，随后按 liannu → liannu-cli / liannu-python / liannu-c / liannu-server
-  顺序发布（依赖包需核心先在库）。第 9 步（npm）暂缓：008 的 Node/wasm 绑定任务（4.1–4.4、5.1）
+  sdist 双产物），全新虚拟环境从 PyPI 安装并实测判定通过。第 6 步完成——owner 完成邮箱验证后
+  五包依序发布：liannu → liannu-cli / liannu-python / liannu-c / liannu-server 全部 2.0.0 上线，
+  API 逐个核验，`cargo install liannu-cli` 从 crates.io 全新编译安装实测判定通过。第 9 步（npm）
+  暂缓：008 的 Node/wasm 绑定任务（4.1–4.4、5.1）
   为未勾持续项，JS 包尚未开发，令牌已备。第 7 步（文档站）未启动。
 
 - **公开前检查单**（第 4 步之前逐项打勾）：许可证已定；没有密钥（密钥扫描）；没有内网地址、
