@@ -4,8 +4,9 @@
   "version": "2.0.0",
   "type": "module",
   "scripts": {
-    "build:glue": "wasm-pack build ../crates/liannu-wasm --target web --out-dir ../packages/wasm/dist",
+    "build:glue": "npm --prefix ../packages/wasm run build",
     "predev": "npm run build:glue",
+    "prebuild": "npm run build:glue",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/check-csp.mjs",
     "preview": "vite preview"

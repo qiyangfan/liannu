@@ -14,8 +14,14 @@
 | 7 | 微软 SQL Server 容器许可（MSSQL_PID=Express 环境变量即接受 EULA） | 2026-12-13 | owner（授权「微软授权没风险的话也授权」，经风险评估确认无风险） | 见下文风险评估 | 007 任务 5.7 SQL Server 侧验证的许可前提 |
 | 8 | 主分支推送：012 JS 生态切片实现（wasm/napi 绑定、演练场、契约 .d.ts 生成器、CI js-bindings 三作业），触发公开运行器 CI | 2026-12-15 | owner（2026-12-13「公开仓库」授权沿用；2026-12-15 会话中 owner 确认授权已齐） | 已推送，结果见 CI 运行记录 | 新增 js-bindings 工作流；包发布（npm 上架）仍按 011 第 9 步在 CI 产物齐备后单独执行 |
 | 9 | 主分支推送：js-bindings CI 修复（共三轮：依赖前置 01a96ea、out-dir 基准与 runner 钉版 f3c65b7、wasm-pack test 参数修正） | 2026-12-15 | owner（2026-12-13「公开仓库」授权沿用） | 已推送，结果见 CI 运行记录 | 修复均为 CI 环境差异（npx 离库解析、wasm-pack out-dir 相对 crate 解析、playwright 不支持 ubuntu 26.04、test 子命令不收 --out-dir），不涉及包发布 |
-| — | 包发布类动作（npm、crates.io、PyPI、VS Code 市场、Open VSX、MCP 注册表、Maven Central、Go 模块、Homebrew、GitHub Release 的产物上传） | — | owner 明确「不发布」（指 npm 那类包发布） | **待授权，未执行** | 仓库本身的推送与公开运行器 CI 不属于包发布，已按上两行执行 |
-| — | 文档站上线 | — | owner（属「发布」范围，暂缓） | **待授权** | 一次授权不覆盖另一个动作 |
+| 10 | GitHub Release 产物上传（liannu v2.0.0） | 2026-12-15 | owner（2026-12-15 解除「不授权包发布类」限制） | 已完成 | 进度登记 ceb252a |
+| 11 | PyPI 上架（liannu 2.0.0） | 2026-12-15 | owner（同上） | 已完成 | 进度登记 ceb252a |
+| 12 | crates.io 上架（liannu 及五个子 crate，2.0.0） | 2026-12-15 | owner（同上） | 已完成 | 进度登记 c99d7e5 |
+| 13 | npm 上架（@liannu/core 及五平台子包、@liannu/wasm，2.0.0） | 2026-12-15 | owner（2026-12-15 会话明确授权并核验令牌） | 已授权，待 CI 五平台产物齐备后执行 | 011 第 9 步；令牌经仓内 git-ignored .npmrc 映射 NODE_AUTH_TOKEN |
+| 14 | Maven Central、Go 模块 | — | — | 代理拍板「随 JVM/Go 绑定不做而关闭」（2026-12-15）；如重启绑定须重新逐个授权 | 载体不存在，留痕备查 |
+| 15 | Homebrew、容器镜像、持续模糊服务、公开对抗基准、VS Code 市场、Open VSX | — | — | 代理拍板「不做」（2026-12-15，翻转条件见拍板记录）；原「不发布」限制延续为无执行计划 | 执行其中任何一项仍须 owner 逐个授权 |
+| 16 | MCP 注册表 | — | — | 随 007 MCP 骨架实现后再拍 | rmcp 3.14.0 已上架 crates.io（2026-12-14），骨架的 crate 可得性阻塞解除、转待办 |
+| — | 文档站上线（含演练场的对外部署渠道，011 第 7 步） | — | owner（属「发布」范围） | **待授权** | 一次授权不覆盖另一个动作；代理建议：GitHub Pages 只上演练场（纯静态、CSP connect-src 'none'，部署成本≈0），独立文档站不做 |
 
 ## 微软许可风险评估（2026-12-13）
 
