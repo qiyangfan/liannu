@@ -19,8 +19,9 @@
 
 ## 当前状态
 
-**实现进行中。** 立项材料与实现同时推进；openspec 下是 11 个已立项的变更（001 内核契约 →
-011 文档与发布），每个变更归档前门禁全绿。
+**2.0.0 已发布（2026-12-15）。** 11 个立项变更全部实施并归档，每个变更归档前门禁全绿；
+安装包见 [GitHub Releases](https://github.com/qiyangfan/liannu/releases)，
+crates.io 与 PyPI 上架后也可直接安装（见下）。
 
 ```text
 crates/liannu/         核心库（纯计算，零 IO）
@@ -37,7 +38,8 @@ openspec/              宪法、蓝图、11 个变更的立项材料与实测证
 需要 Rust 工具链（1.98.1+）：
 
 ```sh
-cargo install --path crates/liannu-cli
+cargo install liannu-cli                 # crates.io 上架后
+cargo install --path crates/liannu-cli   # 或从源码构建
 ```
 
 判定一条 SQL（放行 / 拦截 / 错误，退出码 0 / 1 / 2）：
@@ -65,7 +67,8 @@ $ liannu guard --dialect postgres --filter 'tenant_id:eq' "SELECT * FROM orders"
 需要 Python 3.9+（abi3 wheel 兼容多个版本）：
 
 ```sh
-uv pip install liannu   # 发布后；当前从源码构建见下
+uv pip install liannu   # PyPI 上架后
+uv pip install .        # 或从源码构建安装
 ```
 
 ```python
