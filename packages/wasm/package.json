@@ -3,16 +3,19 @@
   "version": "2.0.0",
   "description": "连弩 SQL 安全引擎的 WASM 绑定：接口面与 @liannu/core 相同，全部计算在 wasm 内存内完成",
   "license": "Apache-2.0",
-  "type": "module",
-  "main": "./index.js",
-  "exports": {
-    ".": "./index.js"
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qiyangfan/liannu"
   },
+  "type": "module",
+  "main": "./dist/liannu_wasm.js",
+  "types": "./dist/liannu_wasm.d.ts",
   "scripts": {
     "build": "wasm-pack build ../../crates/liannu-wasm --target web --out-dir ../../packages/wasm/dist",
     "test": "node --test test/"
   },
   "files": [
-    "dist/"
+    "dist/",
+    "index.d.ts"
   ]
 }

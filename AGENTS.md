@@ -37,8 +37,9 @@ cargo check --locked -p liannu --target wasm32-unknown-unknown
 cargo test --locked -p liannu --test contracts_sync --test ts_types_sync
 cargo test --locked -p liannu-wasm --test import_guard   # 前提：wasm-pack build crates/liannu-wasm --target web --out-dir crates/liannu-wasm/pkg
 # 语料回放的 JS 入口：三运行时（wasm 绑定）与 Node 绑定
-node --test packages/wasm/test/
-node --test crates/liannu-node/test/   # 前提：cd crates/liannu-node && npx napi build --platform --dts binding.d.ts
+# （node --test 的目录参数不带尾斜杠：带斜杠会被当模块入口解析，CI 的 Node 24 直接报 MODULE_NOT_FOUND）
+node --test packages/wasm/test
+node --test crates/liannu-node/test   # 前提：cd crates/liannu-node && npx napi build --platform --dts binding.d.ts
 ```
 
 构建一律带 `--locked`。最低 Rust 版本检查（核心库 1.98.1，ADR-0071）：
