@@ -20,6 +20,9 @@ jobs:
         run: cargo fmt --check
       - name: Clippy（警告即失败）
         run: cargo clippy --all-targets -- -D warnings
+      # import_guard 测试读取 wasm-pack 产物（pkg/），先构建再跑 workspace 测试
+      - name: 构建 wasm 绑定产物
+        run: cargo install wasm-pack --locked --version 0.15.1 && cd crates/liannu-wasm && wasm-pack build --target web --out-dir pkg
       - name: 测试
         run: cargo test --locked
       # 扫描面限定 crates/：openspec 归档里的 probe 残件是冻结历史，不参与门禁
@@ -43,6 +46,9 @@ jobs:
           persist-credentials: false
       - run: rustup install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # import_guard 测试读取 wasm-pack 产物（pkg/），先构建再跑 workspace 覆盖率
+      - name: 构建 wasm 绑定产物
+        run: cargo install wasm-pack --locked --version 0.15.1 && cd crates/liannu-wasm && wasm-pack build --target web --out-dir pkg
       # 回归下限：实测 71.31%（2026-12-13）向下取整；只升不降（ADR-0070，口径见 ADR-0060）
       - name: Rust 覆盖率（llvm-cov 行口径）
         run: |
