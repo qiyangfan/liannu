@@ -17,7 +17,7 @@
 | 10 | GitHub Release 产物上传（liannu v2.0.0） | 2026-12-15 | owner（2026-12-15 解除「不授权包发布类」限制） | 已完成 | 进度登记 ceb252a |
 | 11 | PyPI 上架（liannu 2.0.0） | 2026-12-15 | owner（同上） | 已完成 | 进度登记 ceb252a |
 | 12 | crates.io 上架（liannu 及五个子 crate，2.0.0） | 2026-12-15 | owner（同上） | 已完成 | 进度登记 c99d7e5 |
-| 13 | npm 上架（@qiuyefei/liannu 及五平台子包、@qiuyefei/liannu-wasm，2.0.0） | 2026-12-15 | owner（2026-12-15 会话明确授权并核验令牌；scope 名 `qiuyefei` 由 owner 定） | 走 staged publishing（npm 2026 新发布面）：直发被账户 2FA 拦（403），改 `npm stage publish`——非 bypass 令牌即可 stage、不触发 2FA，owner 在 npmjs.com Staged Packages 批量批准（一次 2FA）；`liannu`/`longzhong` 组织名均被占用，scope 定名 `qiuyefei`（change 013，包名与 loader 已按新名重新生成并回放验证），待 owner 创建组织后六连 stage | 011 第 9 步；五平台二进制已组装并实机回放验证；bypass-2fa 令牌按 2026-07 官方弃用公告不再申请（ADR-0051） |
+| 13 | npm 上架（@qiuyefei/liannu 及五平台子包、@qiuyefei/liannu-wasm，2.0.0） | 2026-12-15 | owner（2026-12-15 会话明确授权并核验令牌；scope 名 `qiuyefei` 由 owner 定并创建同名组织） | **已全部 stage**（2026-12-15 06:36 UTC，`npm stage publish` ×7 exit 0，npm stage list 确认七包均 status=validating，staged by qyf_solvela），待 owner 在 npmjs.com Staged Packages 批量批准（一次 2FA）后公开 | 011 第 9 步；staged publishing 两段式（ADR-0051）；bypass-2fa 令牌按 2026-07 官方弃用公告不再申请 |
 | 14 | Maven Central、Go 模块 | — | — | 代理拍板「随 JVM/Go 绑定不做而关闭」（2026-12-15）；如重启绑定须重新逐个授权 | 载体不存在，留痕备查 |
 | 15 | Homebrew、容器镜像、持续模糊服务、公开对抗基准、VS Code 市场、Open VSX | — | — | 代理拍板「不做」（2026-12-15，翻转条件见拍板记录）；原「不发布」限制延续为无执行计划 | 执行其中任何一项仍须 owner 逐个授权 |
 | 16 | MCP 注册表 | — | — | 随 007 MCP 骨架实现后再拍 | rmcp 3.14.0 已上架 crates.io（2026-12-14），骨架的 crate 可得性阻塞解除、转待办 |
