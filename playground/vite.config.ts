@@ -21,10 +21,27 @@ function inlineWasm(): Plugin {
   };
 }
 
+// Pages 部署不能设响应头，CSP 改在 build 期注入 meta、随页面走（apply build：
+// dev 模式不注入——HMR 需要 websocket，与 connect-src 'none' 不兼容，见 design D5）
+function cspMeta(): Plugin {
+  const policy =
+    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'";
+  return {
+    name: 'liannu-csp-meta',
+    apply: 'build',
+    transformIndexHtml(html) {
+      return html.replace(
+        '<head>',
+        `\n    <meta http-equiv="Content-Security-Policy" content="${policy}">`,
+      );
+    },
+  };
+}
+
 export default defineConfig({
   // 相对 base：演练场是纯静态站，部署在文档站的子路径下也能跑
   base: './',
-  plugins: [inlineWasm()],
+  plugins: [inlineWasm(), cspMeta()],
   preview: {
     headers: {
       // 规格场景从响应头读 CSP；dev 模式不带（HMR 需要 websocket，见 design D5）
