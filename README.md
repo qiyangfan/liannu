@@ -9,9 +9,10 @@
 并附带查询理解、优化建议与格式化能力。目标是把「这条 SQL 到底干了什么、能不能放它过去」
 变成一个有据可查、可离线复现的判定，而不是靠正则和运气。
 
-- **14 种方言**：PostgreSQL、MySQL 为认证档；SQLite、DuckDB、ClickHouse、SQL Server、
-  Hive、Spark、BigQuery、Oracle、Snowflake、Redshift、Databricks、Teradata 全部登记，
-  按证据等级给出支持承诺，报告里注明每条结论的证据来源。
+- **14 种方言**：PostgreSQL、MySQL、SQLite、DuckDB、ClickHouse、SQL Server、Hive、
+  Spark、BigQuery、Oracle、Snowflake、Redshift、Databricks、Teradata 全部登记且默认可用，
+  按证据等级给出支持承诺（A 级有官方裁判做差分，B 级靠对照解析器与官方文档），
+  报告里注明每条结论的证据来源。
 - **只读判定**：默认只放行真正的只读语句；藏在 CTE、派生表、子查询深处的数据修改一律拦截，
   判定方向永远倒向安全的一侧（fail-closed）。
 - **查询理解**：名字解析、语义事实、数据血缘、语句画像与解释——判定之外还告诉你「为什么」。
@@ -19,7 +20,7 @@
 
 ## 当前状态
 
-**2.0.0 已发布（2026-12-15）。** 11 个立项变更全部实施并归档，每个变更归档前门禁全绿；
+**2.0.0 已发布（2026-12-15）。** 13 个立项变更全部实施并归档，每个变更归档前门禁全绿；
 安装包见 [GitHub Releases](https://github.com/qiyangfan/liannu/releases)；
 PyPI 可直接 `uv pip install liannu`，crates.io 可直接 `cargo install liannu-cli`。
 
@@ -30,7 +31,7 @@ crates/liannu-python/  Python 绑定（pyo3）
 python/liannu/         Python 薄门面
 corpus/                一致性语料（全入口回放）
 contracts/             JSON Schema（由 Rust 类型生成）
-openspec/              宪法、蓝图、11 个变更的立项材料与实测证据
+openspec/              宪法、蓝图、13 个变更的立项材料与实测证据
 ```
 
 ## 安装与快速上手
@@ -70,7 +71,7 @@ $ liannu guard --dialect postgres --filter 'tenant_id:eq' "SELECT * FROM orders"
 uv pip install liannu   # 已上架 PyPI
 ```
 
-Node 与浏览器（npm 上架进行中，见发布清单第 9 步；上架后命令即可用）：
+Node 与浏览器（npm 七包已上架，`@qiuyefei` scope）：
 
 ```sh
 npm install @qiuyefei/liannu   # Node 原生绑定（分平台可选依赖，按当前平台取包）
@@ -88,9 +89,6 @@ const verdict = engine.check_text('DELETE FROM users', policy);
 
 // 判定：契约生成的类型对象；异步方法跑在 libuv 线程池，不阻塞事件循环
 const report = await engine.check_async('DELETE FROM users', policy);
-```
-
-uv pip install .        # 或从源码构建安装
 ```
 
 ```python
@@ -115,29 +113,21 @@ else:
 
 ## 支持承诺与已知边界
 
-- **认证档**（PostgreSQL、MySQL）：行为受契约版本约束（[docs/contract.md](docs/contract.md)），
-  默认清单逐条对照官方文档核实（[docs/dialect-defaults-review.md](docs/dialect-defaults-review.md)）。
-- **实验档**（其余十二种）：`--enable-experimental` 显式开启后可用，报告标注
-  `dialect_tier: "experimental"`；**行为不受契约保护**，默认清单为初版（002 逐条核实补全），
-  已知解析缺口见 [docs/corpus-review.md](docs/corpus-review.md)。
-- 解析器宽松不是放行：引擎在语法树上做白名单判定，数据库侧权限是最后一道防线；
-  差分守卫与对抗语料长期看护（[docs/adr/ADR-0003](docs/adr/ADR-0003-parser-and-judges.md)）。
-- 项目来自一个内部工具家族（本引擎是其独立化与第二代实现）；具体来源仓是否点名
-  由项目作者决定，本文档一律使用泛称。
-
-## 立项时的实测数字
-
-## 支持承诺与已知边界
-
-- **认证档**（PostgreSQL、MySQL）：行为受契约版本约束（[docs/contract.md](docs/contract.md)），
-  默认清单逐条对照官方文档核实（[docs/dialect-defaults-review.md](docs/dialect-defaults-review.md)）。
-- **实验档**（其余十二种）：`--enable-experimental` 显式开启后可用，报告标注
-  `dialect_tier: "experimental"`；**行为不受契约保护**，默认清单为初版（002 逐条核实补全），
-  已知解析缺口见 [docs/corpus-review.md](docs/corpus-review.md)。
-- 解析器宽松不是放行：引擎在语法树上做白名单判定，数据库侧权限是最后一道防线；
-  差分守卫与对抗语料长期看护（[docs/adr/ADR-0003](docs/adr/ADR-0003-parser-and-judges.md)）。
-- 项目来自一个内部工具家族（本引擎是其独立化与第二代实现）；具体来源仓是否点名
-  由项目作者决定，本文档一律使用泛称。
+- **14 种方言全部默认可用，无开关门槛**：认证档/实验档两档制已被证据等级取代，
+  002 起报告里的 `dialect_tier` 一律 `certified`（ADR-0010；字段按弃用政策保留，
+  见 [docs/versioning.md](docs/versioning.md)）。承诺强度按证据分级：
+  A 级九种（PostgreSQL、MySQL、SQLite、DuckDB、ClickHouse、SQL Server、Hive、Spark、
+  BigQuery）有官方裁判做差分；B 级五种（Oracle、Snowflake、Redshift、Databricks、
+  Teradata）靠对照解析器与官方文档。
+- **行为受契约版本约束**（[docs/contract.md](docs/contract.md)）。默认清单逐条对照
+  官方文档核实：PostgreSQL、MySQL 的逐组记录见
+  [docs/dialect-defaults-review.md](docs/dialect-defaults-review.md)；其余十二种按
+  002 核实稿入包，逐条来源与核实日期的登记是持续项。
+- **已知解析缺口**登记在 [docs/corpus-review.md](docs/corpus-review.md)。
+- **解析器宽松不是放行**：引擎在语法树上做白名单判定，数据库侧权限是最后一道防线；
+  差分守卫与对抗语料长期看护（ADR-0003，
+  [docs/adr/ADR-0001-foundation.md](docs/adr/ADR-0001-foundation.md)）。
+- 项目来自一个内部工具家族（本引擎是其独立化与第二代实现），仓库文档一律使用泛称。
 
 ## 立项时的实测数字
 
@@ -150,7 +140,7 @@ else:
   的界与预算据此划定。
 
 以上全部可复现，脚本与命令见
-[`openspec/changes/001-foundation/probe-data/README.md`](openspec/changes/001-foundation/probe-data/README.md)。
+[`openspec/changes/archive/2026-12-13-001-foundation/probe-data/README.md`](openspec/changes/archive/2026-12-13-001-foundation/probe-data/README.md)。
 
 ## 许可证
 

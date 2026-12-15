@@ -501,12 +501,6 @@ fn run_guard(
         let _ = writeln!(err, "error: no SQL input (pass as argument or on stdin)");
         return 2;
     };
-    if dialect.pack().tier == liannu::Tier::Experimental {
-        let _ = writeln!(
-            err,
-            "note: dialect \"{dialect}\" is experimental; behavior is not covered by the contract"
-        );
-    }
     match engine.guard(&sql, &policy, &row_filter) {
         Ok(guarded) => {
             if json {
