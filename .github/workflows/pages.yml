@@ -31,6 +31,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+      - name: 安装 wasm-pack（glue 构建依赖）
+        run: cargo install wasm-pack --locked --version 0.15.1
       - name: 安装 JS 依赖
         run: npm install && npm install --prefix playground
       - name: 构建演练场（glue 前置产出 dist）
