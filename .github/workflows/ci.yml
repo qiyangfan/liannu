@@ -37,6 +37,7 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           cargo check --locked -p liannu --target wasm32-unknown-unknown
+          cargo check --locked -p liannu-lsp --lib --target wasm32-unknown-unknown
 
   coverage:
     runs-on: ubuntu-latest

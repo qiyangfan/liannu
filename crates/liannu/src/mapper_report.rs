@@ -36,6 +36,10 @@ pub enum MapperCode {
     ParamExprInvalid,
     /// `<choose>` 里出现多于一个 `<otherwise>`。
     OtherwiseDuplicate,
+    /// 同一 `(namespace, id, databaseId)` 的语句或片段重复（MyBatis 装载期拒载）。
+    DuplicateId,
+    /// `<choose>` 变体数超过分析预算，语句未完整判定。
+    VariantBudgetExceeded,
 }
 
 impl MapperCode {
@@ -52,6 +56,8 @@ impl MapperCode {
             MapperCode::LangUnsupported => "LANG_UNSUPPORTED",
             MapperCode::ParamExprInvalid => "PARAM_EXPR_INVALID",
             MapperCode::OtherwiseDuplicate => "OTHERWISE_DUPLICATE",
+            MapperCode::DuplicateId => "DUPLICATE_ID",
+            MapperCode::VariantBudgetExceeded => "VARIANT_BUDGET_EXCEEDED",
         }
     }
 
@@ -128,6 +134,30 @@ impl MapperCode {
                 "more than one `<otherwise>` in a `<choose>`; MyBatis rejects this at load time"
                     .to_string()
             }
+            MapperCode::DuplicateId => {
+                let kind = if get("kind") == "fragment" {
+                    "`<sql>` fragment"
+                } else {
+                    "statement"
+                };
+                format!(
+                    "duplicate {kind} id \"{}.{}\" in the same namespace{}; MyBatis rejects \
+                     duplicate ids at load time",
+                    get("namespace"),
+                    get("id"),
+                    match get("database_id") {
+                        "" => String::new(),
+                        d => format!(" (databaseId `{d}`)"),
+                    }
+                )
+            }
+            MapperCode::VariantBudgetExceeded => format!(
+                "choose variants ({}) exceed the analysis budget ({}); only the first {} \
+                 variants are analyzed and the statement is not fully verified (fail-closed)",
+                get("count"),
+                get("budget"),
+                get("budget"),
+            ),
         }
     }
 }
@@ -367,6 +397,8 @@ mod tests {
             MapperCode::LangUnsupported,
             MapperCode::ParamExprInvalid,
             MapperCode::OtherwiseDuplicate,
+            MapperCode::DuplicateId,
+            MapperCode::VariantBudgetExceeded,
         ] {
             let expected = match code {
                 MapperCode::Dollar => Severity::Block,
@@ -387,6 +419,40 @@ mod tests {
         assert!(MapperCode::Dollar.render(&p).contains("customSqlSegment"));
         let p = params(&[("token", "${key}"), ("context", "path")]);
         assert!(MapperCode::Dollar.render(&p).contains("parameter path"));
+    }
+
+    #[test]
+    fn duplicate_id_message_covers_statement_and_fragment() {
+        let mut p = params(&[
+            ("kind", "statement"),
+            ("namespace", "com.a.Mapper"),
+            ("id", "s"),
+        ]);
+        p.insert(
+            "database_id".to_string(),
+            ParamValue::Str("postgres".to_string()),
+        );
+        let m = MapperCode::DuplicateId.render(&p);
+        assert!(m.contains("duplicate statement id"), "{m}");
+        assert!(m.contains("com.a.Mapper.s"), "{m}");
+        assert!(m.contains("databaseId `postgres`"), "{m}");
+        let p = params(&[
+            ("kind", "fragment"),
+            ("namespace", "com.a.Mapper"),
+            ("id", "cols"),
+        ]);
+        let m = MapperCode::DuplicateId.render(&p);
+        assert!(m.contains("`<sql>` fragment"), "{m}");
+        assert!(!m.contains("databaseId"), "{m}");
+    }
+
+    #[test]
+    fn variant_budget_message_states_truncation() {
+        let p = params(&[("count", "129"), ("budget", "64")]);
+        let m = MapperCode::VariantBudgetExceeded.render(&p);
+        assert!(m.contains("(129)"), "{m}");
+        assert!(m.contains("(64)"), "{m}");
+        assert!(m.contains("not fully verified"), "{m}");
     }
 
     #[test]

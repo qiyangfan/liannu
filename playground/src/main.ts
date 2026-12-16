@@ -144,11 +144,16 @@ async function main(): Promise<void> {
   policyArea = $('policy') as HTMLTextAreaElement;
   editor = new EditorView({
     doc: EXAMPLES[0]?.sql ?? 'SELECT 1',
-    extensions: [basicSetup, sql()],
+    extensions: [
+      basicSetup,
+      sql(),
+      // 自定义 dispatch 会整体替换默认事务应用（编辑器状态永不更新）——
+      // 监听 update 事件做防抖运行才是正确挂法。
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) scheduleRun();
+      }),
+    ],
     parent: $('editor'),
-    dispatch: () => {
-      scheduleRun();
-    },
   });
 
   $('engine-info').textContent = `engine ${engineVersion()} · contract ${contractVersion()} · 样例来自一致性语料`;
@@ -168,5 +173,5 @@ async function main(): Promise<void> {
 }
 
 main().catch((e: unknown) => {
-  document.body.innerHTML = `<pre style="color:#f87171;padding:24px">wasm 初始化失败：${String(e)}</pre>`;
+  document.body.innerHTML = `<pre style="color:#f87171;padding:24px">wasm 初始化失败：${esc(String(e))}</pre>`;
 });

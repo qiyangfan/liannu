@@ -510,8 +510,10 @@ fn run_mapper(
         let _ = writeln!(err, "error: no *.xml file found under the given paths");
         return 2;
     }
-    // 目录递归结果与多路径输入都按字典序固定，报告里的文件序号因此确定。
+    // 目录递归结果与多路径输入都按字典序固定，报告里的文件序号因此确定；
+    // 重复传入的路径去重（同一文件按两个文件号分析只会产出双份噪声）。
     file_paths.sort();
+    file_paths.dedup();
     let mut contents = Vec::with_capacity(file_paths.len());
     for p in &file_paths {
         match std::fs::read_to_string(p) {
@@ -543,11 +545,14 @@ fn collect_xml_files(dir: &std::path::Path, out: &mut Vec<String>) -> std::io::R
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
-        if path.is_dir() {
+        // 目录用 DirEntry::file_type 判断（不跟随符号链接）：链接环会让递归
+        // 栈溢出；符号链接目录按 find -P 语义跳过，链接的 xml 文件照常收。
+        if entry.file_type()?.is_dir() {
             collect_xml_files(&path, out)?;
-        } else if path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("xml"))
+        } else if path.is_file()
+            && path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("xml"))
         {
             out.push(path.to_string_lossy().into_owned());
         }

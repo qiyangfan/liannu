@@ -6,7 +6,10 @@ import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-lan
 // liannu-lsp 服务进程里（vscode-extension 规格「扩展不藏逻辑」）。
 export function activate(context: vscode.ExtensionContext): void {
   const configured = vscode.workspace.getConfiguration("liannu-lsp").get<string>("server.path");
-  const bundled = path.join(context.extensionPath, "bin", "liannu-lsp");
+  // 随包二进制只覆盖本地打包形态；Windows 产物是 liannu-lsp.exe，平台后缀在此补齐
+  // （分平台 vsix 打包是 015 的 Non-goal，远程/异平台一律走 server.path 显式指定）。
+  const exe = process.platform === "win32" ? "liannu-lsp.exe" : "liannu-lsp";
+  const bundled = path.join(context.extensionPath, "bin", exe);
   const command = configured && configured.length > 0 ? configured : bundled;
 
   const serverOptions: ServerOptions = { command, args: [] };

@@ -389,3 +389,38 @@ fn version_line_matches_core_contract() {
     );
     assert_eq!(lines.count(), 0, "版本输出恰好两行");
 }
+
+#[test]
+fn mapper_dir_recursion_skips_symlink_loops_and_dedupes_paths() {
+    // 符号链接环（tmp/mapper/loop -> tmp/mapper）曾让递归栈溢出；目录收集
+    // 不得跟随链接目录（find -P 语义），重复传入的路径只算一份。
+    let base = std::env::temp_dir().join("liannu-cli-mapper-loop");
+    let _ = std::fs::remove_dir_all(&base);
+    let mapper = base.join("mapper");
+    std::fs::create_dir_all(&mapper).expect("mkdir");
+    std::fs::write(
+        mapper.join("a.xml"),
+        r#"<mapper namespace="n"><select id="s">SELECT 1</select></mapper>"#,
+    )
+    .expect("write xml");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&mapper, mapper.join("loop")).expect("symlink");
+
+    let dup = vec![mapper.display().to_string(), mapper.display().to_string()];
+    let (code, out, err) = run_cmd(
+        Command::Mapper {
+            paths: dup,
+            dialect: DialectArg::Mysql,
+            policy_file: None,
+            format: FormatArg::Json,
+        },
+        "",
+    );
+    assert_eq!(code, 0, "err: {err}");
+    assert!(
+        out.contains(r#""statement_count":1"#),
+        "重复路径去重: {out}"
+    );
+    assert!(out.contains(r#""file_count":1"#), "file_count=1: {out}");
+    let _ = std::fs::remove_dir_all(&base);
+}

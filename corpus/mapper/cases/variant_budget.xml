@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- choose 变体数 65 超预算 64：VARIANT_BUDGET_EXCEEDED + analyzed=false，只产出前 64 变体 -->
+<mapper namespace="com.a.Budget">
+  <select id="big">SELECT 1
+    <choose>
+    <when test="a0">0</when>
+    <when test="a1">1</when>
+    <when test="a2">2</when>
+    <when test="a3">3</when>
+    <when test="a4">4</when>
+    <when test="a5">5</when>
+    <when test="a6">6</when>
+    <when test="a7">7</when>
+    <when test="a8">8</when>
+    <when test="a9">9</when>
+    <when test="a10">10</when>
+    <when test="a11">11</when>
+    <when test="a12">12</when>
+    <when test="a13">13</when>
+    <when test="a14">14</when>
+    <when test="a15">15</when>
+    <when test="a16">16</when>
+    <when test="a17">17</when>
+    <when test="a18">18</when>
+    <when test="a19">19</when>
+    <when test="a20">20</when>
+    <when test="a21">21</when>
+    <when test="a22">22</when>
+    <when test="a23">23</when>
+    <when test="a24">24</when>
+    <when test="a25">25</when>
+    <when test="a26">26</when>
+    <when test="a27">27</when>
+    <when test="a28">28</when>
+    <when test="a29">29</when>
+    <when test="a30">30</when>
+    <when test="a31">31</when>
+    <when test="a32">32</when>
+    <when test="a33">33</when>
+    <when test="a34">34</when>
+    <when test="a35">35</when>
+    <when test="a36">36</when>
+    <when test="a37">37</when>
+    <when test="a38">38</when>
+    <when test="a39">39</when>
+    <when test="a40">40</when>
+    <when test="a41">41</when>
+    <when test="a42">42</when>
+    <when test="a43">43</when>
+    <when test="a44">44</when>
+    <when test="a45">45</when>
+    <when test="a46">46</when>
+    <when test="a47">47</when>
+    <when test="a48">48</when>
+    <when test="a49">49</when>
+    <when test="a50">50</when>
+    <when test="a51">51</when>
+    <when test="a52">52</when>
+    <when test="a53">53</when>
+    <when test="a54">54</when>
+    <when test="a55">55</when>
+    <when test="a56">56</when>
+    <when test="a57">57</when>
+    <when test="a58">58</when>
+    <when test="a59">59</when>
+    <when test="a60">60</when>
+    <when test="a61">61</when>
+    <when test="a62">62</when>
+    <when test="a63">63</when>
+    <when test="a64">64</when>
+    </choose>
+  </select>
+</mapper>

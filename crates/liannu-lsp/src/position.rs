@@ -10,6 +10,16 @@ pub struct LineIndex {
     line_starts: Vec<usize>,
 }
 
+/// 字节偏移向前钳制到最近字符边界（fail-soft：词法与内核给的偏移本应都在
+/// 边界上，这里是对畸形输入的兜底——切片在非边界上会 panic）。
+pub(crate) fn floor_boundary(text: &str, mut offset: usize) -> usize {
+    offset = offset.min(text.len());
+    while offset > 0 && !text.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    offset
+}
+
 impl LineIndex {
     pub fn new(text: &str) -> Self {
         let mut line_starts = vec![0usize];
@@ -29,7 +39,7 @@ impl LineIndex {
             .get(zero_line)
             .copied()
             .unwrap_or_else(|| self.line_starts.last().copied().unwrap_or(0));
-        let character = text[line_start..offset.min(text.len())]
+        let character = text[line_start..floor_boundary(text, offset)]
             .chars()
             .map(char::len_utf16)
             .sum::<usize>() as u32;
@@ -51,6 +61,30 @@ impl LineIndex {
             end: self.to_lsp(text, end.0, end.1),
         }
     }
+}
+
+/// 最小 percent-decode（%XX 十六进制；非法序列原样保留）。LSP uri 按 RFC 3986
+/// 编码，非 ASCII 工作区路径不解码就匹配不到配置路径规则与方言规则。
+pub fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && bytes[i + 1..i + 3].iter().all(|b| b.is_ascii_hexdigit())
+        {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(v) = u8::from_str_radix(hex, 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[cfg(test)]
@@ -75,5 +109,19 @@ mod tests {
         // "SELECT '" = 8 字节 = 8 码元；'中' 起于字节 8；'文' 起于字节 11（第 9 码元）。
         assert_eq!(idx.to_lsp(text, 1, 8).character, 8);
         assert_eq!(idx.to_lsp(text, 1, 11).character, 9);
+    }
+
+    #[test]
+    fn percent_decode_handles_cjk_and_invalid_sequences() {
+        assert_eq!(
+            super::percent_decode("file:///w/%E4%B8%AD%E6%96%87/a.sql"),
+            "file:///w/中文/a.sql"
+        );
+        assert_eq!(
+            super::percent_decode("file:///plain/a.sql"),
+            "file:///plain/a.sql"
+        );
+        // 非法序列原样保留（%zz 不是十六进制，%4 截尾不完整）
+        assert_eq!(super::percent_decode("a%zz%4"), "a%zz%4");
     }
 }

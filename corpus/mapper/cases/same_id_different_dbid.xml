@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 同 id 不同 databaseId 是 MyBatis 既有共存语义：不报 DUPLICATE_ID -->
+<mapper namespace="com.a.DbId">
+  <select id="s" databaseId="v1">SELECT 1</select>
+  <select id="s" databaseId="v2">SELECT 2</select>
+  <select id="s">SELECT 3</select>
+</mapper>

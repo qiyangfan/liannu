@@ -8,7 +8,7 @@
 ```sh
 # 1. 编译语言服务器（release，随 vsix 打包）
 cargo build --release -p liannu-lsp
-cp ../../target/release/liannu-lsp ./bin/liannu-lsp   # 目录随平台命名（见 package 脚本）
+mkdir -p bin && cp ../../target/release/liannu-lsp bin/   # 本地打包仅覆盖当前平台（Windows 产物为 liannu-lsp.exe）；分平台 vsix 是 015 的 Non-goal，跨平台走 liannu-lsp.server.path 指定
 
 # 2. 打包 vsix 并安装
 npm install

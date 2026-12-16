@@ -20,7 +20,7 @@
 
 ## 当前状态
 
-**2.0.0 已发布（2026-12-15）。** 13 个立项变更全部实施并归档，每个变更归档前门禁全绿；
+**2.0.0 已发布（2026-12-15），2.1.0 发布准备就绪。** 16 个立项变更全部实施并归档，每个变更归档前门禁全绿；
 安装包见 [GitHub Releases](https://github.com/qiyangfan/liannu/releases)；
 PyPI 可直接 `uv pip install liannu`，crates.io 可直接 `cargo install liannu-cli`。
 

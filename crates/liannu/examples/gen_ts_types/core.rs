@@ -1,7 +1,7 @@
 //! Schema → TypeScript 生成器核心（012 任务 3.2/3.3）。
 //!
 //! 输入：contracts/*.schema.json（Rust 类型派生，入库产物）。输出：一份 .d.ts 文本，
-//! 由 example 写入 packages/core 与 packages/wasm，由 ts_types_sync 测试逐字节比对。
+//! 由 example 写入 packages/wasm 与 crates/liannu-node，由 ts_types_sync 测试逐字节比对。
 //!
 //! 口径（design D3）：吃 schemars 子集——object / string(枚举) / integer / boolean /
 //! array / `$ref` / required；`anyOf` 仅接受「T | null」的 Option 模式；`oneOf` 仅接受

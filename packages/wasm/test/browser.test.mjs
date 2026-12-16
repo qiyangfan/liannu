@@ -43,7 +43,7 @@ function startServer(port) {
   return new Promise((resolve) => server.listen(port, () => resolve(server)));
 }
 
-test('browser corpus replay: 1979 cases byte-identical in Chromium', { timeout: 300_000 }, async () => {
+test(`browser corpus replay: ${CASES.length} cases byte-identical in Chromium`, { timeout: 300_000 }, async () => {
   const server = await startServer(0);
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -88,7 +88,7 @@ test('browser corpus replay: 1979 cases byte-identical in Chromium', { timeout: 
       console.error('first 3 mismatches:', JSON.stringify(result.failures.slice(0, 3)));
     }
     assert.deepEqual(result.failures, []);
-    assert.equal(result.count, 1979);
+    assert.equal(result.count, CASES.length);
     console.log(`browser corpus replay: ${result.count} cases in ${result.ms.toFixed(0)} ms`);
   } finally {
     await browser.close();

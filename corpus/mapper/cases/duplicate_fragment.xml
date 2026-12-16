@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 重复片段 id：finding 指向第二个片段；include 照常按消歧规则取首个 -->
+<mapper namespace="com.a.DupFrag">
+  <sql id="cols">a, b</sql>
+  <sql id="cols">a, b, c</sql>
+  <select id="s">SELECT <include refid="cols"/> FROM t</select>
+</mapper>

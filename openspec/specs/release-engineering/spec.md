@@ -85,3 +85,24 @@ crates.io 上每个 crate 的第一个版本 SHALL 用一次性的长期令牌�
 
 - **WHEN** 阅读任意一个正式版本的变更日志
 - **THEN** 中英两份都在，五个分节齐全
+
+### Requirement: MCP 官方注册表上架
+
+MCP 注册表条目 SHALL 以 `io.github.qiyangfan/liannu` 命名，`packages` SHALL 引用 crates.io 的 `liannu-cli` crate（`registryType: cargo`、版本与 crate 版本一致）并声明 stdio 传输与 `mcp` 位置参数；crates.io 上的 crate README SHALL 含可见的 `mcp-name: io.github.qiyangfan/liannu` 行（HTML 注释形式无效）；每次 crate 发版 SHALL 同步更新 `server.json` 版本并重新发布注册表条目；已发布版本的注册表元数据 SHALL NOT 变更。
+
+#### Scenario: 注册表条目与 crate 对齐
+
+- **GIVEN** crates.io 上的 `liannu-cli` crate 版本 V 与仓库内的 `server.json`
+- **WHEN** 校验注册表条目
+- **THEN** 条目版本为 V、packages 指向 `liannu-cli` 且带 `mcp` 位置参数，`mcp-publisher validate` 通过
+
+#### Scenario: 所有权令牌可见
+
+- **WHEN** 抓取 crates.io 上 `liannu-cli` crate 版本 V 的渲染 README
+- **THEN** 渲染结果含精确文本 `mcp-name: io.github.qiyangfan/liannu`
+
+#### Scenario: 版本不可变
+
+- **GIVEN** 注册表上已发布的版本 V
+- **WHEN** 尝试以不同元数据重发版本 V
+- **THEN** 注册表拒绝（更新只允许新版本）

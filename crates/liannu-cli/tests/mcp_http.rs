@@ -52,20 +52,32 @@ fn post(port: u16, origin: Option<&str>) -> (u16, Option<String>) {
     (status, session)
 }
 
-fn spawn_http(port: u16) -> std::process::Child {
-    Command::new(env!("CARGO_BIN_EXE_liannu"))
-        .args([
-            "mcp",
-            "--http",
-            &format!("127.0.0.1:{port}"),
-            "--allow-origin",
-            "https://agent.example",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn liannu mcp --http")
+/// 测试子进程收口：断言中途失败（panic 展开）也要 kill+wait，不留孤儿服务。
+struct ServerGuard(std::process::Child);
+
+impl Drop for ServerGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn spawn_http(port: u16) -> ServerGuard {
+    ServerGuard(
+        Command::new(env!("CARGO_BIN_EXE_liannu"))
+            .args([
+                "mcp",
+                "--http",
+                &format!("127.0.0.1:{port}"),
+                "--allow-origin",
+                "https://agent.example",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn liannu mcp --http"),
+    )
 }
 
 fn wait_listening(port: u16) -> bool {
@@ -81,7 +93,7 @@ fn wait_listening(port: u16) -> bool {
 #[test]
 fn http_origin_validation_and_stateless() {
     let port = free_port();
-    let mut child = spawn_http(port);
+    let _child = spawn_http(port);
     assert!(wait_listening(port), "server listens");
 
     // 带而不对：403。
@@ -102,7 +114,5 @@ fn http_origin_validation_and_stateless() {
         session.is_none(),
         "stateless server must not answer Mcp-Session-Id"
     );
-
-    child.kill().expect("kill server");
-    let _ = child.wait();
+    // 进程由 ServerGuard::drop 收口（断言失败路径同样不留孤儿）。
 }

@@ -120,10 +120,12 @@ choose 变体化）保证「每段 SQL 文本至少被一条骨架覆盖」的�
 MCP 骨架的唯一阻塞（官方 Rust SDK）随 rmcp 3.14.0（2026-12-14 上架，MSRV 1.88 < 仓内
 1.98.1，Apache-2.0，实现 MCP 2026-07-28 规范）解除。采纳要点：
 
-- **分发形态**：`liannu mcp` 子命令，不另立 crate/二进制——`cargo install liannu` 一步
-  同时给出 CLI 与 MCP server；注册表条目最干净（`registryType: cargo`、identifier:
-  `liannu`、`packageArguments: ["mcp"]`，sysknife 先例同构）。tokio（rmcp 无条件依赖）
-  只进 liannu-cli 的依赖树，核心库零 IO 面不变（`cargo tree` 门禁断言）。
+- **分发形态**：`liannu mcp` 子命令，随 `liannu-cli` crate 分发——`cargo install
+  liannu-cli` 一步同时给出 CLI 与 MCP server（crates.io 的 `liannu` 是纯库、无二进制，
+  注册表条目装不出服务——发布前核对修正）；注册表条目（`registryType: cargo`、
+  identifier: `liannu-cli`、`packageArguments: ["mcp"]`，sysknife 先例同构）。tokio
+  （rmcp 无条件依赖）只进 liannu-cli 的依赖树，核心库零 IO 面不变（`cargo tree` 门禁
+  断言）。
 - **工具实现**：`#[tool_router]` + `#[tool]` 宏 + schemars 派生 inputSchema；结果走
   `CallToolResult::structured`（契约 JSON）+ `content`（英文摘要 + 同一份 JSON 文本）。
   错误二分按规格：用法错误（方言未登记、参数不合法、被限速）→ isError 真的执行错误；
@@ -134,9 +136,10 @@ MCP 骨架的唯一阻塞（官方 Rust SDK）随 rmcp 3.14.0（2026-12-14 上�
   （legacy_session_mode=false——2026-07-28 版协议一律 stateless）；Origin 校验用 rmcp
   内建 allowed_origins（对不上 403、不带 Origin 照常）；默认只绑 127.0.0.1，
   对外必须显式 `--http`。
-- **注册表上架**：README 增**可见** `mcp-name: io.github.qiyangfan/liannu` 行（crates.io
-  渲染 README 时剥离 HTML 注释——令牌必须可见文本）；`server.json` 入库（description
-  ≤100 字符、版本与 crate 同步）；`mcp-publisher` GitHub 设备流认证（个人命名空间
+- **注册表上架**：liannu-cli 的 crate README（`crates/liannu-cli/README.md`，crates.io
+  渲染面）含**可见** `mcp-name: io.github.qiyangfan/liannu` 行（crates.io 渲染 README 时
+  剥离 HTML 注释——令牌必须可见文本）；`server.json` 入库（description ≤100 字符、
+  版本与 crate 同步）；`mcp-publisher` GitHub 设备流认证（个人命名空间
   `io.github.qiyangfan/*` 设备流即可）；已发布版本元数据不可变，发版即新 server.json 版本。
 
 ## 理由
@@ -152,3 +155,33 @@ MCP 是「AI 代理执行 SQL 之前调用连弩」的最直接产品面。rmcp 
   将来瘦身路径）。
 - 手写 JSON-RPC 分帧：rmcp 已实现 2026-07-28 规范全量（含 SEP-2567 无会话化），自写
   得不到任何规格外收益——拒绝。
+
+
+## ADR-0078 mapper 面：重复 id 拒绝与 choose 变体预算
+
+状态：已接受　日期：2026-12-16（change 018，全量评审发现收口）
+
+## 决策
+
+评审发现 mapper 面两处与运行时口径的偏差，收口如下：
+
+- **重复 id**：MyBatis 对重复的 `(namespace, id, databaseId)` 语句 id 与 `<sql>` 片段 id
+  装载期整仓拒载（StrictMap "already contains value"）。静态面同口径新增 error 级
+  `DUPLICATE_ID`，位置指向第二次出现的元素；`databaseId` 不同的同名变体是既有共存
+  语义，不报。判定照做不跳过——finding 驱动 verdict，不制造「分析被跳过」的黑洞。
+- **变体预算**：choose 变体总数（1 + Σ(分支数−1)）与文件内容线性相关，对抗 XML 可把
+  逐变体「物化 + 内核判定」推到无界。新增硬预算 64：超界语句只分析前 64 个变体、出
+  error 级 `VARIANT_BUDGET_EXCEEDED` 并记 `analyzed=false`——「没算完就不放行」。
+
+## 理由
+
+两条都是假绿方向（被拒载的配置报 PASS / 算不完的语句没记账），且都是对外契约增项
+（新 MapperCode）——在 2.1.0 尚未发布时加入，码表「同主版本新增不改义」红线不破。
+预算取 64：真实 mapper 的 choose 组合远低于此（语料 20 案最大为 1），而 64 已把单语句
+的最坏算力钉死在常数界。
+
+## 备选方案
+
+- 重复 id 只告警不记 error：与运行时拒载口径不一致，假绿保留——拒绝。
+- 变体预算按文件总量计：单语句预算更局部、finding 定位更准，文件总量另由内核
+  SQL_TOO_LARGE 兜底——拒绝（两层各守各的界）。

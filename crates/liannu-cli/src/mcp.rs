@@ -70,9 +70,10 @@ impl McpServer {
                 "unknown dialect \"{dialect}\"; see list_dialects for the registered set"
             ))
         })?;
+        // 表键是规范名（from_name 大小写不敏感，调用方可能传 "MYSQL"）。
         Ok((
             self.engines
-                .get(dialect)
+                .get(d.name())
                 .ok_or_else(|| tool_error_result(format!("unknown dialect \"{dialect}\"")))?,
             d,
         ))
@@ -498,6 +499,15 @@ pub fn serve(http_addr: Option<String>, allow_origins: Vec<String>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn engine_lookup_is_case_insensitive() {
+        // from_name 大小写不敏感；engines 表按规范名取——大写名不得误拒。
+        let server = McpServer::new();
+        assert!(server.engine_for("MYSQL").is_ok());
+        assert!(server.engine_for("Postgres").is_ok());
+        assert!(server.engine_for("db2").is_err(), "未登记名仍拒绝");
+    }
 
     #[tokio::test]
     async fn concurrency_cap_rejects_immediately() {

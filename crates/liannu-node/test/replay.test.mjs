@@ -1,13 +1,14 @@
 // 一致性回放（012 任务 4.6）：与 python/tests/test_replay.py 同构的读法——
 // corpus/cases/*.jsonl 逐条喂给 napi 绑定，check_text 与 expected.jsonl 逐字节断言。
-// 运行：node --test test/（crates/liannu-node/，前提 index.js 已由 napi build 产出）
+// 运行：node --test test/replay.test.mjs（crates/liannu-node/，前提 index.js 已由 napi build 产出；
+// node 24 的 --test 不收裸目录，一律显式文件路径）
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Engine, Policy } from '../index.js';
+import { Engine, Policy, formatAsync } from '../index.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const casesDir = path.join(repoRoot, 'corpus', 'cases');
@@ -65,4 +66,47 @@ test('异步方法与同步方法结果逐字节一致（抽样 64 条）', asyn
     const asyncText = await engine.check_async(c.sql, policy);
     assert.equal(asyncText, syncText, `async !== sync @ ${c.id}`);
   }
+});
+
+// 评审回归（2026-12-15）：与 wasm 绑定的契约对齐——JSON 文本入参、未知方言
+// 不静默回落、非正整数 max_length 显式拒绝。
+test('Policy 接受 JSON 文本形态（与 wasm 绑定同构）', () => {
+  const p = new Policy('{"forbidden_functions":["pg_sleep"]}', 'postgres');
+  const blocked = JSON.parse(new Engine('postgres', null, null).check_text('SELECT pg_sleep(1)', p));
+  assert.equal(blocked.verdict, 'BLOCKED');
+  assert.throws(() => new Policy('{"not json', 'postgres'), /not valid JSON/);
+  assert.doesNotThrow(() => new Policy(null, 'postgres'));
+});
+
+test('目录参数接受 JSON 文本形态', () => {
+  const engine = new Engine('postgres', null, null);
+  const policy = new Policy(null, 'postgres');
+  const catalog = {
+    version: 1,
+    dialect: 'postgres',
+    case_sensitive: false,
+    default_schema: 'public',
+    search_path: ['public'],
+    schemas: [],
+  };
+  // JSON 文本与 JS 对象两种形态产出逐字节一致。
+  const asText = engine.analyze_text('SELECT 1', policy, JSON.stringify(catalog));
+  const asObject = engine.analyze_text('SELECT 1', policy, catalog);
+  assert.equal(asText, asObject);
+  assert.throws(
+    () => engine.analyze_text('SELECT 1', policy, '{oops'),
+    /not valid JSON/,
+  );
+});
+
+test('format_async 对未知方言在入队即拒绝（不静默回落）', () => {
+  // napi 的 Result 返回在 JS 侧是同步 throw。
+  assert.throws(() => formatAsync('SELECT 1', 'db2', null), /unknown dialect/);
+  assert.doesNotThrow(() => formatAsync('SELECT 1', 'postgres', null));
+});
+
+test('max_length 非正整数显式拒绝（不静默截断）', () => {
+  assert.throws(() => new Engine('postgres', null, 3.7), /positive integer/);
+  assert.throws(() => new Engine('postgres', null, 0), /positive integer/);
+  assert.throws(() => new Engine('postgres', null, -5), /positive integer/);
 });

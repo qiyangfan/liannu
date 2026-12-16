@@ -21,7 +21,7 @@ use liannu::mapper_report::{
 };
 use liannu::Policy;
 use liannu::{Engine, EngineOptions};
-use liannu::{Params, Span};
+use liannu::{ParamValue, Params, Span};
 
 use crate::expand::{
     collect_fragments, expand_children, finding_at, param1, ExpandCx, Fragments, Vars,
@@ -29,6 +29,10 @@ use crate::expand::{
 use crate::position::LineIndex;
 use crate::skeleton::{choose_branches, materialize, selection_for, SrcChar};
 use crate::xml::{parse_file, Elem, MNode};
+
+/// 单语句变体预算（018）：choose 变体总数与文件内容线性相关，不设上界则
+/// 对抗 XML 算力无界——超预算只分析前段并记未完成判定（fail-closed）。
+const VARIANT_BUDGET: usize = 64;
 
 /// mapper 面的入口：`files` 按调用方给定顺序参与（报告以序号标识文件，
 /// CLI 按路径字典序排序后传入以保确定性）。
@@ -122,6 +126,52 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
         }
     }
 
+    // 3.5 重复 id 检测（018）：MyBatis 装载期对重复 (ns, id, databaseId) 整仓拒载，
+    // 静态面同口径报 error——不是跳过分析，判定照做，finding 驱动 verdict。
+    let mut seen_stmt_ids: BTreeSet<(String, String, Option<String>)> = BTreeSet::new();
+    for (idx, s) in stmts_src.iter().enumerate() {
+        let Some(ns) = &namespaces[s.file as usize] else {
+            continue;
+        };
+        let key = (ns.clone(), s.id.clone(), s.dbid.clone());
+        if !seen_stmt_ids.insert(key) {
+            let mut params = Params::from([
+                ("kind".to_string(), ParamValue::Str("statement".to_string())),
+                ("namespace".to_string(), ParamValue::Str(ns.clone())),
+                ("id".to_string(), ParamValue::Str(s.id.clone())),
+            ]);
+            if let Some(dbid) = &s.dbid {
+                params.insert("database_id".to_string(), ParamValue::Str(dbid.clone()));
+            }
+            findings.push(
+                MapperFinding::new(MapperCode::DuplicateId, s.file, params)
+                    .with_statement(idx)
+                    .with_location(lines[s.file as usize].span(
+                        files[s.file as usize],
+                        s.elem_range.0,
+                        s.elem_range.1,
+                    )),
+            );
+        }
+    }
+    for ((ns, id, dbid), elems) in frags.duplicates() {
+        for e in elems.into_iter().skip(1) {
+            let mut params = Params::from([
+                ("kind".to_string(), ParamValue::Str("fragment".to_string())),
+                ("namespace".to_string(), ParamValue::Str(ns.clone())),
+                ("id".to_string(), ParamValue::Str(id.clone())),
+            ]);
+            if let Some(d) = &dbid {
+                params.insert("database_id".to_string(), ParamValue::Str(d.clone()));
+            }
+            findings.push(
+                MapperFinding::new(MapperCode::DuplicateId, e.file, params).with_location(
+                    lines[e.file as usize].span(files[e.file as usize], e.range.0, e.range.1),
+                ),
+            );
+        }
+    }
+
     // 4. 逐语句：展开 → 物化变体 → 逐骨架过内核。
     for (idx, s) in stmts_src.iter().enumerate() {
         let fi = s.file as usize;
@@ -163,8 +213,26 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
                 .iter()
                 .map(|(_, c)| c.saturating_sub(1))
                 .sum::<usize>();
+            if variant_count > VARIANT_BUDGET {
+                analyzed = false; // 没算完的变体不记通过（fail-closed）
+                let params = Params::from([
+                    (
+                        "count".to_string(),
+                        ParamValue::Str(variant_count.to_string()),
+                    ),
+                    (
+                        "budget".to_string(),
+                        ParamValue::Str(VARIANT_BUDGET.to_string()),
+                    ),
+                ]);
+                findings.push(
+                    MapperFinding::new(MapperCode::VariantBudgetExceeded, s.file, params)
+                        .with_statement(idx)
+                        .with_location(lines[fi].span(files[fi], s.elem_range.0, s.elem_range.1)),
+                );
+            }
             let mut primary_empty = true;
-            for variant in 0..variant_count {
+            for variant in 0..variant_count.min(VARIANT_BUDGET) {
                 let sel = selection_for(&branches, variant);
                 let m = materialize(&content, &sel, &lines);
                 for rf in m.findings {
@@ -420,4 +488,108 @@ fn dedupe_findings(findings: &mut Vec<MapperFinding>) {
             f.message.clone(),
         ))
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use liannu::Verdict;
+
+    fn analyze_one(src: &str) -> MapperReport {
+        let policy = Policy::new(liannu::PolicyDoc::default(), Dialect::Mysql).expect("policy");
+        analyze(Dialect::Mysql, &policy, &[src])
+    }
+
+    #[test]
+    fn duplicate_statement_id_is_reported_once_and_both_still_analyzed() {
+        let src = r#"<mapper namespace="com.a.M">
+  <select id="s">SELECT 1</select>
+  <select id="s">SELECT 2</select>
+  <select id="t">SELECT 3</select>
+</mapper>"#;
+        let r = analyze_one(src);
+        let dups: Vec<_> = r
+            .findings
+            .iter()
+            .filter(|f| f.code.word() == "DUPLICATE_ID")
+            .collect();
+        assert_eq!(dups.len(), 1, "{:?}", r.findings);
+        assert_eq!(dups[0].statement, Some(1), "finding 指向第二次出现");
+        assert_eq!(r.verdict, Verdict::Error);
+        assert_eq!(r.statement_count, 3);
+        assert!(r.statements.iter().all(|s| s.analyzed), "判定照做不跳过");
+    }
+
+    #[test]
+    fn duplicate_fragment_id_points_at_second_and_has_no_statement() {
+        let src = r#"<mapper namespace="com.a.M">
+  <sql id="cols">a, b</sql>
+  <sql id="cols">a, b, c</sql>
+  <select id="s">SELECT <include refid="cols"/> FROM t</select>
+</mapper>"#;
+        let r = analyze_one(src);
+        let dups: Vec<_> = r
+            .findings
+            .iter()
+            .filter(|f| f.code.word() == "DUPLICATE_ID")
+            .collect();
+        assert_eq!(dups.len(), 1, "{:?}", r.findings);
+        assert_eq!(dups[0].statement, None);
+        assert!(dups[0].message.contains("<sql>"), "{}", dups[0].message);
+        assert_eq!(r.verdict, Verdict::Error);
+    }
+
+    #[test]
+    fn same_id_different_database_id_coexists() {
+        let src = r#"<mapper namespace="com.a.M">
+  <select id="s" databaseId="v1">SELECT 1</select>
+  <select id="s" databaseId="v2">SELECT 2</select>
+  <select id="s">SELECT 3</select>
+</mapper>"#;
+        let r = analyze_one(src);
+        assert!(
+            !r.findings.iter().any(|f| f.code.word() == "DUPLICATE_ID"),
+            "databaseId 变体共存不报: {:?}",
+            r.findings
+        );
+        assert_eq!(r.verdict, Verdict::Pass);
+        assert!(r.statements.iter().all(|s| s.analyzed));
+    }
+
+    #[test]
+    fn variant_budget_truncates_and_fails_closed() {
+        let mut src =
+            String::from(r#"<mapper namespace="com.a.M"><select id="big">SELECT 1 <choose>"#);
+        for i in 0..65 {
+            src.push_str(&format!(r#"<when test="a{i}">{i}</when>"#));
+        }
+        src.push_str("</choose></select></mapper>");
+        let r = analyze_one(&src);
+        assert!(r
+            .findings
+            .iter()
+            .any(|f| f.code.word() == "VARIANT_BUDGET_EXCEEDED"));
+        assert_eq!(r.verdict, Verdict::Error);
+        let st = &r.statements[0];
+        assert!(!st.analyzed, "超预算语句记未完成");
+        assert_eq!(st.skeleton_count, 64, "只产出预算内变体");
+    }
+
+    #[test]
+    fn variant_budget_edge_is_not_triggered() {
+        // 64 个变体（1 + 63）恰在预算内：完整分析、不报。
+        let mut src =
+            String::from(r#"<mapper namespace="com.a.M"><select id="edge">SELECT 1 <choose>"#);
+        for i in 0..64 {
+            src.push_str(&format!(r#"<when test="a{i}">{i}</when>"#));
+        }
+        src.push_str("</choose></select></mapper>");
+        let r = analyze_one(&src);
+        assert!(r
+            .findings
+            .iter()
+            .all(|f| f.code.word() != "VARIANT_BUDGET_EXCEEDED"));
+        assert!(r.statements[0].analyzed);
+        assert_eq!(r.statements[0].skeleton_count, 64);
+    }
 }

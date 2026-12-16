@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 重复语句 id：MyBatis 装载期整仓拒载，静态面同口径报 DUPLICATE_ID -->
+<mapper namespace="com.a.Dup">
+  <select id="find">SELECT id FROM t WHERE a = #{a}</select>
+  <select id="find">SELECT id FROM t2 WHERE b = #{b}</select>
+  <select id="ok">SELECT 1</select>
+</mapper>

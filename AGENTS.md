@@ -7,7 +7,7 @@
 
 ```text
 crates/liannu/         核心库：解析适配 / 方言包 / 判定规则 / 行级过滤 / 报告与策略类型（纯库，零 IO）
-crates/liannu-cli/     命令行入口：check / guard / policy / dialects / mapper（库函数化）
+crates/liannu-cli/     命令行入口：check / guard / policy / dialects / mapper / mcp（库函数化）
 crates/liannu-lsp/     语言服务器（015）：纯协议核（lib，wasm32 可编译）+ stdio 传输（bin）
 crates/liannu-mapper/  MyBatis mapper XML 静态抽取（014）：语句 → 骨架 → 逐骨架过内核
 crates/liannu-python/  Python 扩展（pyo3 只在这里）
@@ -37,14 +37,15 @@ rustup target add wasm32-unknown-unknown
 cargo check --locked -p liannu --target wasm32-unknown-unknown
 # JS 生态切片（012）：契约 .d.ts 同步守卫与 wasm 导入表白名单
 cargo test --locked -p liannu --test contracts_sync --test ts_types_sync
-cargo test --locked -p liannu-wasm --test import_guard   # 前提：wasm-pack build crates/liannu-wasm --target web --out-dir crates/liannu-wasm/pkg
+cargo test --locked -p liannu-wasm --test import_guard   # 前提：cd crates/liannu-wasm && wasm-pack build --target web --out-dir pkg（out-dir 以 crate 目录为基准）
 # 语料回放的 JS 入口：三运行时（wasm 绑定）与 Node 绑定
 # （node 24 的 --test 不收裸目录参数，一律显式文件路径；node 26 才支持目录形式）
 node --test packages/wasm/test/replay.test.mjs
 node --test crates/liannu-node/test/replay.test.mjs   # 前提：cd crates/liannu-node && npx napi build --platform --dts binding.d.ts
 # mapper 语料回放（014）：库接口输出与冻结期望逐字节一致
 cargo test --locked -p liannu-mapper --test mapper_replay
-# LSP 协议核纯性（wasm32 lib 编译）与协议回放（桌面二进制 ↔ lib 逐字节一致）
+# import_guard 的 wasm-pack 构建前提（out-dir 以 crate 目录为基准，先 cd）
+# node 24 的 --test 不收裸目录：一律显式文件路径
 cargo check --locked -p liannu-lsp --lib --target wasm32-unknown-unknown
 cargo test --locked -p liannu-lsp --test replay
 # LSP 会话纪律基准（009 四退出条件 ①②度量；命令与口径见 docs/benchmarks.md）
@@ -59,7 +60,8 @@ cargo run -p liannu-mapper --example gen_mapper_corpus
 
 ```sh
 rustup toolchain install 1.98.1
-cargo +1.98.1 check --locked -p liannu
+# 全 workspace 口径：-p 选择会触发跨成员 target-gated 依赖的锁裁剪，--locked 拒绝
+cargo +1.98.1 check --locked --workspace
 ```
 
 ## 代码规范

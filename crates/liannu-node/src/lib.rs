@@ -50,7 +50,14 @@ fn catalog_from_value(catalog: serde_json::Value) -> Result<Option<Catalog>, Err
     if catalog.is_null() {
         return Ok(None);
     }
-    serde_json::from_value(catalog)
+    // JSON 文本形态：与 wasm 绑定同构（JS 侧传字符串是常见形态）。
+    let value = if let serde_json::Value::String(text) = &catalog {
+        serde_json::from_str(text)
+            .map_err(|e| liannu_error("input", format!("catalog is not valid JSON: {e}")))?
+    } else {
+        catalog
+    };
+    serde_json::from_value(value)
         .map(Some)
         .map_err(|e| liannu_error("input", format!("catalog is not valid: {e}")))
 }
@@ -78,9 +85,20 @@ impl Engine {
         max_length: Option<f64>,
     ) -> Result<Self, ErrorCode> {
         let d = Dialect::from_name(&dialect).ok_or_else(|| unknown_dialect(&dialect))?;
+        // JS 的 number 是 f64：非正整数（小数/0/负数）显式拒绝，不静默截断。
+        let max_length = match max_length {
+            None => 64 * 1024,
+            Some(n) if n > 0.0 && n.fract() == 0.0 => n as usize,
+            Some(n) => {
+                return Err(liannu_error(
+                    "input",
+                    format!("max_length must be a positive integer, got {n}"),
+                ))
+            }
+        };
         let options = EngineOptions {
             max_depth: max_depth.unwrap_or(32),
-            max_length: max_length.map(|n| n as usize).unwrap_or(64 * 1024),
+            max_length,
         };
         let inner =
             KernelEngine::new(d, options.clone()).map_err(|e| liannu_error("input", e.message))?;
@@ -251,8 +269,12 @@ impl Policy {
     #[napi(constructor)]
     pub fn new(doc: serde_json::Value, dialect: String) -> Result<Self, ErrorCode> {
         let d = Dialect::from_name(&dialect).ok_or_else(|| unknown_dialect(&dialect))?;
+        // JSON 文本形态：与 wasm 绑定同构。
         let value = if doc.is_null() {
             serde_json::json!({})
+        } else if let serde_json::Value::String(text) = &doc {
+            serde_json::from_str(text)
+                .map_err(|e| liannu_error("input", format!("policy doc is not valid JSON: {e}")))?
         } else {
             doc
         };
@@ -277,6 +299,10 @@ fn format_report_inner(
     let d = Dialect::from_name(dialect).ok_or_else(|| unknown_dialect(dialect))?;
     let opts: FormatOptions = if options.is_null() {
         FormatOptions::default()
+    } else if let serde_json::Value::String(text) = &options {
+        // JSON 文本形态：与 wasm 绑定同构。
+        serde_json::from_str(text)
+            .map_err(|e| liannu_error("input", format!("format options are not valid JSON: {e}")))?
     } else {
         serde_json::from_value(options)
             .map_err(|e| liannu_error("input", format!("format options are not valid: {e}")))?
@@ -607,11 +633,12 @@ pub fn format_async(
     sql: String,
     dialect: String,
     options: serde_json::Value,
-) -> AsyncTask<FormatTask> {
-    let d = Dialect::from_name(&dialect).unwrap_or(Dialect::Postgres);
-    AsyncTask::new(FormatTask {
+) -> Result<AsyncTask<FormatTask>, ErrorCode> {
+    // 方言在入队前校验：未知方言抛 input 错误，不静默回落（同步路径同契约）。
+    let d = Dialect::from_name(&dialect).ok_or_else(|| unknown_dialect(&dialect))?;
+    Ok(AsyncTask::new(FormatTask {
         sql,
         dialect: d,
         options,
-    })
+    }))
 }

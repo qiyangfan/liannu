@@ -268,9 +268,10 @@ impl Core {
                 });
             }
         }
-        // 2. 配置路径规则（最长前缀）。
-        let path = uri.strip_prefix("file://").unwrap_or(uri);
-        if let Some(d) = self.config.dialect_for_path(path) {
+        // 2. 配置路径规则（最长前缀）。uri 先过 percent-decode——VS Code 对
+        // 非 ASCII 路径发编码形态，配置作者写的是解码后的明文路径。
+        let path = position::percent_decode(uri.strip_prefix("file://").unwrap_or(uri));
+        if let Some(d) = self.config.dialect_for_path(path.as_str()) {
             return Dialect::from_name(&d)
                 .ok_or_else(|| format!("config rule names unknown dialect `{d}`"));
         }
@@ -580,14 +581,10 @@ impl Core {
                     (line_of(&text, start) + 1, start),
                     (line_of(&text, end.saturating_sub(1)) + 1, end),
                 ),
-                line_index.to_range(
-                    &text,
-                    (line_of(&text, name_pos) + 1, name_pos),
-                    (
-                        line_of(&text, (name_pos + 8).min(end)) + 1,
-                        (name_pos + 8).min(end),
-                    ),
-                ),
+                line_index.to_range(&text, (line_of(&text, name_pos) + 1, name_pos), {
+                    let sel_end = crate::position::floor_boundary(&text, (name_pos + 8).min(end));
+                    (line_of(&text, sel_end) + 1, sel_end)
+                }),
                 if children.is_empty() {
                     None
                 } else {
@@ -625,7 +622,11 @@ impl Core {
             let length = if start.line as usize == end_line {
                 end_char.saturating_sub(start.character)
             } else {
-                (s.end - s.start) as u32
+                // 跨行的注释/字符串：LSP length 按 UTF-16 码元计，不是字节。
+                text[s.start..s.end]
+                    .chars()
+                    .map(char::len_utf16)
+                    .sum::<usize>() as u32
             };
             data.push(SemanticToken {
                 delta_line,
@@ -767,9 +768,12 @@ fn whole_document_edit(old: &str, new: &str) -> TextEdit {
     }
 }
 
-/// 文本内行号（0 基）。
+/// 文本内行号（0 基）。偏移钳制到字符边界（语句末 `end-1`、名称选取等调用点
+/// 可能落在多字节字符中段）。
 fn line_of(text: &str, offset: usize) -> usize {
-    text[..offset.min(text.len())].matches('\n').count()
+    text[..crate::position::floor_boundary(text, offset)]
+        .matches('\n')
+        .count()
 }
 
 /// 语句段（字节段）：按分号分割（分词器流，字符串/注释里的分号不算）。
@@ -872,30 +876,31 @@ fn cte_symbols(dialect: Dialect, segment: &str) -> Vec<DocumentSymbol> {
 }
 
 /// 范围内的 `count(1)` 机械改写（大小写不敏感；返回 LSP range）。
+/// 在原文上逐字节做 ASCII 大小写不敏感匹配——`text.to_lowercase()` 会改变字节
+/// 长度（如 `İ`），按小写文本找出的偏移在原文里错位。
 fn mechanical_count_fix(
     text: &str,
     start_line: usize,
     end_line: usize,
 ) -> Option<(gen_lsp_types::Range, String, String)> {
-    let lowered = text.to_lowercase();
-    let needle = "count(1)";
-    let mut search_from = 0usize;
-    while let Some(pos) = lowered[search_from..].find(needle) {
-        let abs = search_from + pos;
-        let line = line_of(text, abs);
-        if line >= start_line && line <= end_line {
-            let end_abs = abs + needle.len();
-            let line_index = LineIndex::new(text);
-            let range = line_index.to_range(
-                text,
-                (line_of(text, abs) + 1, abs),
-                (line_of(text, end_abs) + 1, end_abs),
-            );
-            let original = text[abs..end_abs].to_string();
-            let fixed = original.to_lowercase().replace("count(1)", "count(*)");
-            return Some((range, original, fixed));
+    const NEEDLE: &[u8; 8] = b"count(1)";
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    while i + NEEDLE.len() <= bytes.len() {
+        if bytes[i..i + NEEDLE.len()].eq_ignore_ascii_case(NEEDLE) {
+            let line = line_of(text, i);
+            if line >= start_line && line <= end_line {
+                let end_abs = i + NEEDLE.len();
+                let line_index = LineIndex::new(text);
+                let range = line_index.to_range(
+                    text,
+                    (line_of(text, i) + 1, i),
+                    (line_of(text, end_abs) + 1, end_abs),
+                );
+                return Some((range, text[i..end_abs].to_string(), "count(*)".to_string()));
+            }
         }
-        search_from = abs + needle.len();
+        i += 1;
     }
     None
 }
@@ -1148,6 +1153,91 @@ mod tests {
         // 第一条 delta_line=0、delta_start=0（SELECT 在文档起点）。
         assert_eq!(data[0], serde_json::json!(0));
         assert_eq!(data[1], serde_json::json!(0));
+    }
+
+    #[test]
+    fn multibyte_comment_does_not_crash_token_and_symbol_requests() {
+        let mut core = Core::new();
+        // 文档以中文行注释收尾（无尾换行）：语义 token 的 end-1 与大纲的语句末
+        // 都落在多字节字符中段——切片必须钳制到字符边界而不是 panic。
+        open(&mut core, "file:///a.sql", "SELECT 1 -- 中文注释", "mysql");
+        let params = serde_json::json!({ "textDocument": { "uri": "file:///a.sql" } });
+        assert!(core
+            .request("textDocument/semanticTokens/full", &params)
+            .is_ok());
+        assert!(core.request("textDocument/documentSymbol", &params).is_ok());
+    }
+
+    #[test]
+    fn cjk_symbol_selection_is_char_boundary_safe() {
+        let mut core = Core::new();
+        // 大纲名选取取语句头 8 字节；中文名落在多字节中段时不得 panic。
+        open(&mut core, "file:///a.sql", "SELECT 中文", "mysql");
+        let params = serde_json::json!({ "textDocument": { "uri": "file:///a.sql" } });
+        assert!(core.request("textDocument/documentSymbol", &params).is_ok());
+    }
+
+    #[test]
+    fn multibyte_statement_end_does_not_crash_range_formatting() {
+        let mut core = Core::new();
+        // 语句以多字节字符收尾（无分号无尾换行）：end-1 在字符中段。
+        open(&mut core, "file:///a.sql", "SELECT 中文", "mysql");
+        let params = serde_json::json!({
+            "textDocument": { "uri": "file:///a.sql" },
+            "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 13 } }
+        });
+        assert!(core
+            .request("textDocument/rangeFormatting", &params)
+            .is_ok());
+    }
+
+    #[test]
+    fn quickfix_count_scan_is_offset_safe_under_length_changing_lowercase() {
+        let mut core = Core::new();
+        // `İ` 的小写展开比原文多一个字节：按小写文本找出的偏移在原文里会错位
+        // （把 COUNT 扫成 OUNT）——扫描必须在原文上做大小写不敏感匹配。
+        open(
+            &mut core,
+            "file:///a.sql",
+            "SELECT İ, COUNT(1) FROM t",
+            "mysql",
+        );
+        let params = serde_json::json!({
+            "textDocument": { "uri": "file:///a.sql" },
+            "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 24 } },
+            "context": { "diagnostics": [] }
+        });
+        let result = core
+            .request("textDocument/codeAction", &params)
+            .expect("actions");
+        let actions = result.as_array().expect("actions");
+        assert_eq!(actions.len(), 1);
+        assert!(
+            actions[0].to_string().contains("COUNT(1)"),
+            "旧文本取自原文: {}",
+            actions[0]
+        );
+        assert!(actions[0].to_string().contains("count(*)"));
+    }
+
+    #[test]
+    fn path_rule_matches_percent_encoded_uri() {
+        // VS Code 对非 ASCII 路径发编码形态；配置作者写解码后的明文前缀。
+        let mut core = Core::new();
+        let cfg =
+            WorkspaceConfig::parse("dialects:\n  中文/: oracle\n", ".liannu.yaml").expect("cfg");
+        core.set_config(cfg, liannu::PolicyDoc::default());
+        open(
+            &mut core,
+            "file:///w/%E4%B8%AD%E6%96%87/x.sql",
+            "SELECT 1",
+            "mysql",
+        );
+        assert_eq!(
+            core.dialect_for("file:///w/%E4%B8%AD%E6%96%87/x.sql")
+                .expect("dialect"),
+            Dialect::Oracle
+        );
     }
 
     #[test]

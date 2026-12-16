@@ -13,11 +13,11 @@
 | 6 | 创建公开测试仓库（007 任务 4.1：GitHub Action 组合动作验证） | 2026-12-13 | owner（授权「公开仓库」） | 见下文执行记录 | 仅用于 CI 集成验证，不含发布产物 |
 | 7 | 微软 SQL Server 容器许可（MSSQL_PID=Express 环境变量即接受 EULA） | 2026-12-13 | owner（授权「微软授权没风险的话也授权」，经风险评估确认无风险） | 见下文风险评估 | 007 任务 5.7 SQL Server 侧验证的许可前提 |
 | 8 | 主分支推送：012 JS 生态切片实现（wasm/napi 绑定、演练场、契约 .d.ts 生成器、CI js-bindings 三作业），触发公开运行器 CI | 2026-12-15 | owner（2026-12-13「公开仓库」授权沿用；2026-12-15 会话中 owner 确认授权已齐） | 已推送，结果见 CI 运行记录 | 新增 js-bindings 工作流；包发布（npm 上架）仍按 011 第 9 步在 CI 产物齐备后单独执行 |
-| 9 | 主分支推送：js-bindings CI 修复（共三轮：依赖前置 01a96ea、out-dir 基准与 runner 钉版 f3c65b7、wasm-pack test 参数修正） | 2026-12-15 | owner（2026-12-13「公开仓库」授权沿用） | 已推送，结果见 CI 运行记录 | 修复均为 CI 环境差异（npx 离库解析、wasm-pack out-dir 相对 crate 解析、playwright 不支持 ubuntu 26.04、test 子命令不收 --out-dir），不涉及包发布 |
+| 9 | 主分支推送：js-bindings CI 修复（共五个提交：依赖前置 01a96ea、out-dir 基准 f3c65b7、wasm-pack test 参数 b9eb5f9、napi 矩阵与产物命名 68e87ef、node 24 显式路径 2be4442） | 2026-12-15 | owner（2026-12-13「公开仓库」授权沿用） | 已推送，结果见 CI 运行记录 | 修复均为 CI 环境差异（npx 离库解析、wasm-pack out-dir 相对 crate 解析、playwright 不支持 ubuntu 26.04、test 子命令不收 --out-dir），不涉及包发布 |
 | 10 | GitHub Release 产物上传（liannu v2.0.0） | 2026-12-15 | owner（2026-12-15 解除「不授权包发布类」限制） | 已完成 | 进度登记 ceb252a |
 | 11 | PyPI 上架（liannu 2.0.0） | 2026-12-15 | owner（同上） | 已完成 | 进度登记 ceb252a |
 | 12 | crates.io 上架（liannu 及五个子 crate，2.0.0） | 2026-12-15 | owner（同上） | 已完成 | 进度登记 c99d7e5 |
-| 13 | npm 上架（@qiuyefei/liannu 及五平台子包、@qiuyefei/liannu-wasm，2.0.0） | 2026-12-15 | owner（2026-12-15 会话明确授权并核验令牌；scope 名 `qiuyefei` 由 owner 定并创建同名组织） | **已完成公开**：owner 在 npmjs.com Staged Packages 批准后，registry 七包均 200、dist-tags.latest=2.0.0；临时目录真实 `npm install @qiuyefei/liannu` 消费者路径验证通过（平台包自动选择 + loader 解析 + 出报告） | 011 第 9 步；staged publishing 两段式（ADR-0051）；bypass-2fa 令牌按 2026-07 官方弃用公告不再申请 |
+| 13 | npm 上架（@qiuyefei/liannu 及五平台子包、@qiuyefei/liannu-wasm，2.0.0） | 2026-12-15 | owner（2026-12-15 会话明确授权并核验令牌；scope 名 `qiuyefei` 由 owner 定并创建同名组织） | **已完成公开**：owner 在 npmjs.com Staged Packages 批准后，registry 七包均 200、dist-tags.latest=2.0.0；临时目录真实 `npm install @qiuyefei/liannu` 消费者路径验证通过（平台包自动选择 + loader 解析 + 出报告） | 011 第 9 步；staged publishing 两段式（ADR-0077）；bypass-2fa 令牌按 2026-07 官方弃用公告不再申请 |
 | 14 | Maven Central、Go 模块 | — | — | 代理拍板「随 JVM/Go 绑定不做而关闭」（2026-12-15）；如重启绑定须重新逐个授权 | 载体不存在，留痕备查 |
 | 15 | Homebrew、容器镜像、持续模糊服务、公开对抗基准、VS Code 市场、Open VSX | — | — | 代理拍板「不做」（2026-12-15，翻转条件见拍板记录）；原「不发布」限制延续为无执行计划 | 执行其中任何一项仍须 owner 逐个授权 |
 | 16 | MCP 注册表 | — | — | 随 007 MCP 骨架实现后再拍 | rmcp 3.14.0 已上架 crates.io（2026-12-14），骨架的 crate 可得性阻塞解除、转待办 |
@@ -57,9 +57,9 @@
 - owner 决定（2026-12-13）：升级最低支持版本（ADR-0071）。核实发现 Dependabot 提的
   1.120 并非真实发行版（上两行该 PR 的 CI 红因即此）；MSRV 升至真实最新稳定版 1.98.1，
   以 5 个 crate 的 rust-version、rust-toolchain.toml channel 与 CI min-rust 三处同步落地。
-| #18 | 工具链与裁判拉取（owner 授权 2026-12-15） | cargo-fuzz 0.13.2 / cargo-mutants 27.1.0 / Kani 0.68.0（含 CBMC 6.11.0 setup）本机安装；duckdb 2.0.1 / chdb 4.5.1（内嵌 ClickHouse）/ sqlglot 30.40.0 装入 .venv；mysql:8.4 经 AWS 公共 ECR 镜像拉取并本地打标（registry-1.docker.io 证书链异常，绕行）；mcr.microsoft.com/mssql/server:2022-latest 直接拉取 | 2026-12-15 | owner（会话授权） | 完成，全量就绪 |
-| #19 | 推送 014 mapper 面实现提交（main 常规提交流，owner 已授权本车道立项→实现） | feat: mapper 面——MyBatis mapper XML 静态抽取与骨架判定（014），commit 742652b | 2026-12-15 | owner（车道授权） | 已推送，CI 监视中 |
-| #20 | 推送 015 语言服务器实现提交（main 常规提交流，owner 已授权 LSP 车道立项→实现） | feat: 语言服务器 liannu-lsp 与最小 VS Code 宿主（015），commit ab949bd | 2026-12-15 | owner（车道授权） | 已推送，CI 监视中 |
-| #21 | mcp-publisher 安装与 server.json 在线校验（owner 已授权注册表上架） | brew install mcp-publisher 1.8.31；`mcp-publisher validate server.json` ✅（against registry.modelcontextprotocol.io） | 2026-12-15 | owner（上架授权） | 完成；publish 待 crates.io 2.1.0 与 GitHub 设备流认证（owner 凭据） |
-| #22 | 推送 016 MCP 骨架提交（main 常规提交流，owner 已授权 MCP 车道立项→实现→上架） | feat: MCP 服务——liannu mcp 子命令（016），commit 970ec15 | 2026-12-15 | owner（车道授权） | 已推送，CI 监视中 |
-| #23 | 推送 2.1.0 发布准备提交（main 常规提交流；owner 已授权注册表上架=版本发布授权） | chore: 版本 2.1.0 与语料重生成；min-rust 改全 workspace 口径（修 -p 锁裁剪），commit 006cad2 | 2026-12-15 | owner（上架授权） | 已推送，CI 监视中 |
+| #18 | 工具链与裁判拉取（owner 授权 2026-12-15） | 2026-12-15 | owner（会话授权） | 完成，全量就绪 | cargo-fuzz 0.13.2 / cargo-mutants 27.1.0 / Kani 0.68.0（含 CBMC 6.11.0 setup）本机安装；duckdb 2.0.1 / chdb 4.5.1（内嵌 ClickHouse）/ sqlglot 30.40.0 装入 .venv；mysql:8.4 经 AWS 公共 ECR 镜像拉取并本地打标（registry-1.docker.io 证书链异常，绕行）；mcr.microsoft.com/mssql/server:2022-latest 直接拉取；沙箱内凭据助手不可达与 DNS 投毒均按既有绕行处理 |
+| #19 | 推送 014 mapper 面实现提交（main 常规提交流，owner 已授权本车道立项→实现） | 2026-12-15 | owner（会话授权） | 已推送，CI 全绿 | feat: mapper 面——MyBatis mapper XML 静态抽取与骨架判定（014），commit 742652b；main 常规提交流（单 init 约定已随 2.0.0 解除） |
+| #20 | 推送 015 语言服务器实现提交（main 常规提交流，owner 已授权 LSP 车道立项→实现） | 2026-12-15 | owner（会话授权） | 已推送，CI 全绿 | feat: 语言服务器 liannu-lsp 与最小 VS Code 宿主（015），commit ab949bd；同上 |
+| #21 | mcp-publisher 安装与 server.json 在线校验（owner 已授权注册表上架） | 2026-12-15 | owner（会话授权） | 完成；publish 待 crates.io 2.1.0 与 GitHub 设备流认证（owner 凭据） | brew install mcp-publisher 1.8.31；`mcp-publisher validate server.json` ✅（against registry.modelcontextprotocol.io）；publish 待 owner 凭据（crates.io 一次性令牌 + GitHub 设备流） |
+| #22 | 推送 016 MCP 骨架提交（main 常规提交流，owner 已授权 MCP 车道立项→实现→上架） | 2026-12-15 | owner（会话授权） | 已推送，CI 全绿 | feat: MCP 服务——liannu mcp 子命令（016），commit 970ec15；同 #19 |
+| #23 | 推送 2.1.0 发布准备提交（main 常规提交流；owner 已授权注册表上架=版本发布授权） | 2026-12-15 | owner（会话授权） | 已推送，CI 全绿 | chore: 版本 2.1.0 与语料重生成；min-rust 改全 workspace 口径（修 -p 锁裁剪），commit 006cad2；同 #19 |

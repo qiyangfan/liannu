@@ -26,6 +26,9 @@ use crate::xml::{Elem, MNode, TextBuf};
 /// `(namespace, id)` → 同 id 的 databaseId 变体列表。
 type FragmentVariants = Vec<(Option<String>, Elem)>;
 
+/// 重复变体清单条目（018）：`(ns, id, databaseId)` → 该组合下的全部出现（按登记序）。
+type DuplicateVariants<'a> = Vec<((String, String, Option<String>), Vec<&'a Elem>)>;
+
 #[derive(Default)]
 pub struct Fragments {
     map: BTreeMap<(String, String), FragmentVariants>,
@@ -63,6 +66,25 @@ impl Fragments {
                 .find(|(dbid, _)| dbid.is_none())
                 .map(|(_, e)| e)
         })
+    }
+
+    /// 重复变体清单（018）：同 (ns, id, databaseId) 出现多于一次时返回
+    /// 全部出现（按登记序）；databaseId 不同的同名变体是 MyBatis 既有语义，
+    /// 不在清单内。遍历按 BTreeMap 键序，结果确定。
+    pub fn duplicates(&self) -> DuplicateVariants<'_> {
+        let mut out = Vec::new();
+        for ((ns, id), variants) in &self.map {
+            let mut by_dbid: BTreeMap<Option<&String>, Vec<&Elem>> = BTreeMap::new();
+            for (dbid, elem) in variants {
+                by_dbid.entry(dbid.as_ref()).or_default().push(elem);
+            }
+            for (dbid, elems) in by_dbid {
+                if elems.len() > 1 {
+                    out.push(((ns.clone(), id.clone(), dbid.cloned()), elems));
+                }
+            }
+        }
+        out
     }
 }
 

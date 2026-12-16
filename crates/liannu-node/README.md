@@ -33,4 +33,4 @@ const report = JSON.parse(engine.check_text('SELECT * FROM t WHERE id = 1', poli
 
 ## 语料回放
 
-1979 条冻结语料在本绑定上与 CLI 逐字节一致（仓库 `node --test crates/liannu-node/test`）。
+1979 条冻结语料在本绑定上与 CLI 逐字节一致（仓库 `node --test crates/liannu-node/test/replay.test.mjs`）。

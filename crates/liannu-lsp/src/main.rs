@@ -32,7 +32,7 @@ fn main() {
 /// 单主循环：初始化 → 消息分发（通知进核、请求经核回响应）→ 防抖 flush →
 /// shutdown/exit 干净退出；管道断裂（client 消失）显式退出。返回即连接已关闭。
 fn run(connection: Connection) {
-    let (id, _params) = match connection.initialize_start() {
+    let (id, init_params) = match connection.initialize_start() {
         Ok(p) => p,
         Err(_) => return,
     };
@@ -46,7 +46,23 @@ fn run(connection: Connection) {
     // 防抖时限：Some(到期时刻) 表示有待算文档。
     let mut deadline: Option<Instant> = None;
     // 配置文件路径（workspace 根下的 .liannu.yaml/.liannu.json），watched-file 事件触发重载。
-    let mut config_path: Option<String> = None;
+    // initialize 里就探测（首窗诊断即吃方言路径规则/默认方言，不等首个请求）。
+    let mut config_path = workspace_config_path(&init_params);
+    if let Some(path) = &config_path {
+        match read_config(path) {
+            Ok((cfg, policy_doc)) => core.set_config(cfg, policy_doc),
+            Err(e) => {
+                // 配置坏了不静默回退：给出可见告警，保持默认（无配置）判定面。
+                send_outputs(
+                    &connection,
+                    &[Output::ShowMessage {
+                        level: 2,
+                        message: format!("liannu-lsp: {e}"),
+                    }],
+                );
+            }
+        }
+    }
 
     loop {
         // 有待算文档：按剩余时限等待；否则无限等。
@@ -104,12 +120,22 @@ fn run(connection: Connection) {
                         send_outputs(&connection, &out);
                     }
                     "workspace/didChangeWatchedFiles" => {
-                        // 配置文件保存 → 重载配置 → 全部重诊。
+                        // 配置文件保存 → 重载配置 → 全部重诊；改坏了给出可见告警，
+                        // 判定面保持上一次成功的配置。
                         if let Some(path) = &config_path {
-                            if let Some((cfg, policy_doc)) = read_config(path) {
-                                core.set_config(cfg, policy_doc);
-                                let out = core.flush_all();
-                                send_outputs(&connection, &out);
+                            match read_config(path) {
+                                Ok((cfg, policy_doc)) => {
+                                    core.set_config(cfg, policy_doc);
+                                    let out = core.flush_all();
+                                    send_outputs(&connection, &out);
+                                }
+                                Err(e) => send_outputs(
+                                    &connection,
+                                    &[Output::ShowMessage {
+                                        level: 2,
+                                        message: format!("liannu-lsp: {e}"),
+                                    }],
+                                ),
                             }
                         }
                     }
@@ -141,25 +167,24 @@ fn handle_request(
             "initialize may only be sent once".to_string(),
         ),
         _ => {
-            // 请求里第一次出现 workspace 文件相关请求时，记录工作区配置路径。
+            // initialize 未给出 workspace 信息的客户端：首次带 workspace 参数的
+            // 请求里补探测配置路径。
             if config_path.is_none() {
-                if let Some(root) = req
-                    .params
-                    .pointer("/workspaceFolders/0/uri")
-                    .and_then(|v| v.as_str())
-                {
-                    let base = root.strip_prefix("file://").unwrap_or(root);
-                    let yaml = format!("{base}/.liannu.yaml");
-                    let json = format!("{base}/.liannu.json");
-                    *config_path = Some(if std::path::Path::new(&yaml).exists() {
-                        yaml
-                    } else {
-                        json
-                    });
-                    if let Some((cfg, policy_doc)) = read_config(config_path.as_deref().unwrap()) {
-                        core.set_config(cfg, policy_doc);
-                        let out = core.flush_all();
-                        send_outputs(connection, &out);
+                if let Some(path) = workspace_config_path(&req.params) {
+                    *config_path = Some(path.clone());
+                    match read_config(&path) {
+                        Ok((cfg, policy_doc)) => {
+                            core.set_config(cfg, policy_doc);
+                            let out = core.flush_all();
+                            send_outputs(connection, &out);
+                        }
+                        Err(e) => send_outputs(
+                            connection,
+                            &[Output::ShowMessage {
+                                level: 2,
+                                message: format!("liannu-lsp: {e}"),
+                            }],
+                        ),
                     }
                 }
             }
@@ -171,28 +196,47 @@ fn handle_request(
     }
 }
 
+/// 从 initialize（或请求）参数里取 workspace 根并探测配置文件路径
+/// （`.liannu.yaml` 优先，其次 `.liannu.json`）。
+fn workspace_config_path(params: &serde_json::Value) -> Option<String> {
+    let root = params
+        .pointer("/workspaceFolders/0/uri")
+        .and_then(|v| v.as_str())
+        .or_else(|| params.pointer("/rootUri").and_then(|v| v.as_str()))?;
+    // LSP uri 按 RFC 3986 编码；非 ASCII 路径不解码就探测不到配置文件。
+    let base = liannu_lsp::position::percent_decode(root.strip_prefix("file://").unwrap_or(root));
+    let yaml = format!("{base}/.liannu.yaml");
+    if std::path::Path::new(&yaml).exists() {
+        return Some(yaml);
+    }
+    let json = format!("{base}/.liannu.json");
+    std::path::Path::new(&json).exists().then_some(json)
+}
+
 /// 读配置文件：.liannu.yaml（规格主形态）或 .liannu.json（CLI 既有形态）；
 /// 策略文件按 config 里的 policy_file 路径读取（相对配置文件所在目录）。
-fn read_config(path: &str) -> Option<(WorkspaceConfig, liannu::PolicyDoc)> {
-    let text = std::fs::read_to_string(path).ok()?;
+/// 失败返回 Err（宿主给可见告警）——安全策略装载失败静默回默认是 fail-open。
+fn read_config(path: &str) -> Result<(WorkspaceConfig, liannu::PolicyDoc), String> {
+    let text =
+        std::fs::read_to_string(path).map_err(|e| format!("cannot read config {path}: {e}"))?;
     let file_name = std::path::Path::new(path)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let cfg = WorkspaceConfig::parse(&text, &file_name).ok()?;
+    let cfg = WorkspaceConfig::parse(&text, &file_name)?;
     let mut policy_doc = liannu::PolicyDoc::default();
     if let Some(policy_file) = &cfg.policy_file {
         let base = std::path::Path::new(path)
             .parent()
             .unwrap_or(std::path::Path::new("."));
         let full = base.join(policy_file);
-        if let Ok(ptext) = std::fs::read_to_string(&full) {
-            if let Ok(doc) = serde_json::from_str::<liannu::PolicyDoc>(&ptext) {
-                policy_doc = doc;
-            }
-        }
+        let ptext = std::fs::read_to_string(&full)
+            .map_err(|e| format!("cannot read policy file {}: {e}", full.display()))?;
+        let doc = serde_json::from_str::<liannu::PolicyDoc>(&ptext)
+            .map_err(|e| format!("policy file {} is invalid: {e}", full.display()))?;
+        policy_doc = doc;
     }
-    Some((cfg, policy_doc))
+    Ok((cfg, policy_doc))
 }
 
 /// 协议核输出 → LSP 消息。

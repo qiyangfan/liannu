@@ -35,6 +35,8 @@ impl DocumentStore {
     }
 
     /// 应用一次 didChange（range + text 列表逐条；range 是 LSP 行列，u32）。
+    /// 批量是原子的：任一条失败整批回滚——客户端视图是唯一真相，半应用状态
+    /// （第一条已改、version 未动）会让文本永远偏离客户端。
     pub fn change(
         &mut self,
         uri: &str,
@@ -44,29 +46,44 @@ impl DocumentStore {
         let doc = self.docs.get_mut(uri).ok_or_else(|| ApplyError {
             detail: format!("document {uri} was never opened"),
         })?;
-        for (range, text) in changes {
-            match range {
-                // 全量替换（None range）
-                None => doc.text = text.clone(),
-                Some((sl, sc, el, ec)) => {
-                    let start =
-                        line_col_to_byte(&doc.text, *sl, *sc).ok_or_else(|| ApplyError {
-                            detail: format!("change start {sl}:{sc} out of range"),
+        let original = std::mem::take(&mut doc.text);
+        let mut text = original.clone();
+        let result = (|| -> Result<(), ApplyError> {
+            for (range, change_text) in changes {
+                match range {
+                    // 全量替换（None range）
+                    None => text = change_text.clone(),
+                    Some((sl, sc, el, ec)) => {
+                        let start =
+                            line_col_to_byte(&text, *sl, *sc).ok_or_else(|| ApplyError {
+                                detail: format!("change start {sl}:{sc} out of range"),
+                            })?;
+                        let end = line_col_to_byte(&text, *el, *ec).ok_or_else(|| ApplyError {
+                            detail: format!("change end {el}:{ec} out of range"),
                         })?;
-                    let end = line_col_to_byte(&doc.text, *el, *ec).ok_or_else(|| ApplyError {
-                        detail: format!("change end {el}:{ec} out of range"),
-                    })?;
-                    if start > end {
-                        return Err(ApplyError {
-                            detail: format!("change start {sl}:{sc} after end {el}:{ec}"),
-                        });
+                        if start > end {
+                            return Err(ApplyError {
+                                detail: format!("change start {sl}:{sc} after end {el}:{ec}"),
+                            });
+                        }
+                        text.replace_range(start..end, change_text);
                     }
-                    doc.text.replace_range(start..end, text);
                 }
             }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                doc.text = text;
+                doc.version = version;
+                Ok(())
+            }
+            Err(e) => {
+                // 回滚：保持客户端上次成功同步的文本与版本。
+                doc.text = original;
+                Err(e)
+            }
         }
-        doc.version = version;
-        Ok(())
     }
 
     pub fn close(&mut self, uri: &str) {
@@ -169,6 +186,25 @@ mod tests {
             .expect_err("out of range");
         assert!(err.detail.contains("out of range"));
         // 状态保持原样（等于客户端视图的前提是不丢字）。
+        assert_eq!(store.get("file:///a.sql"), Some((1, "SELECT 1")));
+    }
+
+    #[test]
+    fn multi_change_batch_is_atomic() {
+        let mut store = DocumentStore::default();
+        store.open("file:///a.sql", 1, "SELECT 1".into());
+        // 第二条越界：整批回滚——不得留下第一条已改、版本未动的半应用状态。
+        let err = store
+            .change(
+                "file:///a.sql",
+                2,
+                &[
+                    (Some((0, 7, 0, 8)), "2".into()),
+                    (Some((9, 0, 9, 1)), "x".into()),
+                ],
+            )
+            .expect_err("second change out of range");
+        assert!(err.detail.contains("out of range"));
         assert_eq!(store.get("file:///a.sql"), Some((1, "SELECT 1")));
     }
 

@@ -12,9 +12,9 @@ name = "_liannu"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-liannu = { path = "../liannu", version = "2.0.0" }
+liannu = { path = "../liannu", version = "2.1.0" }
 # 命令入口转调命令行库函数（tasks.md 7.3）
-liannu-cli = { path = "../liannu-cli", version = "2.0.0" }
+liannu-cli = { path = "../liannu-cli", version = "2.1.0" }
 clap.workspace = true
 pyo3.workspace = true
 serde_json.workspace = true

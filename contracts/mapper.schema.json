@@ -176,6 +176,16 @@
           "description": "`<choose>` 里出现多于一个 `<otherwise>`。",
           "type": "string",
           "const": "OTHERWISE_DUPLICATE"
+        },
+        {
+          "description": "同一 `(namespace, id, databaseId)` 的语句或片段重复（MyBatis 装载期拒载）。",
+          "type": "string",
+          "const": "DUPLICATE_ID"
+        },
+        {
+          "description": "`<choose>` 变体数超过分析预算，语句未完整判定。",
+          "type": "string",
+          "const": "VARIANT_BUDGET_EXCEEDED"
         }
       ]
     },

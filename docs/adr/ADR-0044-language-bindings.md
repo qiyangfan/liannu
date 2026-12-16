@@ -107,7 +107,7 @@ liannu-go 用 cgo 绑定；结构体参数；Close 与 runtime.AddCleanup；并�
 - 实现为持续项（需要 Go 工具链）。
 
 
-## ADR-0051 npm scope 定名 @qiuyefei 与 staged publishing
+## ADR-0077 npm scope 定名 @qiuyefei 与 staged publishing
 
 状态：已接受　日期：2026-12-15
 
