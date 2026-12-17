@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- liannu-java（019）：FFM 绑定。最低 JDK 22（java.lang.foreign 正式）；不用预览特性。
+     原生库经环境变量 LIANNU_NATIVE_LIB 提供（开发/CI 指向 target/release 的 cdylib）；
+     分平台 jar 的发布形态见 ADR-0049，Maven Central 上传须 owner 账号（不在本变更）。 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.github.qiyangfan</groupId>
+  <artifactId>liannu-java</artifactId>
+  <version>3.0.0-SNAPSHOT</version>
+  <packaging>jar</packaging>
+
+  <properties>
+    <maven.compiler.release>22</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- 平台动态库：由 os 激活的 profile 给出；CI 与本机都可用 -D 覆盖。 -->
+    <liannu.native.lib>${project.basedir}/../target/release/libliannu_c.dylib</liannu.native.lib>
+  </properties>
+
+  <profiles>
+    <profile>
+      <id>linux-native</id>
+      <activation><os><family>linux</family></os></activation>
+      <properties>
+        <liannu.native.lib>${project.basedir}/../target/release/libliannu_c.so</liannu.native.lib>
+      </properties>
+    </profile>
+    <profile>
+      <id>windows-native</id>
+      <activation><os><family>windows</family></os></activation>
+      <properties>
+        <liannu.native.lib>${project.basedir}/../target/release/liannu_c.dll</liannu.native.lib>
+      </properties>
+    </profile>
+  </profiles>
+
+  <dependencies>
+    <!-- 生成物 LiannuTypes 的枚举常量名净化需要 @JsonProperty（ADR：生成器口径）。 -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-annotations</artifactId>
+      <version>2.18.2</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.11.4</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.18.2</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.2</version>
+        <configuration>
+          <!-- FFM 受限方法：显式开启原生访问（jvm-binding 规格；文档同口径）。 -->
+          <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+          <environmentVariables>
+            <LIANNU_NATIVE_LIB>${liannu.native.lib}</LIANNU_NATIVE_LIB>
+          </environmentVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

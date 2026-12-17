@@ -138,3 +138,25 @@ test('interpret 返回 interpretation/1 且 explain 只吃计划信封', () => {
   assert.ok(report.findings.some((f) => f.code === 'FORBIDDEN_FUNC'));
   assert.throws(() => engine.explain_text('SELECT pg_sleep(1)'), /plan input/, 'SQL 文本不是计划输入信封');
 });
+
+// ── 工作负载语料回放（019：workload-analysis/1 的 WASM 侧）──
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const WL_DIR = path.join(repoRoot, 'corpus', 'workload');
+const wlCases = [];
+for (const line of readFileSync(path.join(WL_DIR, 'cases.jsonl'), 'utf8').split('\n')) {
+  if (line.trim()) wlCases.push(JSON.parse(line));
+}
+const wlExpected = {};
+for (const line of readFileSync(path.join(WL_DIR, 'expected.jsonl'), 'utf8').split('\n')) {
+  if (line.trim()) {
+    const row = JSON.parse(line);
+    wlExpected[row.id] = row.expected;
+  }
+}
+for (const c of wlCases) {
+  test(`workload corpus replay: ${c.id}`, () => {
+    const engine = new Engine(c.dialect, null, null);
+    const actual = engine.workload_text(c.input);
+    assert.equal(actual, wlExpected[c.id], `workload case ${c.id} 与冻结期望不一致`);
+  });
+}

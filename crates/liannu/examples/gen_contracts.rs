@@ -28,6 +28,10 @@ fn schema_for<T: schemars::JsonSchema>() -> Schema {
 
 fn main() {
     write_schema("report", &schema_for::<liannu::Report>());
+    write_schema(
+        "workload",
+        &schema_for::<liannu::workload::WorkloadReport>(),
+    );
     write_schema("policy", &schema_for::<liannu::PolicyDoc>());
     write_schema("analysis", &schema_for::<liannu::Analysis>());
     write_schema(

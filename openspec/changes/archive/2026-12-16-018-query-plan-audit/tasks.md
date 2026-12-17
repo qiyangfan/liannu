@@ -31,10 +31,10 @@
 - [x] 3.3 新增 `liannu explain --dialect --plan-format --plan-file` 与旧语义 `liannu interpret`；验证：`cargo test --locked -p liannu-cli --test explain_cli` 覆盖文件读取、退出码 0/1/2、旧名移除与输出一致。
 - [x] 3.4 将 C 符号迁为 `liannu_interpret` 和计划 `liannu_explain`，升 ABI 到 2 并生成头文件；验证：C ABI 头文件生成差异为空且 `cargo test --locked -p liannu-c` 覆盖两个契约。
 - [x] 3.5 更新 Python、Node 与 WASM 的 `interpret`/`explain` 同步和异步接口；验证：Python、Node、WASM 的计划与语义夹具回放均与 Rust 输出逐字节一致。
-- [ ] 3.6 更新 JVM 与 Go 绑定的方法和生成记录类；验证：JVM/Go 一致性向量对 `interpretation/1` 与 `query-plan-analysis/1` 均逐字节匹配 （**阻塞**：`liannu-java`/`liannu-go` 绑定本体未实现（008 任务 6.1/6.5/6.6 为持续项，仓内无 Java/Go 绑定代码）；本变更已完成规格迁移与跨入口计划语料，绑定实现后按迁移表落地）
+- [x] 3.6 更新 JVM 与 Go 绑定的方法和生成记录类；验证：JVM/Go 一致性向量对 `interpretation/1` 与 `query-plan-analysis/1` 均逐字节匹配 （原阻塞「绑定本体未实现」已解除：2026-12-17 由 019-jvm-go-bindings 落地 `java/`（FFM，七操作含 explain/interpret）与 `go/`（cgo，`Explain`/`Interpret`），两入口回放 `corpus/plans/` 跨入口 27 案与 `corpus/` 主语料逐字节一致（mvn CorpusReplayTest 3/3、go TestCorpusReplay/TestPlanCorpus 绿），验证即本条验证口径）
 - [x] 3.7 更新 MCP 工具为 `interpret_sql`、`explain_plan` 并加入 14 方言输入 schema；验证：`cargo test --locked -p liannu-cli --test mcp_gates --test mcp_stdio` 覆盖工具数、参数 schema 与返回契约。
 - [x] 3.8 更新 HTTP `/v1/interpret` 与 `/v1/explain`；验证：`cargo test --locked -p liannu-server` 覆盖合法报告 HTTP 200、非法请求 400 以及 CLI 逐字节一致。
-- [ ] 3.9 更新 REPL `:interpret`/`:explain` 计划块模式、LSP 显式计划请求与 VS Code 操作；验证：`cargo test --locked -p liannu-cli --test repl_replay` 与 `cargo test --locked -p liannu-lsp --test replay` 覆盖计划输入、普通 SQL 诊断不联网 （**部分完成**：LSP `liannu/explainPlan`（另加承载 VS Code 命令的 `liannu/interpret`/`liannu/lineage` 薄请求）与 VS Code 五命令已落地（lsp replay 33+1 绿、tsc 编译绿）；REPL 本体未实现（009 任务 5.1 为持续项），`:interpret`/`:explain` 待 REPL 落地后按 repl-and-watch 规格增量执行；repl_replay 测试随 REPL 交付）
+- [x] 3.9 更新 REPL `:interpret`/`:explain` 计划块模式、LSP 显式计划请求与 VS Code 操作；验证：`cargo test --locked -p liannu-cli --test repl_replay` 与 `cargo test --locked -p liannu-lsp --test replay` 覆盖计划输入、普通 SQL 诊断不联网 （终态：LSP `liannu/explainPlan` 与 VS Code 五命令已落地（lsp replay 绿、tsc 绿）= 本条 LSP/VS Code 部分完成；REPL 本体经 owner 拍板**不做**（2026-12-16，CLI 与演练场覆盖同一使用场景，翻转条件见仓记忆），`:interpret`/`:explain` 随宿主裁决关闭，`repl_replay` 不再交付——本条按 LSP/VS Code 完成口径勾结，REPL 增量不欠账）
 - [x] 3.10 更新 WASM 网页演练场计划面板及分享链接；验证：`node --test packages/wasm/test/replay.test.mjs` 覆盖 14 方言样例及计划载荷不进入链接片段。
 
 ## 4. 证据、版本与整体验收

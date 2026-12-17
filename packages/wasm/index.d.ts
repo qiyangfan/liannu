@@ -2,6 +2,7 @@
 // 手改无效：ts_types_sync 测试会重新生成并逐字节比对。字段可缺省 = 运行时键可缺。
 
 export interface Advisory {
+  fix?: FixDetail | null;
   level: AdvisoryLevel;
   location?: Span | null;
   message: string;
@@ -52,6 +53,11 @@ export type Completeness = 'complete' | 'partial';
 
 export type ComplexityBand = 'low' | 'medium' | 'high';
 
+export interface Decimal {
+  coefficient: number;
+  scale: number;
+}
+
 export interface DefaultPolicyDoc {
   dialect: string;
   policy: PolicyDoc;
@@ -84,6 +90,15 @@ export interface Finding {
 export interface Fingerprint {
   algorithm: string;
   hash: string;
+}
+
+export type FixCategory = 'none' | 'safe' | 'unsafe';
+
+export interface FixDetail {
+  end_byte: number;
+  replacement: string;
+  safety: FixCategory;
+  start_byte: number;
 }
 
 export interface ForeignKey {
@@ -119,6 +134,11 @@ export type FormatReport = {
 export type FunctionMode = 'deny' | 'strict';
 
 export type GuardResult = ExecutePlan | Report;
+
+export interface IdentityGroup {
+  identity: SourceIdentity;
+  liannu_fingerprint?: unknown;
+}
 
 export type IndentStyle = 'space' | 'tab';
 
@@ -199,6 +219,17 @@ export interface Metrics {
 }
 
 export type Newline = 'lf' | 'cr_lf';
+
+export interface ObservedStats {
+  count: Decimal;
+  identity: SourceIdentity;
+  max: Decimal;
+  mean?: Decimal | null;
+  metric_id: string;
+  min: Decimal;
+  sum: Decimal;
+  unit: string;
+}
 
 export type ParamValue = string | number;
 
@@ -307,6 +338,22 @@ export interface ProfileSummary {
   tables: number;
 }
 
+export interface RankedGroup {
+  identity: SourceIdentity;
+  metric_id: string;
+  statistic: string;
+  temporality: string;
+  unit: string;
+  value: Decimal;
+}
+
+export interface RelatedEvidence {
+  association_kind: string;
+  reference_id: string;
+  reference_kind: string;
+  target: SourceIdentity;
+}
+
 export interface Report {
   catalog_digest?: unknown;
   code?: Code | null;
@@ -401,6 +448,12 @@ export interface SlimSemantic {
   severity: SemanticSeverity;
 }
 
+export interface SourceIdentity {
+  namespace: string;
+  native_id: string;
+  scope: Record<string, unknown>;
+}
+
 export type SourceKind = 'table' | 'cte' | 'derived' | 'function' | 'unrecognized';
 
 export interface Span {
@@ -437,4 +490,39 @@ export interface TableRef {
 export type Tier = 'certified' | 'experimental';
 
 export type Verdict = 'PASS' | 'BLOCKED' | 'ERROR';
+
+export interface WorkloadFinding {
+  identity: SourceIdentity;
+  metric_id: string;
+  observed: Decimal;
+  observed_input: boolean;
+  statistic: string;
+  temporality: string;
+  threshold_op: string;
+  threshold_value: Decimal;
+  unit: string;
+}
+
+export interface WorkloadReport {
+  completeness: string[];
+  contract_version: string;
+  dialect: Dialect;
+  findings: WorkloadFinding[];
+  groups: IdentityGroup[];
+  observed_stats: ObservedStats[];
+  ranking?: unknown;
+  record_count: number;
+  related_evidence: RelatedEvidence[];
+  skipped: WorkloadSkip[];
+  status: WorkloadStatus;
+}
+
+export interface WorkloadSkip {
+  identity_namespace?: unknown;
+  identity_native_id?: unknown;
+  metric_id?: unknown;
+  reason: string;
+}
+
+export type WorkloadStatus = 'PASS' | 'BLOCKED' | 'ERROR';
 

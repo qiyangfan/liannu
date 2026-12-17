@@ -111,6 +111,7 @@ fn push(
         location,
         params,
         suggestion,
+        fix: None,
     });
 }
 

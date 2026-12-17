@@ -199,6 +199,10 @@ pub struct StatementModel {
     pub depth: usize,
     /// 审核事实（017 D2；写语句根的形态，查询块形态在 queries[].shape）。
     pub audit: StatementAudit,
+    /// 根查询 DISTINCT 的排序项全部不在选择列表（021；SEM.005 修法草稿的
+    /// 前提条件；只看根查询——修法区间按根层 ORDER BY 子句整段丢弃，
+    /// 子查询/集合运算臂不触发，嵌套场景不给出修法）。
+    pub sem005_drop_order: bool,
 }
 
 // ── 审核形态（017 D2：一次遍历建出，规则只读这份结构）──────────────

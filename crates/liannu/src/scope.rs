@@ -144,6 +144,7 @@ mod tests {
 
     fn base_model(main_name: &str, body: crate::model::BodyKind) -> StatementModel {
         StatementModel {
+            sem005_drop_order: false,
             audit: Default::default(),
             kind: StmtKind::Query,
             queries: vec![crate::model::QueryNode {

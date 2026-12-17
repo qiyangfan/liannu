@@ -139,3 +139,61 @@ npm 的 scope 是包名的一部分且一经发布不可迁移（迁移=弃号�
 - **影响面**：MCP 工具面 11 → 12（`explain_sql` → `interpret_sql`，新增 `explain_plan`）；
   HTTP 新增 `/v1/interpret` 与 `/v1/explain`；LSP 新增 `liannu/explainPlan`（以及承载
   VS Code 命令的 `liannu/interpret` / `liannu/lineage` 薄请求）。
+
+
+## ADR-0083 C 面加式扩展与 c-abi 规格对账（019）
+
+- **决策**：C 接口加式扩展——策略/目录/引擎选项句柄（`liannu_policy_new/free`、
+  `liannu_catalog_new/free`、`liannu_engine_new_options`）与六个带句柄操作变体
+  （`liannu_check_policy`、`liannu_guard_policy`、`liannu_format_engine`、
+  `liannu_analyze_policy`、`liannu_interpret_policy`、`liannu_lineage_policy`）。
+  既有签名零改动，`liannu_abi_version()` 保持 2（加式扩展不升版本；破坏性迁移
+  才升，018 是 1→2 的先例）。guard 不接收目录（内核 guard 无目录参数）；
+  format 不接收策略（排版与策略无关）——008 设计 D2 的函数名按实际内核形状
+  落位（`liannu_lint`/`liannu_dialects`/`liannu_rules` 三个无消费方的函数从
+  接口清单移除，方言/规则清单走 CLI/MCP/绑定渠道）。
+- **规格对账**：c-abi 主规格曾停在 008 时代未实现的富接口（ABI=1、长度前缀
+  输入、上列三个函数）。019 按 018 后的真实接口面改写：NUL 结尾 JSON 输入
+  （与长度前缀语义等价：JSON 控制字符已转义，文本内无裸 NUL）、实际错误码集
+  （0 成功 / 1 无效参数 / 2-4 报告级保留不作失败码 / 5 策略 / 6 内部）。
+- **JSON 字节化**：修法与位置的行列→字节换算只走 engine 字符表（坑册 #27）。
+
+## ADR-0084 liannu-java：FFM、最低 JDK 22（019，落篇 008 D6）
+
+- **FFM（`java.lang.foreign`，JDK 22 正式）**：`Linker.downcallHandle` + 每调用
+  `Arena.ofConfined`；句柄句柄类（Engine/Policy/Catalog）实现 AutoCloseable，
+  close 释放原生句柄，重复 close 无害，已关闭使用抛 `LiannuInputException`。
+  文档与测试带 `--enable-native-access=ALL-UNNAMED`（受限方法显式开启）。
+- **接口面**：七个操作 check/guard/format/analyze/interpret/lineage/explain，
+  一律返回内核原样 JSON 文本（规范序列化只有内核一份）；结构化形态由调用方
+  按契约解析（生成器产出的 `LiannuTypes` 嵌套 record/enum 可直接吃）。
+- **异常层级**：1→`LiannuInputException`、5→`LiannuPolicyException`、6→
+  `LiannuException`（RuntimeException 系；判定/审核本身不因输入内容抛异常）。
+- **类型生成器**：`gen_java_types`（schema 子集 → 单文件嵌套 record/enum；
+  枚举常量名净化 + @JsonProperty 保留原名；oneOf/anyOf 联合 → 原始 JSON Map，
+  多分支联合的分派语义属运行时形态）。产物入库，java_types_sync 守卫逐字节。
+- **主代码零第三方依赖**；测试侧 Jackson + JUnit（test scope）。
+- **分发**：开发/CI 用 `LIANNU_NATIVE_LIB` 指向 target/release 的 cdylib；
+  分平台 jar（`liannu-java-native-<os>-<arch>`）为发布形态，Maven Central 上传
+  需 owner 账号（发布动作不在 019）。实测：JDK 25（Temurin）本机全绿；
+  CI 矩阵 JDK 22/25。FFM 陷阱登记：canonicalLayouts 键名因 JDK 而异
+  （pointer/void*，回退链取用）；返回指针段长度为 0，读前须 reinterpret；
+  MethodHandle 变长调用用 invokeWithArguments（描述符参数个数必须与 C 函数
+  精确一致——差一个参数 FFM 会静默丢弃尾参，排障靠 C 侧日志）。
+
+## ADR-0085 liannu-go：cgo、契约生成结构体、AddCleanup 兜底（019，落篇 008 D7）
+
+- **cgo**：头文件直接 `#include "liannu.h"`（CFLAGS 指向入库头），LDFLAGS 链
+  target/release 的 cdylib；最低 Go 1.24（`runtime.AddCleanup`）。cgo 关闭时
+  `cgone.go`（!cgo build tag）在 init 里给出明确英文提示。
+- **结构体由契约生成**：`gen_go_types`（schema 子集 → struct，字段名 PascalCase
+  + Go 关键字下划线逃逸，json tag 保留原名；可空字段指针 + omitempty；枚举 →
+  命名 string + 常量；联合 → `json.RawMessage`）。产物入库，go_types_sync 守卫。
+- **Raw() 口径**：各操作返回泛型 `Result[T]{raw}`，`Raw()` 为内核原样 JSON
+  （逐字节比较唯一口径），`Decode()` 解析到生成结构体（值相等即可；
+  `json.Marshal` 重新序列化不保证逐字节——Go 标准库转义 < > &）。
+- **资源释放**：显式 Close（mutex 防重入）+ `runtime.AddCleanup` 挂在 Go 包装
+  对象上兜底；Close 调 cleanup.Stop() 解除挂接（否则双重释放）。
+- **错误**：`*Error{Code,Message}`，code ∈ {input, policy, internal} 对齐 C 码。
+- **并发**：句柄不可变；100 goroutine 一致性用例过。Windows cgo（mingw）矩阵
+  首期不进 CI（须知，spec/代码不需改动即可后补）。

@@ -60,6 +60,47 @@ pub enum FixCategory {
     Unsafe,
 }
 
+/// 修法的精确表示（021 autofix）：原文字节区间与替换文本；安全级沿用注册表的
+/// 修正类别。字节偏移由 engine 的字符表从解析器行列换算（坑册 #27：解析器
+/// 只有行列、按字符计），不经过二次字符串搜索。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct FixDetail {
+    /// 替换起点（原文字节偏移，UTF-8 边界对齐）。
+    pub start_byte: u64,
+    /// 替换终点（排他）。
+    pub end_byte: u64,
+    /// 替换文本。
+    pub replacement: String,
+    /// 安全级：safe 默认应用；unsafe 只在报告出现并需显式开启才应用。
+    pub safety: FixCategory,
+}
+
+/// 修法草稿的区间（021；解析侧产出）：解析器行列（1 起、按字符计），
+/// 字节化在 engine 的字符表完成。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftSpan {
+    /// 起点行列 (line, column)，1 起按字符计。
+    pub start: (u64, u64),
+    /// 终点行列（排他），1 起按字符计。
+    pub end: (u64, u64),
+    /// 替换文本。
+    pub replacement: String,
+    /// 安全级。
+    pub safety: FixCategory,
+}
+
+/// 修法草稿（021）：token 级扫描产出（parse/fix_scan），advisory 合并后
+/// 成为 Advisory.fix。解析器无关的纯数据；行列区间未经字节化时 fix 为 None。
+#[derive(Debug, Clone, PartialEq)]
+pub struct FixDraft {
+    pub rule: &'static str,
+    pub statement: usize,
+    pub message: String,
+    pub params: Params,
+    pub suggestion: Option<String>,
+    pub fix: Option<DraftSpan>,
+}
+
 /// 规则元数据（`liannu rules` 导出的就是这份；004 任务 1.3；017 增列完整性依赖）。
 #[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct RuleMetadata {
@@ -90,6 +131,9 @@ pub struct Advisory {
     pub params: Params,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<String>,
+    /// 可自动应用的修法（021；无修法的规则省略该字段）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix: Option<FixDetail>,
 }
 
 /// 依赖缺位的规则逐条列明（不静默跳过；004 任务 1.9；017 D5）。
@@ -2373,6 +2417,7 @@ pub(crate) fn content_scan(sql: &str, statement: usize, out: &mut Vec<Advisory>)
                 suggestion: Some(
                     "Remove the hidden character; it can change how the SQL is parsed.".to_string(),
                 ),
+                fix: None,
             });
         }
         byte_offset += c.len_utf8();
@@ -2393,6 +2438,7 @@ pub(crate) fn content_scan(sql: &str, statement: usize, out: &mut Vec<Advisory>)
                     "Remove the credential; use a secret manager instead of embedding it in SQL."
                         .to_string(),
                 ),
+                fix: None,
             });
         }
     }
@@ -2417,6 +2463,7 @@ pub(crate) fn content_scan(sql: &str, statement: usize, out: &mut Vec<Advisory>)
                 suggestion: Some(
                     "Review the comment instruction; it can alter optimizer behavior.".to_string(),
                 ),
+                fix: None,
             });
         }
     }
@@ -2426,6 +2473,7 @@ pub(crate) fn content_scan(sql: &str, statement: usize, out: &mut Vec<Advisory>)
 /// 语义包（SEM）由 003 的归属表承载（check 的语义问题项按编号并入审核结果）。
 /// 性能包（PERF）读一次解析的审核形态与画像（017 D2）；profile 由引擎在同一次
 /// 分析里算好传入，审核自身不重复解析。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_advisories(
     sql: &str,
     dialect: crate::dialect::Dialect,
@@ -2434,6 +2482,7 @@ pub(crate) fn run_advisories(
     catalog: Option<&Catalog>,
     options: &AdvisoryOptions,
     profile: &crate::profile::Profile,
+    drafts: &[Advisory],
 ) -> AdvisoryReport {
     let mut report = AdvisoryReport {
         contract_version: "advisory/1",
@@ -2454,7 +2503,8 @@ pub(crate) fn run_advisories(
             });
             continue;
         }
-        // 语义包的检查由 003 交付（归属表承载）；这里并入其结果
+        // 语义包的检查由 003 交付（归属表承载）；这里并入其结果。
+        // SEM.005 走修法草稿通道（021；token 级定位在 parse/fix_scan）。
         if meta.pack == RulePack::Sem {
             for finding in semantic {
                 if finding.rule == meta.id {
@@ -2466,9 +2516,11 @@ pub(crate) fn run_advisories(
                         location: finding.location,
                         params: finding.params.clone(),
                         suggestion: finding.suggestion.clone(),
+                        fix: None,
                     });
                 }
             }
+            merge_drafts(drafts, meta, options, &mut report.advisories);
             continue;
         }
         match meta.pack {
@@ -2496,6 +2548,11 @@ pub(crate) fn run_advisories(
                 };
                 perf::run_rule(meta, &ctx, &mut report.advisories, &mut skipped);
             }
+            // 风格包目前只有 STY.013 有检测实现（021 修法草稿通道）；其余编号
+            // 保持注册表口径（docs/rules.md），无实现即不命中，与既有行为一致。
+            RulePack::Sty => {
+                merge_drafts(drafts, meta, options, &mut report.advisories);
+            }
             _ => {}
         }
     }
@@ -2517,4 +2574,22 @@ pub(crate) fn run_advisories(
         .skipped_rules
         .sort_by(|a, b| a.rule.cmp(b.rule).then(a.missing.cmp(b.missing)));
     report
+}
+
+/// 并入与规则编号相同的修法草稿（021）：级别按策略调整；草稿由解析侧产出，
+/// 未经目录依赖与完整性门槛（STY.013/SEM.005 都不依赖目录）。
+fn merge_drafts(
+    drafts: &[Advisory],
+    meta: &RuleMetadata,
+    options: &AdvisoryOptions,
+    out: &mut Vec<Advisory>,
+) {
+    for draft in drafts {
+        if draft.rule != meta.id {
+            continue;
+        }
+        let mut merged = draft.clone();
+        merged.level = options.level_of(meta);
+        out.push(merged);
+    }
 }

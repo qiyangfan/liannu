@@ -94,6 +94,14 @@ class Engine:
         p = policy or Policy({}, dialect=self._dialect)
         return _json.loads(self._inner.interpret(sql, p._inner, catalog))
 
+    def workload(self, input: dict[str, Any] | str) -> dict[str, Any]:
+        """工作负载分析（019；契约 ``workload-analysis/1``）。
+
+        ``input`` 是规范化工作负载输入（dialect / observations / policy）；
+        不连接数据库——只分析调用方导入的执行样本与聚合观测。
+        """
+        return _json.loads(self._inner.workload(input))
+
     def explain(self, plan_input: dict[str, Any] | str) -> dict[str, Any]:
         """查询计划分析（018；契约 ``query-plan-analysis/1``）。
 

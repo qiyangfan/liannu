@@ -28,6 +28,10 @@ fn main() {
         | liannu_cli::Command::Catalog { sql_file, .. } => {
             sql_file.is_none() && !std::io::stdin().is_terminal()
         }
+        // 工作负载输入（019）：JSON 信封从文件或标准输入读取。
+        liannu_cli::Command::Workload { file, .. } => {
+            file.is_none() && !std::io::stdin().is_terminal()
+        }
         _ => false,
     };
     let mut stdin = String::new();

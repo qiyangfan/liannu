@@ -14,6 +14,7 @@
 | 格式化（format） | 1 | 见 005 ADR-0028 |
 | 解释（interpretation） | 1 | 见 003 ADR-0018；018 由旧 `explain/1` 迁移改名（ADR-0081） |
 | 计划分析（query-plan-analysis） | 1 | 见 018 ADR-0080 |
+| 工作负载分析（workload-analysis） | 1 | 见 019 ADR-0086 |
 | 审核（advisory） | 1 | 见 004 ADR-0021 |
 
 ## 兼容规则
@@ -55,3 +56,23 @@
 第 1 代（kongming packages/liannu 0.2.0）的 `(passed, reason)` 到 2.0 的三态对照表：
 passed=true 且 reason 为空 → PASS；reason 以 BLOCKED/EMPTY 开头 → BLOCKED；
 reason 以 PARSE_ERROR/DEPTH_EXCEEDED 开头 → ERROR。`dialect_tier` 字段保留。
+
+## 019：JVM / Go 绑定与 C 面加式扩展
+
+- C 接口（ABI 版本 2）加式扩展：策略/目录/引擎选项句柄与六个带句柄操作变体
+  （见 ADR-0083）；既有函数签名零改动，加式扩展不升 ABI 版本。
+- JVM 绑定 `liannu-java`（FFM，最低 JDK 22，无预览特性）；Go 绑定 `liannu-go`
+  （cgo，最低 Go 1.24）。两入口跑同一份语料（`corpus/` + `corpus/plans/` 跨入口
+  案 + `corpus/workload/`），输出与冻结期望逐字节一致。
+- 类型声明由契约生成（`gen_java_types`/`gen_go_types`，产物入库，同步守卫逐字节）。
+
+## 019：工作负载分析（workload-analysis/1）
+
+- 独立契约版本：`workload-analysis/1`（ADR-0086），与引擎发布版本、产品包版本
+  相互独立；字段语义在同一契约下稳定，新增可选字段/跳过原因码为次版本演进。
+- 十契约入口（Rust/C/Python/Node/WASM/JVM/Go/CLI/MCP/HTTP）对同一规范化输入
+  产生与 `corpus/workload/` 冻结期望逐字节相同的规范报告 JSON；CLI 退出码
+  0（PASS）/ 1（BLOCKED 需复核）/ 2（输入或用法错误）。
+- 宿主采集开关默认关闭，属宿主面不属核心契约：开关默认值、适配器交接方式的
+  变化不改变报告契约版本。
+

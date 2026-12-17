@@ -80,6 +80,27 @@ impl PyEngine {
 
     /// 查询计划分析（018）：计划输入信封（JSON 文本或 dict）→
     /// `query-plan-analysis/1` 规范 JSON 文本；BLOCKED/ERROR 是正常结果。
+    /// 工作负载分析（019）：规范化输入 JSON → `workload-analysis/1` 规范 JSON。
+    fn workload(&self, py: Python<'_>, input: &Bound<'_, PyAny>) -> PyResult<String> {
+        let json_mod = py.import("json")?;
+        let dumped = json_mod
+            .call_method1("dumps", (input,))
+            .map_err(|_| InputError::new_err("workload input is not JSON serializable"))?;
+        let dumped_str = dumped
+            .str()
+            .map_err(|_| InputError::new_err("workload input is not JSON serializable"))?;
+        let text: std::borrow::Cow<'_, str> = dumped_str.to_cow()?;
+        let parsed =
+            liannu::workload::parse_input(&text, &liannu::workload::WorkloadOptions::default())
+                .map_err(|e| InputError::new_err(format!("workload input is not valid: {e}")))?;
+        py.detach(|| {
+            let report = liannu::workload::analyze(&parsed, &|sql, dialect| {
+                self.inner.sql_fingerprint(dialect, sql)
+            });
+            Ok(report.to_canonical_json())
+        })
+    }
+
     fn explain(&self, py: Python<'_>, plan_input: &Bound<'_, PyAny>) -> PyResult<String> {
         let json_mod = py.import("json")?;
         let dumped = json_mod

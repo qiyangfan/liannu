@@ -217,6 +217,13 @@ pub struct ExplainPlanParams {
     pub payload: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WorkloadParams {
+    /// Normalized workload input JSON (dialect / observations / policy). The
+    /// server analyzes imported data only; it never connects to databases.
+    pub input: String,
+}
+
 // ---------- 服务端（工具路由 + ServerHandler 同体生成） ----------
 
 #[tool_router]
@@ -373,6 +380,32 @@ impl McpServer {
             }
         };
         structured_result(summary, json)
+    }
+
+    #[tool(
+        description = "Workload analysis (workload-analysis/1) on caller-imported execution samples and aggregate observations; the server never connects to databases."
+    )]
+    fn workload_analyze(
+        &self,
+        Parameters(p): Parameters<WorkloadParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let parsed = try_tool!(liannu::workload::parse_input(
+            &p.input,
+            &liannu::workload::WorkloadOptions::default()
+        )
+        .map_err(|e| tool_error_result(format!("invalid workload input: {e}"))));
+        let engine = try_tool!(liannu::Engine::new(
+            parsed.dialect,
+            liannu::EngineOptions::default()
+        )
+        .map_err(|e| tool_error_result(format!("engine error: {}", e.message))));
+        let report = liannu::workload::analyze(&parsed, &|sql, dialect| {
+            engine.sql_fingerprint(dialect, sql)
+        });
+        let text = report.to_canonical_json();
+        let summary = format!("workload analysis: {:?}", report.status);
+        structured_result(summary, text)
     }
 
     #[tool(description = "Column-level lineage output (edges, mermaid diagram).")]

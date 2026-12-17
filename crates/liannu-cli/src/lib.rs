@@ -71,6 +71,44 @@ pub enum Command {
         #[arg(long)]
         max_length: Option<usize>,
     },
+    /// 自动修正（021）：把审核问题项携带的修法应用回文件。缺省只报告不改
+    /// 文件；`--fix` 只应用安全修法并写回；`--unsafe` 才应用不安全修法；
+    /// `--fix-dry-run` 只输出改动差异。文件读写只在 CLI 边界。
+    Fix {
+        /// 方言（必填）。
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// SQL 文件（可多次给定）。
+        #[arg(long)]
+        file: Vec<String>,
+        /// 策略 JSON 文件；省略时只用方言默认清单。
+        #[arg(long)]
+        policy_file: Option<String>,
+        /// 应用不安全修法（会改变执行结果）。
+        #[arg(long)]
+        unsafe_fixes: bool,
+        /// 只输出改动差异，不写文件。
+        #[arg(long)]
+        fix_dry_run: bool,
+        /// 实际写回发生了变化的文件。
+        #[arg(long)]
+        fix: bool,
+        #[arg(long)]
+        max_depth: Option<u32>,
+        #[arg(long)]
+        max_length: Option<usize>,
+    },
+    /// 工作负载分析（019）：分析调用方导入的执行样本与聚合观测（JSON 文件
+    /// 或标准输入）。不连接数据库；`--collect` 的采集开关默认关闭，开启但
+    /// 无已配置适配器时返回稳定配置错误。退出码：PASS 0 / BLOCKED 1 / 错误 2。
+    Workload {
+        /// 规范化工作负载输入 JSON 文件；省略时从标准输入读取。
+        #[arg(long)]
+        file: Option<String>,
+        /// 宿主采集开关（默认关闭；开启需要已配置的外部适配器）。
+        #[arg(long)]
+        collect: bool,
+    },
     /// 策略子命令：导出方言默认清单、校验策略文档。
     Policy {
         #[command(subcommand)]
@@ -453,6 +491,30 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             err,
         ),
         Command::Config { config, show } => run_config(config.clone(), *show, out, err),
+        Command::Workload { file, collect } => {
+            run_workload(file.as_deref(), *collect, &input.stdin, out, err)
+        }
+        Command::Fix {
+            dialect,
+            file,
+            policy_file,
+            unsafe_fixes,
+            fix_dry_run,
+            fix,
+            max_depth,
+            max_length,
+        } => run_fix(
+            dialect.to_dialect(),
+            file,
+            policy_file.as_deref(),
+            *unsafe_fixes,
+            *fix_dry_run,
+            *fix,
+            *max_depth,
+            *max_length,
+            out,
+            err,
+        ),
         Command::Format {
             dialect,
             sql_file,
@@ -673,6 +735,145 @@ fn format_mapper_text(report: &liannu::MapperReport, paths: &[String]) -> String
         }
     }
     s
+}
+
+/// 自动修正（021）：逐文件读入 → 内核 `apply_fixes` → 按旗标输出差异或
+/// 写回；只写发生了变化的文件。退出码：成功 0；用法或读盘失败 2。
+/// 工作负载分析（019）：读取规范化输入 → 内核 parse_input/analyze →
+/// 规范 JSON 输出；退出码按状态三态。采集开关默认关闭（规格：宿主控制）。
+fn run_workload(
+    file: Option<&str>,
+    collect: bool,
+    stdin: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    if collect {
+        // 规格「启用但未配置适配器时失败关闭」：稳定配置错误，不尝试连接。
+        let _ = writeln!(
+            err,
+            "error: workload collection requires a configured external adapter; \
+             the collection switch is disabled by default"
+        );
+        return 2;
+    }
+    let raw = match file {
+        Some(path) => match std::fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read {path}: {e}");
+                return 2;
+            }
+        },
+        _ => stdin.to_string(),
+    };
+    if raw.trim().is_empty() {
+        let _ = writeln!(err, "error: no workload input (pass --file or stdin)");
+        return 2;
+    }
+    let options = liannu::workload::WorkloadOptions::default();
+    let input = match liannu::workload::parse_input(&raw, &options) {
+        Ok(i) => i,
+        Err(e) => {
+            let _ = writeln!(err, "error: {}", e);
+            return 2;
+        }
+    };
+    let engine = match build_engine(input.dialect, None, None, err) {
+        Ok(e) => e,
+        Err(code) => return code,
+    };
+    let report =
+        liannu::workload::analyze(&input, &|sql, dialect| engine.sql_fingerprint(dialect, sql));
+    let _ = writeln!(out, "{}", report.to_canonical_json());
+    match report.status {
+        liannu::workload::WorkloadStatus::Pass => 0,
+        liannu::workload::WorkloadStatus::Blocked => 1,
+        liannu::workload::WorkloadStatus::Error => 2,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_fix(
+    dialect: Dialect,
+    files: &[String],
+    policy_file: Option<&str>,
+    unsafe_fixes: bool,
+    dry_run: bool,
+    write: bool,
+    max_depth: Option<u32>,
+    max_length: Option<usize>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    if files.is_empty() {
+        let _ = writeln!(err, "error: no input files (pass --file)");
+        return 2;
+    }
+    let engine = match build_engine(dialect, max_depth, max_length, err) {
+        Ok(e) => e,
+        Err(code) => return code,
+    };
+    let policy = match load_policy_file(&policy_file.map(str::to_string), dialect, err) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    for path in files {
+        let original = match std::fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read {path}: {e}");
+                return 2;
+            }
+        };
+        let outcome = liannu::autofix::apply_fixes(&engine, &policy, &original, unsafe_fixes);
+        if outcome.changed {
+            if dry_run {
+                // 最小统一 diff：整文件原/新（fix 面向语句文本，行数少）。
+                let _ = writeln!(out, "--- {path}");
+                let _ = writeln!(out, "+++ {path}");
+                for line in original.lines() {
+                    let _ = writeln!(out, "-{line}");
+                }
+                for line in outcome.text.lines() {
+                    let _ = writeln!(out, "+{line}");
+                }
+            } else if write && std::fs::write(path, &outcome.text).is_err() {
+                let _ = writeln!(err, "error: cannot write {path}");
+                return 2;
+            }
+        }
+        let _ = writeln!(
+            out,
+            "{path}: applied={} rolled_back={} abandoned={} skipped_unsafe={}",
+            outcome.applied.len(),
+            outcome.rolled_back.len(),
+            outcome.abandoned.len(),
+            outcome.skipped_unsafe.len(),
+        );
+        for rb in &outcome.rolled_back {
+            let _ = writeln!(
+                out,
+                "  rolled back {}: {} ({})",
+                rb.statement,
+                rb.rules.join("+"),
+                rb.reason
+            );
+        }
+        for ab in &outcome.abandoned {
+            let _ = writeln!(
+                out,
+                "  abandoned {}: {} ({})",
+                ab.statement,
+                ab.rules.join("+"),
+                ab.reason
+            );
+        }
+        for su in &outcome.skipped_unsafe {
+            let _ = writeln!(out, "  {} needs --unsafe", su.rule);
+        }
+    }
+    0
 }
 
 #[allow(clippy::too_many_arguments)]

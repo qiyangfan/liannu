@@ -1,0 +1,8 @@
+{"id":"sty013-safe","dialect":"postgres","sql":"SELECT COUNT(1) FROM orders","include_unsafe":false}
+{"id":"sty013-whitespace","dialect":"postgres","sql":"SELECT\n  COUNT( 1 )\nFROM orders","include_unsafe":false}
+{"id":"sem005-default-skip","dialect":"postgres","sql":"SELECT DISTINCT a FROM t ORDER BY b","include_unsafe":false}
+{"id":"sem005-unsafe-applied","dialect":"postgres","sql":"SELECT DISTINCT a FROM t ORDER BY b","include_unsafe":true}
+{"id":"multi-statement","dialect":"postgres","sql":"SELECT 1; SELECT COUNT(1) FROM orders; SELECT 2","include_unsafe":false}
+{"id":"string-literal-not-a-fix","dialect":"postgres","sql":"SELECT 'COUNT(1)' FROM orders","include_unsafe":false}
+{"id":"already-fixed-idempotent","dialect":"postgres","sql":"SELECT COUNT(*) FROM orders","include_unsafe":false}
+{"id":"nothing-to-fix","dialect":"postgres","sql":"SELECT 1","include_unsafe":false}

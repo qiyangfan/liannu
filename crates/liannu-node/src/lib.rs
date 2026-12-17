@@ -215,6 +215,33 @@ impl Engine {
         canonical_to_value(&self.interpret_text(sql, policy, catalog)?)
     }
 
+    /// 工作负载分析（019）：规范化输入 JSON → `workload-analysis/1` 规范 JSON 文本。
+    #[napi(js_name = "workload_text")]
+    pub fn workload_text(&self, input: serde_json::Value) -> Result<String, ErrorCode> {
+        let text = if input.is_null() {
+            return Err(liannu_error("input", "workload input is required"));
+        } else if let serde_json::Value::String(text) = &input {
+            text.clone()
+        } else {
+            serde_json::to_string(&input).map_err(|e| {
+                liannu_error("input", format!("workload input is not serializable: {e}"))
+            })?
+        };
+        let parsed =
+            liannu::workload::parse_input(&text, &liannu::workload::WorkloadOptions::default())
+                .map_err(|e| liannu_error("input", format!("workload input is not valid: {e}")))?;
+        let report = liannu::workload::analyze(&parsed, &|sql, dialect| {
+            self.inner.sql_fingerprint(dialect, sql)
+        });
+        Ok(report.to_canonical_json())
+    }
+
+    /// 工作负载分析：JS 对象。
+    #[napi]
+    pub fn workload(&self, input: serde_json::Value) -> Result<serde_json::Value, ErrorCode> {
+        canonical_to_value(&self.workload_text(input)?)
+    }
+
     /// 查询计划分析（018）：计划输入信封（JSON 文本或 JS 对象）→
     /// `query-plan-analysis/1` 规范 JSON 文本；BLOCKED/ERROR 是正常结果。
     #[napi(js_name = "explain_text")]

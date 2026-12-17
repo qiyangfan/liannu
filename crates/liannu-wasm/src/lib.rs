@@ -189,6 +189,32 @@ impl LiannuEngine {
     /// 查询计划分析（018）：计划输入信封（JSON 文本或 JS 对象）→
     /// `query-plan-analysis/1` 规范 JSON 文本。状态 BLOCKED/ERROR 是正常结果
     /// （不抛异常——状态在报告里）。
+    /// 工作负载分析（019）：规范化输入 JSON → `workload-analysis/1` 规范 JSON。
+    pub fn workload_text(&self, input: &JsValue) -> Result<String, js_sys::Error> {
+        let text = if input.is_string() {
+            input.as_string().expect("is_string checked")
+        } else {
+            serde_wasm_bindgen::from_value::<serde_json::Value>(input.clone())
+                .map_err(|e| {
+                    liannu_error("input", &format!("workload input is not serializable: {e}"))
+                })?
+                .to_string()
+        };
+        let parsed =
+            liannu::workload::parse_input(&text, &liannu::workload::WorkloadOptions::default())
+                .map_err(|e| {
+                    liannu_error("input", &format!("workload input is not valid: {}", e))
+                })?;
+        let report = liannu::workload::analyze(&parsed, &|sql, dialect| {
+            self.inner.sql_fingerprint(dialect, sql)
+        });
+        Ok(report.to_canonical_json())
+    }
+
+    pub fn workload(&self, input: &JsValue) -> Result<JsValue, js_sys::Error> {
+        canonical_to_js(&self.workload_text(input)?)
+    }
+
     pub fn explain_text(&self, plan_input: &JsValue) -> Result<String, js_sys::Error> {
         let input: liannu::explain::PlanInput = if plan_input.is_string() {
             let text = plan_input.as_string().expect("is_string checked");

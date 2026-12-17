@@ -74,6 +74,26 @@ impl Engine {
     }
 
     /// 判定：SQL 文本能引起的一切结果都在 `Report` 里，不返回 `Result`。
+    /// SQL 结构指纹（019 workload）：`liannu-fingerprint/1` 哈希；解析失败或
+    /// 超限返回 None（不抛异常——调用方按缺失处理）。供工作负载分析注入使用。
+    pub fn sql_fingerprint(&self, dialect: Dialect, sql: &str) -> Option<String> {
+        let limits = crate::parse::gate::Limits {
+            max_length: self.limits.max_length,
+            max_depth: self.limits.max_depth,
+        };
+        let parsed = crate::parse::gate::parse_gate(sql, dialect, &limits);
+        if !parsed.findings.is_empty() {
+            return None;
+        }
+        let stmts: Vec<sqlparser::ast::Statement> =
+            parsed.statements.iter().map(|(s, _)| s.clone()).collect();
+        if stmts.is_empty() {
+            return None;
+        }
+        let profile = crate::profile::profile(&stmts, sql);
+        Some(profile.fingerprint.hash)
+    }
+
     pub fn check(&self, sql: &str, policy: &Policy) -> Report {
         self.check_with_catalog(sql, policy, None)
     }
@@ -276,6 +296,40 @@ impl Engine {
             crate::lineage::lineage(&section, &outputs)
         };
         let profile = crate::profile::profile(&stmts, sql);
+        // 修法草稿（021 autofix）：token 级扫描给出行列区间，字节化用与位置
+        // 回填同一张字符表；字节化不了的草稿不给修法（advisory 照常出现）。
+        let char_map = CharMap::new(sql);
+        // 修法草稿 → 预构建审核项（字节化在此完成；级别由 advisory 合并时按
+        // 策略覆盖）。字节化不了的草稿不带修法，问题项照常出现。
+        let drafts: Vec<crate::advisory::Advisory> =
+            crate::parse::fix_scan::scan(&crate::parse::tokenize_sql(self.dialect, sql), &models)
+                .into_iter()
+                .map(|mut d| {
+                    let fix = d.fix.take().and_then(|f| {
+                        let start = char_map.offset(f.start.0 as usize, f.start.1 as usize);
+                        let end = char_map.offset(f.end.0 as usize, f.end.1 as usize);
+                        match (start, end) {
+                            (Some(s), Some(e)) if s <= e => Some(crate::advisory::FixDetail {
+                                start_byte: s as u64,
+                                end_byte: e as u64,
+                                replacement: f.replacement,
+                                safety: f.safety,
+                            }),
+                            _ => None,
+                        }
+                    });
+                    crate::advisory::Advisory {
+                        rule: d.rule,
+                        level: crate::advisory::AdvisoryLevel::Hint,
+                        message: d.message,
+                        statement: d.statement,
+                        location: None,
+                        params: d.params,
+                        suggestion: d.suggestion,
+                        fix,
+                    }
+                })
+                .collect();
         let mut advisory_report = crate::advisory::run_advisories(
             sql,
             self.dialect,
@@ -284,10 +338,10 @@ impl Engine {
             catalog,
             advisory_options,
             &profile,
+            &drafts,
         );
         // 位置回填：语义问题项、审核问题项与归属表的 span 同样按输入文本换算——
         // offset 不得输出假 0（评审发现 C-P2-2/D-6）；换算不了的位置整段省略
-        let char_map = CharMap::new(sql);
         for advisory in &mut advisory_report.advisories {
             if let Some(span) = &mut advisory.location {
                 if !char_map.apply(span) {

@@ -194,3 +194,25 @@ def test_interpret_returns_interpretation_contract():
     assert any(f["code"] == "FORBIDDEN_FUNC" for f in report["findings"])
     # 旧语义 explain 方法已删除（破坏性迁移不保留别名）。
     assert not hasattr(engine, "explain_sql")
+
+
+# ── 工作负载语料回放（019：workload-analysis/1 十入口的 Python 侧）──
+
+WORKLOAD_CASES = []
+with open(ROOT / "corpus" / "workload" / "cases.jsonl", encoding="utf-8") as f:
+    for line in f:
+        if line.strip():
+            WORKLOAD_CASES.append(json.loads(line))
+WORKLOAD_EXPECTED = {}
+with open(ROOT / "corpus" / "workload" / "expected.jsonl", encoding="utf-8") as f:
+    for line in f:
+        if line.strip():
+            row = json.loads(line)
+            WORKLOAD_EXPECTED[row["id"]] = row["expected"]
+
+
+@pytest.mark.parametrize("case", WORKLOAD_CASES, ids=lambda c: c["id"])
+def test_workload_corpus_replay(case):
+    engine = liannu.Engine(case["dialect"])
+    actual = engine.workload(json.loads(case["input"]))
+    assert canonical(actual) == WORKLOAD_EXPECTED[case["id"]]

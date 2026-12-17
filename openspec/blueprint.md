@@ -3,6 +3,14 @@
 > 这份蓝图回答四个问题：连弩是什么、做全之后长什么样、由哪些变更组成、别人五分钟能看到什么。
 > 各项能力的细节在 `changes/` 里对应的变更；本文只管全景与它们之间的关系。
 > 写于 2026-12-12。全部变更一次立项完毕，不分批次；变更之间只有依赖关系，没有先后批次。
+>
+> **2026-12-17 状态更新**：定位演进为「AI 应用数据访问分析内核」（SQL 仍是主干与当前唯一
+> 已实现的分析模型），决策见 ADR-0087；多模型路线见第 15 节。实现快照：核心 14 方言、
+> 217 条规则、十契约入口全部落地；018 查询计划分析（`query-plan-analysis/1`）与 019
+> 工作负载分析（`workload-analysis/1`，SQL-only）已实现并在十入口逐字节回放；jvm/go 绑定
+> 已实现（第 8 节表格中的交付形态与渠道仍按规划态阅读）。宿主采集默认关闭：原生采集由
+> 外部适配层负责，核心零 IO 不变。原第 5 节 11 变更之外，018–021 与 020 路线为后续增补
+> 立项（`changes/` 内按日期命名）。
 
 ## 1. 一句话
 
@@ -280,6 +288,48 @@ PostgreSQL（官方裁定）：合法只读写法 214 条，解析器可解析 2
 
 ## 14. 对外动作
 
-全部变更仍是规划态：未建仓、未提交、未推送、未发布。建远程仓库、推送、发布到 crates.io /
-PyPI / npm / Maven Central、上架 VS Code Marketplace 与 MCP 注册表，每一步都是对外动作，执行前
-需要 owner 明确授权；完整清单是十八个，顺序见 `011/design.md` D3。
+对外动作每一步都需要 owner 明确授权后执行（原 011/design.md D3 的十八项清单）。
+截至 2026-12-17 的状态：仓库已建并推送 GitHub（收官提交经 owner 授权推送）；
+2.x 各 crate 已上架 crates.io、PyPI、npm 与 MCP 官方注册表；后续版本（含 3.0.0）
+的发布由 owner 逐次拍板，本蓝图不预设版本号或日期。
+
+## 15. 多模型数据访问路线（020；2026-12-17 增补）
+
+定位（ADR-0087）：AI 应用数据访问分析内核。SQL 是主干与当前唯一已实现的分析模型；
+非 SQL 模型按独立契约增量进入——模型之间共享的仅限语义完全一致的外壳（来源身份、
+证据类别、时间窗、采样完整度、明确单位），请求树、计划算子与风险事实一律不统一。
+**路线等级表达价值与边界，不是开发批次、时间表或版本号。**
+
+| 等级 | 范围 | 含义 |
+| --- | --- | --- |
+| 基线（已实现） | 14 种 SQL 方言 + 018 计划分析 + 019 工作负载（SQL-only） | 以现有注册表与各变更实现状态为准 |
+| P1 | MongoDB 文档/聚合管道、Elasticsearch Query DSL | 独立引擎方向：请求结构与计划/运行证据可区分，两者互不共用 |
+| P2 | Redis/Valkey 命令与缓存观测；向量检索（Qdrant/Milvus/Weaviate/Chroma） | 独立邻接路线；向量先逐产品选定契约（含 recall/相关性基准） |
+| P3 | 图（Cypher/nGQL）、宽列（CQL/HBase）、其他文档/搜索、专有时序语言 | 候选；不套用 SQL 的「索引未命中/全表扫描」规则 |
+| 范围外 | 消息队列、注册/配置/协调、通用 JDBC、SaaS 业务连接器 | 不是数据访问分析：投递/积压、控制面状态、第三方数据访问都不是内核职责 |
+
+### 15.1 截图 103 卡片全量映射（2026-12-16 盘点；状态针对连弩路线，非任何厂商承诺）
+
+| 截图类别（项数） | 完整卡片 | 分析模型 | 路线状态 |
+| --- | --- | --- | --- |
+| 关系型数据库（16） | MySQL、PostgreSQL、SQL Server、Oracle、MariaDB、Firebird、CockroachDB、DB2、Informix、JDBCX、Cloud Spanner、IRIS、InterSystems Caché、Custom (MySQL)、Dolt、Custom (PostgreSQL) | SQL | MySQL/PostgreSQL/SQL Server/Oracle = 现有方言（基线）；其余 SQL 产品逐项评估（候选）；Spanner 按 GoogleSQL/PostgreSQL 两模式分评；IRIS/Caché 的对象/Globals API 不由 SQL 覆盖；**JDBCX 与两个 Custom 卡 = 连接模板，不是引擎** |
+| 数仓分析（25） | Apache Cloudberry、ClickHouse、Databend、Databricks SQL、SAP HANA、Teradata、Vertica、Exasol、Doris、SelectDB、StarRocks、Redshift、Snowflake、Trino、PrestoSQL、Hive、Apache Kyuubi、Apache Impala、Apache Spark、Dremio、BigQuery、Kylin、Apache Ignite、Salesforce、Apache Phoenix | SQL | ClickHouse/Databricks SQL/Teradata/Redshift/Snowflake/Hive/Spark/BigQuery = 现有方言（基线）；其余 SQL 引擎逐产品评估（候选）；**Kyuubi = SQL 网关，按底层引擎分析**；Phoenix = HBase SQL 层；SelectDB 按 Doris 内核+云服务分评；Ignite 的 SQL 与 key-value API 不合并；**Salesforce = SaaS 连接器，范围外** |
+| 国产数据库（22） | OpenTenBase、TiDB、OceanBase、GoldenDB、TDSQL、PolarDB (MySQL)、GreatSQL、GBase、openGauss、GaussDB、KWDB、KingbaseES、HighGo、UXDB、YashanDB、Vastbase、Dameng、Inceptor、ArgoDB、SUNDB、OSCAR、XuguDB | SQL | 全部为 SQL 产品/模式评估候选；不按「国产数据库」共用 AST；OceanBase/TDSQL/GBase 等先定子产品与兼容模式；TiDB 的 EXPLAIN 与 MySQL 有差异；KWDB 按时序/关系 API 再判定 |
+| 轻量数据库（7） | SQLite、RQLite、Turso、Cloudflare D1、DuckDB、Microsoft Access、H2 | SQL | SQLite/DuckDB = 现有方言（基线）；RQLite/Turso(libSQL)/D1 按 SQLite 兼容范围评估（候选）；Access、H2 各自 SQL 候选；嵌入式部署特性不授权核心做文件 IO |
+| 文档/缓存/检索（12） | Redis、Valkey、MongoDB、Amazon DynamoDB、Elasticsearch、Easysearch、Apache Solr、Apache CouchDB、Meilisearch、Apache HBase、Manticore Search、Cassandra | 混合 | MongoDB = **P1** 文档/聚合引擎；Elasticsearch = **P1** Query DSL；Redis/Valkey = **P2** 命令与缓存观测；DynamoDB API/PartiQL 子集、Easysearch（ES API 兼容轮廓，计划事实不直接复用）、Solr 解析器、CouchDB Mango、Meilisearch、Manticore、HBase row-key API、Cassandra CQL = 各自模型候选（P3为主），互相不继承规则 |
+| 图谱/向量（6） | Qdrant、Milvus、Weaviate、ChromaDB、Neo4j、NebulaGraph | 非 SQL | Qdrant/Milvus/Weaviate/Chroma = **P2** 向量检索候选（逐产品定义 filter/ANN/hybrid/recall）；Neo4j/Cypher、NebulaGraph/nGQL = **P3** 图查询候选（PROFILE 会执行请求，单独解释） |
+| 时序数据库（6） | QuestDB、TDengine、CnosDB、Apache IoTDB、InfluxDB、VictoriaMetrics | 混合 | QuestDB/TDengine/CnosDB/IoTDB 的 SQL 面 = SQL 产品评估候选；InfluxDB 按 v1/v2/v3 区分 InfluxQL/Flux/SQL；VictoriaMetrics MetricsQL = 监控指标语言候选，不进 SQL 主干；非 SQL 时序 = P3 |
+| 消息队列（5） | Apache Pulsar、Apache Kafka、Apache RocketMQ、RabbitMQ、MQTT | — | **范围外**：消息投递/积压/拓扑不是数据访问分析；可作为外部上下文关联，核心不做队列管理 |
+| 注册与配置（4） | etcd、Apache ZooKeeper、Nacos、Consul | — | **范围外**：服务发现/配置/协调是控制面系统，不建分析引擎 |
+
+### 15.2 支持声明判据与采集边界
+
+- 兼容 API ≠ 同一计划格式：TiDB 之于 MySQL、Easysearch 之于 Elasticsearch——逐产品、
+  逐模式、逐版本声明；厂商兼容性只限定具体产品/API/版本，不推断另一产品计划格式相同。
+- 多模式产品按请求 API 定界（Spanner 两方言、DynamoDB API/PartiQL、Ignite SQL 与
+  key-value 不合并）；截图 UI 类别不是兼容性证据。
+- 证据边界（对全部模型一致）：静态请求只证明结构风险；计划只报告来源计划事实；运行
+  记录保留计时边界/单位/采样；聚合指标保留窗口与完整度；缺失样本不解释为「没有慢查询」，
+  缺 schema/索引目录不报「缺索引」。
+- 采集边界：核心零 IO 不变；计划、日志、Profiler、工作负载与键空间采集由宿主适配器
+  负责，用户显式启用前默认不连接、不扫描。

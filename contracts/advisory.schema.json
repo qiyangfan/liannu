@@ -30,6 +30,17 @@
       "description": "一条审核问题项（沿用 001 问题项的字段结构；017 增可选位置）。",
       "type": "object",
       "properties": {
+        "fix": {
+          "description": "可自动应用的修法（021；无修法的规则省略该字段）。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FixDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "level": {
           "$ref": "#/$defs/AdvisoryLevel"
         },
@@ -83,6 +94,47 @@
         "error",
         "warning",
         "hint"
+      ]
+    },
+    "FixCategory": {
+      "description": "修正类别。",
+      "type": "string",
+      "enum": [
+        "none",
+        "safe",
+        "unsafe"
+      ]
+    },
+    "FixDetail": {
+      "description": "修法的精确表示（021 autofix）：原文字节区间与替换文本；安全级沿用注册表的\n修正类别。字节偏移由 engine 的字符表从解析器行列换算（坑册 #27：解析器\n只有行列、按字符计），不经过二次字符串搜索。",
+      "type": "object",
+      "properties": {
+        "end_byte": {
+          "description": "替换终点（排他）。",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "replacement": {
+          "description": "替换文本。",
+          "type": "string"
+        },
+        "safety": {
+          "description": "安全级：safe 默认应用；unsafe 只在报告出现并需显式开启才应用。",
+          "$ref": "#/$defs/FixCategory"
+        },
+        "start_byte": {
+          "description": "替换起点（原文字节偏移，UTF-8 边界对齐）。",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "start_byte",
+        "end_byte",
+        "replacement",
+        "safety"
       ]
     },
     "ParamValue": {

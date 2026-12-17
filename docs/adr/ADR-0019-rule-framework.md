@@ -235,3 +235,55 @@ SARIF 是代码扫描的事实标准（GitHub 代码扫描直读）；工作流�
   清单，仓库以冻结夹具定义轮廓契约（节点可选 `Read Rows`/`Elapsed Time` 数值键），
   官方文档发布后随版本复核更新；动态计划来源（`source_kind=dynamic`）不属于静态轮廓，
   输入声明为 dynamic 时返回稳定 `PLAN_SOURCE_UNSUPPORTED` 错误。
+
+
+## ADR-0082 autofix：修法表示、安全分级与复检回滚（021）
+
+- **决策**：可修正规则把修法表达为原文字节区间 + 替换文本（`Advisory.fix`，
+  可选字段；advisory/1 加式演进不升版本）。修法只由解析侧 token 扫描产出
+  （`parse/fix_scan`），按行列定位、engine 字符表字节化——规则代码不回读原文
+  做字符串搜索（位置口径坑册 #27/#37：解析器只有行列、`/*!` 可执行注释重切）。
+- **安全分级沿注册表**：`fix_category`（004 预留）为唯一权威——`safe` 默认应用
+  且要求修后判定报告与修前逐字节相同；`unsafe` 只出现在报告并需 `--unsafe`
+  显式开启，应用后要求 verdict 与问题清单（code 多重集）不变。应用引擎按语句
+  分组：组内区间交叉整组放弃、复检不过整语句回滚（按语句序号降序，逐组回退
+  重建文本重析）、终态幂等（修后无可应用修法）。
+- **SEM.005 方言口径**：规格场景（postgres 的 `SELECT DISTINCT a FROM t ORDER BY b`
+  触发并可用 `--unsafe` 修复）为验收权威——实现按「根查询 DISTINCT 且根层
+  ORDER BY 项全部不在选择列表」触发、修法整段丢弃 ORDER BY 子句；注册表描述
+  的「只在不要求排序列必须在选择列表的方言里报」与场景有张力，以场景为准并在
+  此登记（部分命中时只报告不给修法，嵌套子查询的排序不触发）。
+- **首批修法登记**：STY.013（COUNT(1)→COUNT(*)，safe；字面量仅限 1）与
+  SEM.005（丢弃越选排序项，unsafe）。其余规则暂不登记修法（拿不准一律不登记，
+  fail-closed）；登记新修法须在注册表 `fix_category` 与本 ADR 逐条留理由。
+- **入口**：内核 `liannu::autofix::apply_fixes`（纯函数零 IO）；CLI `liannu fix`
+  （缺省只报告；`--fix` 写回变化文件；`--unsafe-fixes`；`--fix-dry-run` 出差异）。
+  冻结语料 `corpus/autofix/`（8 案）内核回放逐字节一致。
+
+
+## ADR-0086 工作负载分析：零 IO 内核、宿主采集开关与 observed_input 口径（019）
+
+- **决策**：工作负载分析是独立纯函数内核操作（`liannu::workload`，契约
+  `workload-analysis/1`），只分析调用方显式导入的执行样本与聚合观测；指标以
+  envelope（语义 ID + 精确十进制 coefficient×10^-scale + 单位 + 统计函数 +
+  temporality）标识，语义/统计/时间性/单位不同义一律不比较。**无默认阈值**：
+  发现只由调用方策略显式定义产生；SQL 指纹经闭包注入（`sql_fingerprint`），
+  C 接口按输入方言构造临时引擎闭合，解析失败只记跳过不阻止指标分析。
+- **宿主采集开关默认关闭**：原生采集由外部适配层负责，核心不连接数据库、不
+  读取环境凭据；CLI `liannu workload --collect` 缺省拒绝（fail-closed：无已配置
+  适配器即稳定配置错误），环境变量（如 `DATABASE_URL`）不隐式启用。开关在
+  核心契约之外，不改变十入口对同一规范化输入产生相同报告的要求。
+- **observed_input 推导口径**：完整导入样本组（同身份 + metric + unit、
+  statistic=sample、temporality=single）推导 count/sum/min/max/mean，全部
+  标记 `observed_input`——阈值与排名可消费推导统计，但发现/排名值不冒充来源
+  声明。不推导 percentile（不完整采样不生成总体分位数）；mean 不能以有限小数
+  精确表示时省略（不四舍五入、不可求值列缺口复核）。样本与聚合观测不隐式
+  相加：声明口径与推导口径各自独立求值并列报告。
+- **related_evidence 外部声明并列**：调用方可带 advisory / profile /
+  query-plan-analysis 引用与 association_kind，报告分节并列保留声明与两侧
+  身份；连弩不验证其真实性、不据此派生任何发现，静态审核项不冒充运行事实。
+- **入口与一致性**：十契约入口同一内核（CLI `workload` 子命令，退出码 0=PASS、
+  1=BLOCKED 需复核、2=输入/用法错误；MCP 工具、HTTP `/v1/workload`、C
+  `liannu_workload`、JVM/Go/Py/Node/WASM 绑定）。冻结语料 `corpus/workload/`
+  （10 案：阈值命中、无阈值、累计冒充窗口、单位不兼容、未知 metric、排名、
+  抽样标记、指纹并列、observed 推导、关联证据）逐字节回放一致。

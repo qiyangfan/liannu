@@ -2,6 +2,45 @@
 
 ## 3.0.0（2026-12-16 起，未发布）
 
+### 019：JVM / Go 绑定（十入口闭环）与 C 面加式扩展
+
+- **`liannu-java`（JVM/FFM）**：JDK 22+（无预览特性）、AutoCloseable 句柄、
+  七个操作（check/guard/format/analyze/interpret/lineage/explain）、异常层级
+  对齐 C 错误码、虚拟线程并发逐字节一致（ADR-0084）。
+- **`liannu-go`（cgo）**：Go 1.24+、`Result[T].Raw()` 原文口径、显式 Close +
+  `runtime.AddCleanup` 兜底、`*Error` 错误码对齐（ADR-0085）。
+- 两入口回放同一份语料：`corpus/` 1979 案（含策略与限额）与计划语料跨入口
+  27 案，输出与冻结期望逐字节一致；CI 工作流 `jvm-go-bindings`（linux+macOS，
+  JDK 22/25 矩阵；Windows cgo 矩阵后补不阻塞）。
+- C 接口加式扩展：策略/目录/限额句柄与带句柄操作变体，`liannu_abi_version`
+  保持 2；c-abi 规格对账到真实接口面（ADR-0083）。
+- 类型声明生成器 `gen_java_types`/`gen_go_types` 入库，同步守卫逐字节。
+
+### 019：工作负载分析（workload-analysis/1）
+
+- 新增纯计算零 IO 内核操作 `liannu::workload`：分析调用方导入的执行样本与
+  聚合观测（指标 envelope：语义 ID + 精确十进制 + 单位 + 统计函数 +
+  temporality），**无默认阈值**——发现只由调用方策略显式定义（ADR-0086）。
+- 推导统计（observed_input）：完整导入样本组推导 count/sum/min/max/mean，
+  不推导 percentile，mean 不可精确表示时省略；样本与聚合不隐式相加。
+- 关联证据 `related_evidence`：外部声明（advisory / profile /
+  query-plan-analysis 引用 + association_kind）并列保留，不验证、不派生发现。
+- 宿主采集开关默认关闭：核心不连接数据库；CLI `workload --collect` 无已配置
+  适配器即稳定配置错误，环境变量不隐式启用。
+- 接口面：CLI `workload` 子命令（退出码 0/1/2）、MCP 工具 12 → 13
+  （`workload_analyze`）、HTTP `/v1/workload`、C `liannu_workload` 与
+  JVM/Go/Py/Node/WASM 绑定。冻结语料 `corpus/workload/` 10 案十入口逐字节
+  回放一致；输入超限（记录数/载荷）整批拒绝不截断。
+
+### 021：autofix 自动修正
+
+- 新增 `liannu fix` 与内核 `apply_fixes`（纯函数零 IO）：可修正规则把修法
+  表达为原文字节区间 + 替换文本（`Advisory.fix`，advisory/1 加式字段）。
+  默认只应用安全修法（STY.013 `COUNT(1)`→`COUNT(*)`）；不安全修法
+  （SEM.005 丢弃越选排序项）只在报告出现并需 `--unsafe-fixes` 显式开启；
+  应用后复检回滚、重叠整组放弃、幂等（ADR-0082）。冻结语料
+  `corpus/autofix/` 8 案回放逐字节一致。
+
 ### 010 保障批次：名字折叠与 CTE 可见性修复
 
 - **名字折叠改 ASCII 口径（KP-05）**：`allow_key`、名字解析（name_key/CTE 匹配）、

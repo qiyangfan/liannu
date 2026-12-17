@@ -13,6 +13,7 @@
 mod adapt;
 pub mod advisory;
 pub mod authorization;
+pub mod autofix;
 pub mod catalog;
 pub mod dialect;
 mod engine;
@@ -38,6 +39,7 @@ pub mod resolve;
 mod rules;
 mod scope;
 pub mod semantic;
+pub mod workload;
 
 pub use authorization::{
     CompareOp, PredicateValue, RowPredicate, SubjectBindings, MAX_IN_LIST_LENGTH,

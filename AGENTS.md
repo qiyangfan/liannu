@@ -54,6 +54,14 @@ cargo run -p liannu-lsp --release --example bench_session
 cargo test --locked -p liannu-cli --test mcp_gates --test mcp_stdio
 # mapper 语料期望重生成（产出后须人工甄别再冻结）
 cargo run -p liannu-mapper --example gen_mapper_corpus
+# autofix 语料回放（021）：内核 apply_fixes 输出与冻结期望逐字节一致
+cargo test --locked -p liannu --test autofix_replay
+# 工作负载语料回放（019）：内核 workload 输出与冻结期望逐字节一致
+cargo test --locked -p liannu --test workload_replay
+# JVM 绑定回放（019）：前提 cargo build -p liannu-c --release（产物经 LIANNU_NATIVE_LIB 注入）
+mvn -q -f java/pom.xml test
+# Go 绑定回放（019）：cgo + 同一 cdylib（模块在 go/）
+cd go && go test ./...
 ```
 
 构建一律带 `--locked`。最低 Rust 版本检查（核心库 1.98.1，ADR-0071）：

@@ -596,7 +596,7 @@ impl Visitor for ModelBuilder<'_> {
         // 的首段不是别名，不猜（设计 D2：归一不了的形态不触发）。
         if let Expr::CompoundIdentifier(parts) = expr {
             if parts.len() == 2 && self.scope_aliases.len() >= 2 {
-                let qualifier = parts[0].value.to_lowercase();
+                let qualifier = parts[0].value.to_ascii_lowercase();
                 let outer = &self.scope_aliases[..self.scope_aliases.len() - 1];
                 if outer.iter().any(|scope| scope.contains(&qualifier)) {
                     if let Some(node) = self.queries.last_mut() {
@@ -611,7 +611,7 @@ impl Visitor for ModelBuilder<'_> {
         if !self.pack.sequence_pseudo_columns.is_empty() {
             if let Expr::CompoundIdentifier(parts) = expr {
                 if let Some(last) = parts.last() {
-                    let folded = last.value.to_lowercase();
+                    let folded = last.value.to_ascii_lowercase();
                     if self
                         .pack
                         .sequence_pseudo_columns
@@ -681,7 +681,55 @@ pub(crate) fn build_model(stmt: &Statement, pack: &crate::dialect::DialectPack) 
         main_table,
         depth: builder.max_depth,
         audit: builder.audit,
+        sem005_drop_order: root_sem005_drop_order(stmt),
     }
+}
+
+/// 根查询的 DISTINCT 排序项是否全部不在选择列表（021；SEM.005 修法前提）。
+/// 只看根语句查询（剥一层查询括号）：修法按根层 ORDER BY 子句整段丢弃，
+/// 定位语义只在根层成立——子查询与集合运算臂的排序不触发，嵌套场景
+/// 该规则照常由语义检查报告但不给修法。
+fn root_sem005_drop_order(stmt: &Statement) -> bool {
+    let sqlparser::ast::Statement::Query(root) = stmt else {
+        return false;
+    };
+    let mut body: &sqlparser::ast::Query = root;
+    while let sqlparser::ast::SetExpr::Query(inner) = &*body.body {
+        body = inner.as_ref();
+    }
+    let sqlparser::ast::SetExpr::Select(select) = &*body.body else {
+        return false;
+    };
+    if !matches!(select.distinct, Some(sqlparser::ast::Distinct::Distinct)) {
+        return false;
+    }
+    let Some(order) = &body.order_by else {
+        return false;
+    };
+    let sqlparser::ast::OrderByKind::Expressions(items) = &order.kind else {
+        return false;
+    };
+    if items.is_empty() {
+        return false;
+    }
+    // 通配投影视为覆盖一切排序项（选择列表内容不可枚举 → 不判缺失）。
+    if select.projection.iter().any(|p| {
+        matches!(
+            p,
+            sqlparser::ast::SelectItem::Wildcard(_)
+                | sqlparser::ast::SelectItem::QualifiedWildcard(_, _)
+        )
+    }) {
+        return false;
+    }
+    items.iter().all(|item| {
+        let expr = &item.expr;
+        !select.projection.iter().any(|p| match p {
+            sqlparser::ast::SelectItem::UnnamedExpr(e) => e == expr,
+            sqlparser::ast::SelectItem::ExprWithAlias { expr: e, .. } => e == expr,
+            _ => false,
+        })
+    })
 }
 
 /// 写语句根的审核事实（INSERT 形态、UPDATE/DELETE 谓词与 LIMIT、upsert 形态）。
@@ -789,7 +837,7 @@ fn order_items(query: &Query) -> Vec<crate::model::OrderItem> {
                     Expr::Function(f) => {
                         let name = object_name_parts(&f.name)
                             .last()
-                            .map(|i| i.text.to_lowercase())
+                            .map(|i| i.text.to_ascii_lowercase())
                             .unwrap_or_default();
                         matches!(name.as_str(), "rand" | "random").then_some(name)
                     }
@@ -816,7 +864,7 @@ fn order_items(query: &Query) -> Vec<crate::model::OrderItem> {
 fn canonical_text(query: &Query) -> String {
     query
         .to_string()
-        .to_lowercase()
+        .to_ascii_lowercase()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -831,7 +879,7 @@ impl crate::model::SelectShape {
                 .alias
                 .as_ref()
                 .or(item.table.as_ref())
-                .map(|n| n.to_lowercase());
+                .map(|n| n.to_ascii_lowercase());
             if let Some(name) = name {
                 if !out.contains(&name) {
                     out.push(name);
@@ -899,7 +947,10 @@ fn select_shape(select: &Select) -> crate::model::SelectShape {
     let mut named_windows: Vec<(String, bool)> = Vec::new();
     for def in &select.named_window {
         if let sqlparser::ast::NamedWindowExpr::WindowSpec(spec) = &def.1 {
-            named_windows.push((def.0.value.to_lowercase(), !spec.partition_by.is_empty()));
+            named_windows.push((
+                def.0.value.to_ascii_lowercase(),
+                !spec.partition_by.is_empty(),
+            ));
         }
     }
 
@@ -1061,7 +1112,7 @@ fn projection_kind(expr: &Expr) -> crate::model::ProjectionKind {
         Expr::Function(f) => {
             let name = object_name_parts(&f.name)
                 .last()
-                .map(|i| i.text.to_lowercase())
+                .map(|i| i.text.to_ascii_lowercase())
                 .unwrap_or_default();
             if name == "count" {
                 if let Some(argument) = count_column_argument(f) {
@@ -1154,14 +1205,14 @@ impl Visitor for WindowCollector<'_> {
         if let Expr::Function(f) = expr {
             let name = object_name_parts(&f.name)
                 .last()
-                .map(|i| i.text.to_lowercase())
+                .map(|i| i.text.to_ascii_lowercase())
                 .unwrap_or_default();
             let partitioned = match &f.over {
                 Some(sqlparser::ast::WindowType::WindowSpec(spec)) => !spec.partition_by.is_empty(),
                 Some(sqlparser::ast::WindowType::NamedWindow(ident)) => self
                     .named_windows
                     .iter()
-                    .find(|(n, _)| *n == ident.value.to_lowercase())
+                    .find(|(n, _)| *n == ident.value.to_ascii_lowercase())
                     .map(|(_, p)| *p)
                     .unwrap_or(true),
                 None => return std::ops::ControlFlow::Continue(()),
@@ -1191,7 +1242,7 @@ impl Visitor for UsageNote<'_> {
         match expr {
             Expr::Identifier(_) => self.shape.unqualified_refs += 1,
             Expr::CompoundIdentifier(parts) if parts.len() == 2 => {
-                let qualifier = parts[0].value.to_lowercase();
+                let qualifier = parts[0].value.to_ascii_lowercase();
                 if !self.shape.qualifiers_outside_joins.contains(&qualifier) {
                     self.shape.qualifiers_outside_joins.push(qualifier);
                 }
@@ -1227,7 +1278,7 @@ fn operand_of(expr: &Expr) -> crate::model::Operand {
         Expr::Function(f) => {
             let name = object_name_parts(&f.name)
                 .last()
-                .map(|i| i.text.to_lowercase())
+                .map(|i| i.text.to_ascii_lowercase())
                 .unwrap_or_default();
             // 函数包裹列：取第一个列形态参数的名字；没有列参数不算（不猜测）
             let sqlparser::ast::FunctionArguments::List(list) = &f.args else {
@@ -1556,7 +1607,7 @@ impl Visitor for AggregateProbe<'_> {
         if let Expr::Function(f) = expr {
             let name = object_name_parts(&f.name)
                 .last()
-                .map(|i| i.text.to_lowercase())
+                .map(|i| i.text.to_ascii_lowercase())
                 .unwrap_or_default();
             if is_aggregate(&name) {
                 *self.found = true;

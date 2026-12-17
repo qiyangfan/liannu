@@ -8,7 +8,7 @@ Go 模块（`liannu-go`）：cgo 封装 C 接口。结构体由契约生成；�
 
 ### Requirement: 接口面与资源释放
 
-`liannu-go` SHALL 提供 `NewEngine`、`NewPolicy` 与八个操作的方法：Check、Guard、Lint、Format、Analyze、Interpret、Explain、Lineage；`Interpret` SHALL 返回 `interpretation/1`，`Explain` SHALL 接收计划输入并返回 `query-plan-analysis/1`。`Engine` 与 `Policy` SHALL 实现 `Close`，并在被回收时由运行时清理释放原生句柄。
+`liannu-go` SHALL 提供 `NewEngine`、`NewPolicy`、`NewCatalog` 与七个操作的方法——`Check`（判定）、`Guard`（放行）、`Format`（格式化）、`Analyze`（静态审核）、`Interpret`（语义解释）、`Lineage`（血缘）、`Explain`（计划分析）；`Engine`、`Policy`、`Catalog` SHALL 实现 `Close`，并在被回收时由运行时清理释放原生句柄。
 
 #### Scenario: 不调 Close 也不漏
 
@@ -53,7 +53,7 @@ Go 模块（`liannu-go`）：cgo 封装 C 接口。结构体由契约生成；�
 
 ### Requirement: 错误与 C 接口的错误码一一对应
 
-输入错误、策略错误、非法 UTF-8、输入超限、引擎内部错误 SHALL 以 `*liannu.Error` 返回，其 `Code` 依次为 `input`、`policy`、`encoding`、`limit`、`internal`，与 C 接口的错误码一一对应（对照表见 `design.md` D2）；判定、审核、放行本身 SHALL NOT 因输入内容而返回错误。
+无效参数（空指针、未登记方言、非法 UTF-8、输入超硬上限）SHALL 以 `Code` 为 `input` 的 `*liannu.Error` 返回，策略文本不合法 SHALL 为 `policy`，引擎内部错误与 panic SHALL 为 `internal`，对应 C 接口错误码 `1`/`5`/`6`；判定、放行等操作 SHALL NOT 因输入内容而返回错误（解析失败、超限是一份 verdict=ERROR 的结果）。
 
 #### Scenario: 未登记方言
 
@@ -72,9 +72,19 @@ Go 模块（`liannu-go`）：cgo 封装 C 接口。结构体由契约生成；�
 
 ### Requirement: 输出与向量一致
 
-Go 入口跑向量集的输出 SHALL 与期望逐字节相同。
+Go 入口跑一致性向量集与语料的输出 SHALL 与期望逐字节相同；当前回放门禁以冻结语料为准——一致性语料（`corpus/`，含策略与限额用例）对照 `corpus/expected.jsonl`，计划语料跨入口用例（`corpus/plans/`）对照其冻结期望。
 
 #### Scenario: 向量回放
 
-- **WHEN** 在 Go 入口回放向量集
+- **WHEN** 在 Go 入口回放向量集与冻结语料
 - **THEN** 全部逐字节一致
+
+#### Scenario: 一致性语料回放
+
+- **WHEN** 在 Go 入口回放 `corpus/` 全部用例
+- **THEN** 输出与 `corpus/expected.jsonl` 逐字节一致
+
+#### Scenario: 计划语料回放
+
+- **WHEN** 在 Go 入口回放 `corpus/plans/` 的跨入口用例
+- **THEN** 输出与冻结期望逐字节一致

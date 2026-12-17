@@ -1,10 +1,19 @@
 //! 解析门与深度防护（认识解析器类型的两个模块之一；另一个是 adapt.rs）。
 
 pub(crate) mod depth;
+pub(crate) mod fix_scan;
 pub(crate) mod gate;
 pub(crate) mod render;
 
 use crate::dialect::Dialect;
+use sqlparser::tokenizer::TokenWithSpan;
+
+/// 词法扫描（021 autofix）：修法草稿的 token 级定位需要整份 token 流。
+/// 词法错误时返回空流——草稿扫描是纯增益步骤，不改变既有解析门行为。
+pub(crate) fn tokenize_sql(dialect: Dialect, sql: &str) -> Vec<TokenWithSpan> {
+    let mut tokenizer = sqlparser::tokenizer::Tokenizer::new(parser_for(dialect), sql);
+    tokenizer.tokenize_with_location().unwrap_or_default()
+}
 
 /// Dialect → 解析器方言。通用与标准方言不在这里（code-design 1：禁用通用方言）。
 /// 原为 `Dialect::parser()`，归位到 parse/（ADR-0072）：方言目录不再认识解析器类型。

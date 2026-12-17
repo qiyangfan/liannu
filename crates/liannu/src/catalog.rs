@@ -166,7 +166,7 @@ impl Catalog {
             if schema.name.trim().is_empty() {
                 return Err(InputError::new("catalog.schemas[] contains an empty name"));
             }
-            if !seen.insert(schema.name.to_lowercase()) {
+            if !seen.insert(schema.name.to_ascii_lowercase()) {
                 return Err(InputError::new(format!(
                     "catalog.schemas contains duplicate name \"{}\"",
                     schema.name
@@ -182,7 +182,7 @@ impl Catalog {
                         schema.name
                     )));
                 }
-                if !tables_seen.insert(table.name.to_lowercase()) {
+                if !tables_seen.insert(table.name.to_ascii_lowercase()) {
                     return Err(InputError::new(format!(
                         "catalog.schemas[{}].tables contains duplicate name \"{}\"",
                         schema.name, table.name
@@ -196,7 +196,7 @@ impl Catalog {
                             schema.name, table.name
                         )));
                     }
-                    if !columns_seen.insert(column.name.to_lowercase()) {
+                    if !columns_seen.insert(column.name.to_ascii_lowercase()) {
                         return Err(InputError::new(format!(
                             "catalog.schemas[{}].tables[{}] contains duplicate column \"{}\"",
                             schema.name, table.name, column.name
@@ -213,7 +213,7 @@ impl Catalog {
                             schema.name, table.name
                         )));
                     }
-                    if !indexes_seen.insert(index.name.to_lowercase()) {
+                    if !indexes_seen.insert(index.name.to_ascii_lowercase()) {
                         return Err(InputError::new(format!(
                             "catalog.schemas[{}].tables[{}] contains duplicate index name \"{}\"",
                             schema.name, table.name, index.name
@@ -268,7 +268,7 @@ impl Catalog {
                         match schema
                             .tables
                             .iter_mut()
-                            .find(|t| t.name.to_lowercase() == otable.name.to_lowercase())
+                            .find(|t| t.name.eq_ignore_ascii_case(&otable.name))
                         {
                             Some(table) => {
                                 // 后加入的覆盖：整表替换，但完整标记取与
@@ -292,9 +292,11 @@ impl Catalog {
                                 table.indexes_complete =
                                     table.indexes_complete && otable.indexes_complete;
                                 for oindex in otable.indexes {
-                                    match table.indexes.iter_mut().find(|i| {
-                                        i.name.to_lowercase() == oindex.name.to_lowercase()
-                                    }) {
+                                    match table
+                                        .indexes
+                                        .iter_mut()
+                                        .find(|i| i.name.eq_ignore_ascii_case(&oindex.name))
+                                    {
                                         Some(index) => *index = oindex,
                                         None => table.indexes.push(oindex),
                                     }
@@ -318,14 +320,14 @@ impl Catalog {
 
     /// 归一化的 schema 名键（折叠小写；调用方按方言语义决定是否已折）。
     fn schema_key(name: &str) -> String {
-        name.to_lowercase()
+        name.to_ascii_lowercase()
     }
 
     /// 找表：带 schema 限定名在指定 schema 找；未限定名按搜索路径（缺省 default_schema）。
     /// 返回 None 表示「所在 schema 完整且没有该表」；Some(schema_not_complete) 表示
     /// 「schema 不完整，不能判不存在」——两者由调用方区分。
     pub fn find_table(&self, schema: Option<&str>, table: &str) -> TableLookup {
-        let table_folded = table.to_lowercase();
+        let table_folded = table.to_ascii_lowercase();
         let candidates: Vec<&Schema> = match schema {
             Some(s) => self
                 .schemas
@@ -359,7 +361,7 @@ impl Catalog {
             if let Some(t) = sc
                 .tables
                 .iter()
-                .find(|t| t.name.to_lowercase() == table_folded)
+                .find(|t| t.name.to_ascii_lowercase() == table_folded)
             {
                 return TableLookup::Found(sc.name.clone(), t.clone());
             }
@@ -435,7 +437,7 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
                     DataType::Date => "date".to_string(),
                     DataType::Decimal(_) | DataType::Numeric(_) => "numeric".to_string(),
                     DataType::Real | DataType::Float(_) | DataType::Double(_) => "real".to_string(),
-                    _ => column_def.data_type.to_string().to_lowercase(),
+                    _ => column_def.data_type.to_string().to_ascii_lowercase(),
                 };
                 columns.push(Column {
                     name: col_name.clone(),
@@ -538,7 +540,7 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
         if let Some(target) = affected {
             if let Some(table) = tables
                 .iter_mut()
-                .find(|t| t.name.to_lowercase() == target.to_lowercase())
+                .find(|t| t.name.eq_ignore_ascii_case(&target))
             {
                 table.indexes_complete = false;
             }

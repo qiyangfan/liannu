@@ -1,0 +1,356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WorkloadReport",
+  "description": "工作负载报告（`workload-analysis/1`）。",
+  "type": "object",
+  "properties": {
+    "completeness": {
+      "description": "complete / sampled / missing_metrics 的组合以稳定词表表达。",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "contract_version": {
+      "type": "string"
+    },
+    "dialect": {
+      "$ref": "#/$defs/Dialect"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WorkloadFinding"
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/IdentityGroup"
+      }
+    },
+    "observed_stats": {
+      "description": "导入样本推导统计（observed_input；空时节省略）。",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ObservedStats"
+      }
+    },
+    "ranking": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/RankedGroup"
+      }
+    },
+    "record_count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "related_evidence": {
+      "description": "调用方声明的关联证据（外部声明并列保留；空时节省略）。",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RelatedEvidence"
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WorkloadSkip"
+      }
+    },
+    "status": {
+      "$ref": "#/$defs/WorkloadStatus"
+    }
+  },
+  "required": [
+    "contract_version",
+    "dialect",
+    "status",
+    "completeness",
+    "groups",
+    "findings",
+    "skipped",
+    "observed_stats",
+    "related_evidence",
+    "record_count"
+  ],
+  "$defs": {
+    "Decimal": {
+      "description": "精确十进制：coefficient × 10^-scale（非负；不做浮点）。",
+      "type": "object",
+      "properties": {
+        "coefficient": {
+          "type": "integer",
+          "format": "int128"
+        },
+        "scale": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "coefficient",
+        "scale"
+      ]
+    },
+    "Dialect": {
+      "description": "14 种方言。认证档两个（PostgreSQL、MySQL），实验档十二个。",
+      "type": "string",
+      "enum": [
+        "postgres",
+        "mysql",
+        "oracle",
+        "mssql",
+        "sqlite",
+        "clickhouse",
+        "duckdb",
+        "snowflake",
+        "bigquery",
+        "redshift",
+        "hive",
+        "spark",
+        "databricks",
+        "teradata"
+      ]
+    },
+    "IdentityGroup": {
+      "description": "来源身份 + 连弩指纹并列（两个身份空间，从不互相同一）。",
+      "type": "object",
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/SourceIdentity"
+        },
+        "liannu_fingerprint": {
+          "description": "SQL 文本可解析时的 `liannu-fingerprint/1` 哈希；缺失 = 未计算（原因在 skips）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "identity"
+      ]
+    },
+    "ObservedStats": {
+      "description": "由完整导入样本组推导的统计（任务 4.3）：全部标记 observed_input；\n不推导 percentile——不完整采样不生成总体分位数。",
+      "type": "object",
+      "properties": {
+        "count": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "identity": {
+          "$ref": "#/$defs/SourceIdentity"
+        },
+        "max": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "mean": {
+          "description": "sum/count 不能以有限小数精确表示时省略（不四舍五入）。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Decimal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "metric_id": {
+          "type": "string"
+        },
+        "min": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "sum": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "identity",
+        "metric_id",
+        "unit",
+        "count",
+        "sum",
+        "min",
+        "max"
+      ]
+    },
+    "RankedGroup": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/SourceIdentity"
+        },
+        "metric_id": {
+          "type": "string"
+        },
+        "statistic": {
+          "type": "string"
+        },
+        "temporality": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Decimal"
+        }
+      },
+      "required": [
+        "identity",
+        "metric_id",
+        "statistic",
+        "unit",
+        "temporality",
+        "value"
+      ]
+    },
+    "RelatedEvidence": {
+      "description": "调用方声明的关联证据引用（design 79）：只表示外部声明的关联，连弩不验证\nSQL 与计划/样本来自同一执行；报告并列保留，不派生任何发现。",
+      "type": "object",
+      "properties": {
+        "association_kind": {
+          "description": "调用方声明的关联类型（如 same-execution）。",
+          "type": "string"
+        },
+        "reference_id": {
+          "description": "调用方提供的工件稳定标识（原文保留，不解释）。",
+          "type": "string"
+        },
+        "reference_kind": {
+          "description": "引用工件类型：advisory / profile / query-plan-analysis。",
+          "type": "string"
+        },
+        "target": {
+          "description": "关联目标（来源身份一侧）。",
+          "$ref": "#/$defs/SourceIdentity"
+        }
+      },
+      "required": [
+        "target",
+        "reference_kind",
+        "reference_id",
+        "association_kind"
+      ]
+    },
+    "SourceIdentity": {
+      "description": "来源身份 `(namespace, scope, native_id)`；scope 是声明的结构化 allowlist。",
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string"
+        },
+        "native_id": {
+          "type": "string"
+        },
+        "scope": {
+          "description": "结构化来源范围（adapter 证明的实例/库/schema/角色等键值）。",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "namespace",
+        "scope",
+        "native_id"
+      ]
+    },
+    "WorkloadFinding": {
+      "description": "阈值发现。",
+      "type": "object",
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/SourceIdentity"
+        },
+        "metric_id": {
+          "type": "string"
+        },
+        "observed": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "observed_input": {
+          "description": "命中值来自导入样本的推导统计（observed_input）而非来源声明时为 true。",
+          "type": "boolean"
+        },
+        "statistic": {
+          "type": "string"
+        },
+        "temporality": {
+          "type": "string"
+        },
+        "threshold_op": {
+          "description": "比较口径与阈值（\"> value\"），展示精确比较而非结论。",
+          "type": "string"
+        },
+        "threshold_value": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "identity",
+        "metric_id",
+        "statistic",
+        "temporality",
+        "unit",
+        "observed",
+        "threshold_op",
+        "threshold_value",
+        "observed_input"
+      ]
+    },
+    "WorkloadSkip": {
+      "description": "跳过/缺口项（稳定码 + 结构化参数；按身份与 metric ID 排序）。",
+      "type": "object",
+      "properties": {
+        "identity_namespace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "identity_native_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "metric_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ]
+    },
+    "WorkloadStatus": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "BLOCKED",
+        "ERROR"
+      ]
+    }
+  }
+}

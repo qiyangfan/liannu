@@ -182,12 +182,12 @@ pub(crate) fn check(
     let mut referenced: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for col in &section.columns {
         if let Some(t) = &col.table {
-            referenced.insert(t.to_lowercase());
+            referenced.insert(t.to_ascii_lowercase());
         }
     }
     for scope in &section.scopes {
         if let Some(alias) = &scope.alias {
-            if !referenced.contains(&alias.to_lowercase()) {
+            if !referenced.contains(&alias.to_ascii_lowercase()) {
                 let origin = match scope.origin {
                     Some(crate::resolve::ScopeOrigin::Cte) => "CTE",
                     _ => "derived table alias",

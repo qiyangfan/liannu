@@ -7,25 +7,31 @@
 
 | 篇 | 并入范围 | 域 | 日期 |
 | --- | --- | --- | --- |
-| [ADR-0001](0001-foundation.md) | 原 ADR-0001~0009 | 001 基础判定：契约、门禁与适配 | 2026-12-12~2026-12-13 |
-| [ADR-0010](0010-evidence-registry.md) | 原 ADR-0010~0012 | 002 证据等级、函数登记与差分裁判 | 2026-12-13 |
-| [ADR-0013](0013-name-resolution.md) | 原 ADR-0013~0018 | 003 名字解析、目录、血缘与解释 | 2026-12-13 |
-| [ADR-0019](0019-rule-framework.md) | 原 ADR-0019~0027 | 004 规则框架、内容扫描与统一分析 | 2026-12-13 |
-| [ADR-0028](0028-formatter.md) | 原 ADR-0028~0033 | 005 格式化器 | 2026-12-13 |
-| [ADR-0034](0034-row-filter.md) | 原 ADR-0034~0039 | 006 行级过滤、执行限额与策略分层 | 2026-12-13 |
-| [ADR-0040](0040-integrations.md) | 原 ADR-0040~0043 | 007 集成面：MCP、HTTP 边车与数据库确认 | 2026-12-13 |
-| [ADR-0044](0044-language-bindings.md) | 原 ADR-0044~0050 | 008 多语言接口与 C ABI | 2026-12-13 |
-| [ADR-0051](0051-dev-tools.md) | 原 ADR-0051~0055 | 009 开发者工具与配置 | 2026-12-13 |
-| [ADR-0056](0056-assurance.md) | 原 ADR-0056~0064 | 010 质量保障：属性、覆盖、威胁与供应链 | 2026-12-13 |
-| [ADR-0065](0065-release.md) | 原 ADR-0065~0069 | 011 发布工程、版本政策与作品集 | 2026-12-13 |
-| [ADR-0070](0070-engineering-baseline.md) | 原 ADR-0070~0073 | 工程基线：门禁对齐、MSRV 与全量评审批次 | 2026-12-13 |
-| [ADR-0074](0040-integrations.md) | 0074 | 014 mapper 面：MyBatis XML 静态抽取（DOLLAR 单拦截码） | 2026-12-15 |
-| [ADR-0075](0051-dev-tools.md) | 0075 | 015 语言服务器框架重裁决：lsp-server 采纳（推翻 009 否决） | 2026-12-15 |
-| [ADR-0076](0040-integrations.md) | 0076 | 016 MCP 服务：rmcp 3.14、注册表上架 | 2026-12-15 |
-| [ADR-0077](0044-language-bindings.md) | 0077 | npm scope 定名 @qiuyefei 与 staged publishing | 2026-12-15 |
-| [ADR-0078](0040-integrations.md) | 0078 | 018 mapper 面：重复 id 拒绝与 choose 变体预算 64 | 2026-12-16 |
+| [ADR-0001](ADR-0001-foundation.md) | 原 ADR-0001~0009 | 001 基础判定：契约、门禁与适配 | 2026-12-12~2026-12-13 |
+| [ADR-0010](ADR-0010-evidence-registry.md) | 原 ADR-0010~0012 | 002 证据等级、函数登记与差分裁判 | 2026-12-13 |
+| [ADR-0013](ADR-0013-name-resolution.md) | 原 ADR-0013~0018 | 003 名字解析、目录、血缘与解释 | 2026-12-13 |
+| [ADR-0019](ADR-0019-rule-framework.md) | 原 ADR-0019~0027 | 004 规则框架、内容扫描与统一分析 | 2026-12-13 |
+| [ADR-0028](ADR-0028-formatter.md) | 原 ADR-0028~0033 | 005 格式化器 | 2026-12-13 |
+| [ADR-0034](ADR-0034-row-filter.md) | 原 ADR-0034~0039 | 006 行级过滤、执行限额与策略分层 | 2026-12-13 |
+| [ADR-0040](ADR-0040-integrations.md) | 原 ADR-0040~0043 | 007 集成面：MCP、HTTP 边车与数据库确认 | 2026-12-13 |
+| [ADR-0044](ADR-0044-language-bindings.md) | 原 ADR-0044~0050 | 008 多语言接口与 C ABI | 2026-12-13 |
+| [ADR-0051](ADR-0051-dev-tools.md) | 原 ADR-0051~0055 | 009 开发者工具与配置 | 2026-12-13 |
+| [ADR-0056](ADR-0056-assurance.md) | 原 ADR-0056~0064 | 010 质量保障：属性、覆盖、威胁与供应链 | 2026-12-13 |
+| [ADR-0065](ADR-0065-release.md) | 原 ADR-0065~0069 | 011 发布工程、版本政策与作品集 | 2026-12-13 |
+| [ADR-0070](ADR-0070-engineering-baseline.md) | 原 ADR-0070~0073 | 工程基线：门禁对齐、MSRV 与全量评审批次 | 2026-12-13 |
+| [ADR-0074](ADR-0040-integrations.md) | 0074 | 014 mapper 面：MyBatis XML 静态抽取（DOLLAR 单拦截码） | 2026-12-15 |
+| [ADR-0075](ADR-0051-dev-tools.md) | 0075 | 015 语言服务器框架重裁决：lsp-server 采纳（推翻 009 否决） | 2026-12-15 |
+| [ADR-0076](ADR-0040-integrations.md) | 0076 | 016 MCP 服务：rmcp 3.14、注册表上架 | 2026-12-15 |
+| [ADR-0077](ADR-0044-language-bindings.md) | 0077 | npm scope 定名 @qiuyefei 与 staged publishing | 2026-12-15 |
+| [ADR-0078](ADR-0040-integrations.md) | 0078 | 018 mapper 面：重复 id 拒绝与 choose 变体预算 64 | 2026-12-16 |
 | [ADR-0080](ADR-0019-rule-framework.md) | 0080 | 018 查询计划分析：独立证据通道与 PLAN 编号 | 2026-12-16 |
 | [ADR-0081](ADR-0044-language-bindings.md) | 0081 | 018 explain → interpret 迁移与 C ABI 2 | 2026-12-16 |
+| [ADR-0082](ADR-0019-rule-framework.md) | 0082 | 021 autofix：修法表示、安全分级与复检回滚 | 2026-12-17 |
+| [ADR-0083](ADR-0044-language-bindings.md) | 0083 | 019 C 面加式扩展与 c-abi 规格对账 | 2026-12-17 |
+| [ADR-0084](ADR-0044-language-bindings.md) | 0084 | 019 liannu-java：FFM、最低 JDK 22 | 2026-12-17 |
+| [ADR-0085](ADR-0044-language-bindings.md) | 0085 | 019 liannu-go：cgo、契约生成结构体、AddCleanup 兜底 | 2026-12-17 |
+| [ADR-0086](ADR-0019-rule-framework.md) | 0086 | 019 工作负载分析：零 IO 内核、宿主采集开关与 observed_input 口径 | 2026-12-17 |
+| [ADR-0087](ADR-0001-foundation.md) | 0087 | 020 多模型数据访问路线：模型独立契约，不做万能 AST | 2026-12-17 |
 
 原编号 → 篇的映射：0001~0009→0001；0010~0012→0010；0013~0018→0013；0019~0027→0019；
 0028~0033→0028；0034~0039→0034；0040~0043→0040；0044~0050→0044；0051~0055→0051；

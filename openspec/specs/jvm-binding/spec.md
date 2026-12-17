@@ -18,7 +18,7 @@ JVM 绑定（`liannu-java`）：用 Java 的外部函数与内存接口（FFM）
 
 ### Requirement: 接口面与资源释放
 
-包 SHALL 提供 `Engine`、`Policy`（均实现 `AutoCloseable`）与八个操作的方法；旧语义报告通过 `interpret` 返回 `interpretation/1`，计划分析通过 `explain` 接收计划输入并返回 `query-plan-analysis/1`；返回值 SHALL 为由契约生成的不可变记录类；`close` SHALL 释放原生句柄，重复调用 `close` SHALL NOT 出错。
+包 SHALL 提供 `Engine`、`Policy`、`Catalog`（均实现 `AutoCloseable`）与七个操作的方法——`check`（判定）、`guard`（放行）、`format`（格式化）、`analyze`（静态审核）、`interpret`（语义解释）、`lineage`（血缘）、`explain`（计划分析）；返回值 SHALL 为由契约生成的不可变记录类；`close` SHALL 释放原生句柄，重复调用 `close` SHALL NOT 出错。
 
 #### Scenario: 试用完即释放
 
@@ -53,7 +53,7 @@ JVM 绑定（`liannu-java`）：用 Java 的外部函数与内存接口（FFM）
 
 ### Requirement: 异常与 C 接口的错误码一一对应
 
-输入错误、策略错误、非法 UTF-8、输入超限、引擎内部错误 SHALL 分别抛出 `LiannuInputException`、`LiannuPolicyException`、`LiannuEncodingException`、`LiannuLimitException`、`LiannuException`，对应关系见 `design.md` D2 的对照表；判定、审核、放行本身 SHALL NOT 因输入内容而抛异常（SQL 超过引擎的输入上限是一份 verdict=ERROR 的结果，不抛异常）。
+无效参数（空指针、未登记方言、非法 UTF-8、输入超硬上限）SHALL 抛出 `LiannuInputException`，策略文本不合法 SHALL 抛出 `LiannuPolicyException`，引擎内部错误与 panic SHALL 抛出 `LiannuException`，对应 C 接口错误码 `1`/`5`/`6`；解析失败、深度超限与 SQL 超过引擎输入上限 SHALL NOT 抛异常（那是一份 verdict=ERROR 的结果）。
 
 #### Scenario: 未登记方言
 
@@ -62,9 +62,28 @@ JVM 绑定（`liannu-java`）：用 Java 的外部函数与内存接口（FFM）
 
 ### Requirement: 输出与向量一致
 
-JVM 入口跑向量集的输出 SHALL 与期望逐字节相同。
+JVM 入口跑一致性向量集与语料的输出 SHALL 与期望逐字节相同；当前回放门禁以冻结语料为准——一致性语料（`corpus/`，含策略与限额用例）对照 `corpus/expected.jsonl`，计划语料跨入口用例（`corpus/plans/`）对照其冻结期望。
 
 #### Scenario: 向量回放
 
-- **WHEN** 在 JVM 入口回放向量集
+- **WHEN** 在 JVM 入口回放向量集与冻结语料
+- **THEN** 全部逐字节一致
+
+#### Scenario: 一致性语料回放
+
+- **WHEN** 在 JVM 入口回放 `corpus/` 全部用例
+- **THEN** 输出与 `corpus/expected.jsonl` 逐字节一致
+
+#### Scenario: 计划语料回放
+
+- **WHEN** 在 JVM 入口回放 `corpus/plans/` 的跨入口用例
+- **THEN** 输出与冻结期望逐字节一致
+
+### Requirement: 原生访问需显式开启
+
+库 SHALL 在文档写明 `--enable-native-access=ALL-UNNAMED`（或等价的模块限定形式）的用法；一致性测试 SHALL 在该参数下运行；未开启时 SHALL 得到 JVM 的标准警告或拒绝，SHALL NOT 崩溃或产生错误结果。
+
+#### Scenario: 原生访问参数下的向量回放
+
+- **WHEN** 以 `--enable-native-access=ALL-UNNAMED` 运行一致性语料回放
 - **THEN** 全部逐字节一致

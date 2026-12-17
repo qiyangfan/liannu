@@ -43,7 +43,7 @@ impl Registry {
     /// 按末段名查类别。同名多登记（重载跨类别，如 `age`/`generate_series`）
     /// 取最严格——类别不依赖生成器输出顺序（评审发现 P2-8）。
     pub fn category_of(&self, name: &str) -> Option<FunctionCategory> {
-        let folded = name.to_lowercase();
+        let folded = name.to_ascii_lowercase();
         self.entries
             .iter()
             .filter(|e| e.name == folded)

@@ -315,6 +315,55 @@ fn explain_inner(plan_input_json: *const c_char, out_report: *mut *mut c_char) -
     }
 }
 
+/// 工作负载分析（019）：`input_json` 为规范化工作负载输入的 JSON 文本
+/// （observations + policy）；输出 `workload-analysis/1` 规范 JSON 的
+/// C 字符串（liannu_string_free 释放）。信封不合法返回输入错误码与英文说明。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过 liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_workload(
+    input_json: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(text) = (unsafe { read_cstr(input_json) }) else {
+            write_out(out_report, "invalid argument: input_json pointer is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let options = liannu::workload::WorkloadOptions::default();
+        let input = match liannu::workload::parse_input(text, &options) {
+            Ok(i) => i,
+            Err(e) => {
+                write_out(
+                    out_report,
+                    &format!("invalid argument: {}: {}", e.code, e.message),
+                );
+                return LiannuErrorCode::InvalidArgument as i32;
+            }
+        };
+        // SQL 指纹闭包：按输入方言建临时引擎（与 CLI/HTTP/绑定同一内核口径）。
+        let engine = match Engine::new(input.dialect, EngineOptions::default()) {
+            Ok(e) => e,
+            Err(err) => {
+                write_out(out_report, &format!("engine error: {}", err.message));
+                return LiannuErrorCode::EngineError as i32;
+            }
+        };
+        let report =
+            liannu::workload::analyze(&input, &|sql, dialect| engine.sql_fingerprint(dialect, sql));
+        emit_ok(out_report, report.to_canonical_json())
+    }));
+    result.unwrap_or_else(|_| {
+        write_out(
+            out_report,
+            "internal error: the kernel panicked during the workload analysis",
+        );
+        LiannuErrorCode::EngineError as i32
+    })
+}
+
 /// 查询计划分析（018）：`plan_input_json` 为 PlanInput 信封的 JSON 文本
 /// （dialect/format_id/product_version/source_kind/payload）；
 /// 输出 `query-plan-analysis/1` 规范 JSON 的 C 字符串（liannu_string_free 释放）。
@@ -336,6 +385,509 @@ pub unsafe extern "C" fn liannu_explain(
         write_out(
             out_report,
             "internal error: the kernel panicked during the plan analysis",
+        );
+        LiannuErrorCode::EngineError as i32
+    })
+}
+
+// ── 019 加式扩展（任务 1.1–1.3）：策略/目录/选项句柄与七个操作的带句柄变体 ──
+// 只加不减：既有函数签名不动，liannu_abi_version 保持 2（c-abi 规格对账口径）。
+
+use liannu::catalog::Catalog;
+use liannu::parse_filter;
+use liannu::FormatOptions;
+use liannu::GuardError;
+
+/// 策略句柄（构造即校验；不可变，跨调用复用）。
+pub struct LiannuPolicy {
+    inner: Policy,
+}
+
+/// 目录句柄（不可变，跨调用复用）。
+pub struct LiannuCatalog {
+    inner: Catalog,
+}
+
+/// 读 NUL 结尾 UTF-8 C 字符串；空指针或非法 UTF-8 返回 None。
+///
+/// # Safety
+///
+/// 调用方保证指针以 NUL 结尾且在调用期间有效（模块不变量）。
+unsafe fn read_cstr(ptr: *const c_char) -> Option<&'static str> {
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: 调用方保证指针有效且以 NUL 结尾
+    unsafe { CStr::from_ptr(ptr) }.to_str().ok()
+}
+
+/// 把文本写入输出参数并返回成功码；输出参数为空指针时跳过。
+fn emit_ok(out_report: *mut *mut c_char, text: String) -> i32 {
+    if out_report.is_null() {
+        return LiannuErrorCode::Ok as i32;
+    }
+    match CString::new(text) {
+        Ok(c) => {
+            // SAFETY: 调用方保证输出参数指向可写位置（不变量见模块注释）
+            unsafe {
+                *out_report = c.into_raw();
+            }
+            LiannuErrorCode::Ok as i32
+        }
+        Err(_) => LiannuErrorCode::EngineError as i32,
+    }
+}
+
+/// 创建策略句柄。策略文本不合策略模式时返回空句柄（不崩）。
+///
+/// # Safety
+///
+/// 不变量：两个指针以 NUL 结尾且在调用期间有效。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_policy_new(
+    dialect: *const c_char,
+    policy_json: *const c_char,
+) -> *mut LiannuPolicy {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(name) = (unsafe { read_cstr(dialect) }).and_then(Dialect::from_name) else {
+            return std::ptr::null_mut();
+        };
+        let Some(text) = (unsafe { read_cstr(policy_json) }) else {
+            return std::ptr::null_mut();
+        };
+        let doc: PolicyDoc = match serde_json::from_str(text) {
+            Ok(doc) => doc,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        match Policy::new(doc, name) {
+            Ok(p) => Box::into_raw(Box::new(LiannuPolicy { inner: p })),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }));
+    result.unwrap_or(std::ptr::null_mut())
+}
+
+/// 释放策略句柄；释放后不得再使用。
+///
+/// # Safety
+///
+/// 句柄必须由 liannu_policy_new 创建且只释放一次。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_policy_free(policy: *mut LiannuPolicy) {
+    // SAFETY: 句柄由 liannu_policy_new 创建，调用方保证只释放一次
+    if !policy.is_null() {
+        drop(Box::from_raw(policy));
+    }
+}
+
+/// 创建目录句柄。目录 JSON 不合法时返回空句柄。
+///
+/// # Safety
+///
+/// 不变量：两个指针以 NUL 结尾且在调用期间有效。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_catalog_new(
+    dialect: *const c_char,
+    catalog_json: *const c_char,
+) -> *mut LiannuCatalog {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // 方言参数用于对称校验（目录契约本身与方言无关）。
+        if (unsafe { read_cstr(dialect) })
+            .and_then(Dialect::from_name)
+            .is_none()
+        {
+            return std::ptr::null_mut();
+        }
+        let Some(text) = (unsafe { read_cstr(catalog_json) }) else {
+            return std::ptr::null_mut();
+        };
+        match Catalog::from_json(text) {
+            Ok(c) => Box::into_raw(Box::new(LiannuCatalog { inner: c })),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }));
+    result.unwrap_or(std::ptr::null_mut())
+}
+
+/// 释放目录句柄；释放后不得再使用。
+///
+/// # Safety
+///
+/// 句柄必须由 liannu_catalog_new 创建且只释放一次。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_catalog_free(catalog: *mut LiannuCatalog) {
+    // SAFETY: 句柄由 liannu_catalog_new 创建，调用方保证只释放一次
+    if !catalog.is_null() {
+        drop(Box::from_raw(catalog));
+    }
+}
+
+/// 创建带限额的引擎句柄。options 为 `{"max_depth": 整数或 null, "max_length":
+/// 整数或 null}` 的 JSON 文本；缺省字段取引擎默认。方言未登记或 JSON 不合法
+/// 时返回空句柄。
+///
+/// # Safety
+///
+/// 不变量：两个指针以 NUL 结尾且在调用期间有效。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_engine_new_options(
+    dialect: *const c_char,
+    options_json: *const c_char,
+) -> *mut LiannuEngine {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(name) = (unsafe { read_cstr(dialect) }).and_then(Dialect::from_name) else {
+            return std::ptr::null_mut();
+        };
+        let Some(text) = (unsafe { read_cstr(options_json) }) else {
+            return std::ptr::null_mut();
+        };
+        let value: serde_json::Value = match serde_json::from_str(text) {
+            Ok(v) => v,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let mut options = EngineOptions::default();
+        if let Some(d) = value.get("max_depth") {
+            if !d.is_null() {
+                match d.as_u64() {
+                    Some(v) if v <= u32::MAX as u64 => options.max_depth = v as u32,
+                    _ => return std::ptr::null_mut(),
+                }
+            }
+        }
+        if let Some(l) = value.get("max_length") {
+            if !l.is_null() {
+                match l.as_u64() {
+                    Some(v) => options.max_length = v as usize,
+                    _ => return std::ptr::null_mut(),
+                }
+            }
+        }
+        match Engine::new(name, options) {
+            Ok(engine) => Box::into_raw(Box::new(LiannuEngine { inner: engine })),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }));
+    result.unwrap_or(std::ptr::null_mut())
+}
+
+/// 判定内核（私有）：句柄/输入有效性检查 + 调用 + 规范 JSON 输出。
+fn op_common(
+    _engine: &LiannuEngine,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> Option<&str> {
+    if sql.is_null() || out_report.is_null() {
+        write_out(
+            out_report,
+            "invalid argument: sql or out_report pointer is null",
+        );
+        return None;
+    }
+    // SAFETY: 调用方保证输入以 NUL 结尾且在调用期间有效
+    match unsafe { CStr::from_ptr(sql) }.to_str() {
+        Ok(s) => Some(s),
+        Err(_) => {
+            write_out(out_report, "invalid argument: sql is not valid UTF-8");
+            None
+        }
+    }
+}
+
+/// 判定（019）：`sql` 为 C 字符串；输出 `report` 规范 JSON（liannu_string_free 释放）。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+/// liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_check_policy(
+    engine: *const LiannuEngine,
+    policy: *const LiannuPolicy,
+    catalog: *const LiannuCatalog,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
+            write_out(out_report, "invalid argument: engine handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let Some(policy_ref) = (unsafe { policy.as_ref() }) else {
+            write_out(out_report, "invalid argument: policy handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let catalog_ref = unsafe { catalog.as_ref() };
+        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let outcome = {
+            let engine = &engine_ref.inner;
+            let policy = &policy_ref.inner;
+            let _catalog = catalog_ref.map(|c| &c.inner);
+            let sql = sql_text;
+            engine.check(sql, policy).to_canonical_json()
+        };
+        emit_ok(out_report, outcome)
+    }));
+    result.unwrap_or_else(|_| {
+        write_out(
+            out_report,
+            "internal error: the kernel panicked during the operation",
+        );
+        LiannuErrorCode::EngineError as i32
+    })
+}
+/// 统一分析（019）：输出 `Analysis` 规范 JSON（判定+语义+审核+血缘+画像）。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+/// liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_analyze_policy(
+    engine: *const LiannuEngine,
+    policy: *const LiannuPolicy,
+    catalog: *const LiannuCatalog,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
+            write_out(out_report, "invalid argument: engine handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let Some(policy_ref) = (unsafe { policy.as_ref() }) else {
+            write_out(out_report, "invalid argument: policy handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let catalog_ref = unsafe { catalog.as_ref() };
+        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let outcome = {
+            let engine = &engine_ref.inner;
+            let policy = &policy_ref.inner;
+            let catalog = catalog_ref.map(|c| &c.inner);
+            let sql = sql_text;
+            engine.analyze(sql, policy, catalog).to_canonical_json()
+        };
+        emit_ok(out_report, outcome)
+    }));
+    result.unwrap_or_else(|_| {
+        write_out(
+            out_report,
+            "internal error: the kernel panicked during the operation",
+        );
+        LiannuErrorCode::EngineError as i32
+    })
+}
+/// 语义解释（019）：输出 `interpretation/1` 规范 JSON。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+/// liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_interpret_policy(
+    engine: *const LiannuEngine,
+    policy: *const LiannuPolicy,
+    catalog: *const LiannuCatalog,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
+            write_out(out_report, "invalid argument: engine handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let Some(policy_ref) = (unsafe { policy.as_ref() }) else {
+            write_out(out_report, "invalid argument: policy handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let catalog_ref = unsafe { catalog.as_ref() };
+        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let outcome = {
+            let engine = &engine_ref.inner;
+            let policy = &policy_ref.inner;
+            let catalog = catalog_ref.map(|c| &c.inner);
+            let sql = sql_text;
+            serde_json::to_string(&liannu::interpret::interpret(
+                &engine.analyze(sql, policy, catalog),
+            ))
+            .unwrap_or_else(|_| String::new())
+        };
+        emit_ok(out_report, outcome)
+    }));
+    result.unwrap_or_else(|_| {
+        write_out(
+            out_report,
+            "internal error: the kernel panicked during the operation",
+        );
+        LiannuErrorCode::EngineError as i32
+    })
+}
+/// 血缘（019）：输出 `lineage/1` JSON（含 Mermaid 文本）。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+/// liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_lineage_policy(
+    engine: *const LiannuEngine,
+    policy: *const LiannuPolicy,
+    catalog: *const LiannuCatalog,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
+            write_out(out_report, "invalid argument: engine handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let Some(policy_ref) = (unsafe { policy.as_ref() }) else {
+            write_out(out_report, "invalid argument: policy handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let catalog_ref = unsafe { catalog.as_ref() };
+        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let outcome = {
+            let engine = &engine_ref.inner;
+            let policy = &policy_ref.inner;
+            let catalog = catalog_ref.map(|c| &c.inner);
+            let sql = sql_text;
+            serde_json::to_string(&engine.analyze(sql, policy, catalog).lineage)
+                .unwrap_or_else(|_| String::new())
+        };
+        emit_ok(out_report, outcome)
+    }));
+    result.unwrap_or_else(|_| {
+        write_out(
+            out_report,
+            "internal error: the kernel panicked during the operation",
+        );
+        LiannuErrorCode::EngineError as i32
+    })
+}
+
+/// 带行级过滤放行（019）：`filter` 为 `列名:eq` 或 `列名:in:个数` 的过滤
+/// 文本（与命令行/Python 同一语法，内核 `parse_filter` 解析）。
+/// 可执行返回 `{"status":"execute",...}`；拒绝输出 BLOCKED 报告 JSON。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+/// liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_guard_policy(
+    engine: *const LiannuEngine,
+    policy: *const LiannuPolicy,
+    filter: *const c_char,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
+            write_out(out_report, "invalid argument: engine handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let Some(policy_ref) = (unsafe { policy.as_ref() }) else {
+            write_out(out_report, "invalid argument: policy handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let Some(filter_text) = (unsafe { read_cstr(filter) }) else {
+            write_out(out_report, "invalid argument: filter pointer is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let row_filter = match parse_filter(filter_text) {
+            Ok(f) => f,
+            Err(e) => {
+                write_out(out_report, &format!("invalid argument: {e}"));
+                return LiannuErrorCode::InvalidArgument as i32;
+            }
+        };
+        match engine_ref
+            .inner
+            .guard(sql_text, &policy_ref.inner, &row_filter)
+        {
+            Ok(guarded) => emit_ok(out_report, guarded.to_canonical_json()),
+            Err(e @ GuardError::Input(_)) => {
+                write_out(out_report, &format!("invalid argument: {e}"));
+                LiannuErrorCode::InvalidArgument as i32
+            }
+            Err(e) => {
+                write_out(out_report, &format!("engine error: {e}"));
+                LiannuErrorCode::EngineError as i32
+            }
+        }
+    }));
+    result.unwrap_or_else(|_| {
+        write_out(
+            out_report,
+            "internal error: the kernel panicked during the guard",
+        );
+        LiannuErrorCode::EngineError as i32
+    })
+}
+
+/// 格式化（019）：`options` 为 FormatOptions 的 JSON 文本（缺省字段回落
+/// 引擎默认组）；输出 `FormatReport` 的 JSON 文本。策略不参与排版。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+/// liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_format_engine(
+    engine: *const LiannuEngine,
+    sql: *const c_char,
+    options_json: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
+            write_out(out_report, "invalid argument: engine handle is null");
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
+            return LiannuErrorCode::InvalidArgument as i32;
+        };
+        let options_text = if options_json.is_null() {
+            "{}"
+        } else {
+            // SAFETY: 调用方保证指针以 NUL 结尾
+            match unsafe { CStr::from_ptr(options_json) }.to_str() {
+                Ok(s) => s,
+                Err(_) => {
+                    write_out(out_report, "invalid argument: options is not valid UTF-8");
+                    return LiannuErrorCode::InvalidArgument as i32;
+                }
+            }
+        };
+        let options: FormatOptions = match serde_json::from_str(options_text) {
+            Ok(o) => o,
+            Err(e) => {
+                write_out(out_report, &format!("invalid argument: {e}"));
+                return LiannuErrorCode::InvalidArgument as i32;
+            }
+        };
+        let report = liannu::format::format_report(sql_text, engine_ref.inner.dialect(), &options);
+        emit_ok(
+            out_report,
+            serde_json::to_string(&report).unwrap_or_else(|_| String::new()),
+        )
+    }));
+    result.unwrap_or_else(|_| {
+        write_out(
+            out_report,
+            "internal error: the kernel panicked during the format",
         );
         LiannuErrorCode::EngineError as i32
     })
@@ -448,6 +1000,143 @@ mod tests {
     #[test]
     fn abi_version_is_two() {
         assert_eq!(liannu_abi_version(), 2, "018 破坏性迁移升 ABI 2");
+    }
+
+    #[test]
+    fn policy_handle_roundtrip_and_invalid_text() {
+        let dialect = CString::new("postgres").expect("dialect");
+        let good = CString::new("{}").expect("policy");
+        let policy = unsafe { liannu_policy_new(dialect.as_ptr(), good.as_ptr()) };
+        assert!(!policy.is_null());
+        unsafe { liannu_policy_free(policy) };
+        let bad = CString::new("not json").expect("policy");
+        let policy = unsafe { liannu_policy_new(dialect.as_ptr(), bad.as_ptr()) };
+        assert!(policy.is_null(), "不合法策略文本必须返回空句柄");
+        let bad_dialect = CString::new("db2").expect("dialect");
+        let policy = unsafe { liannu_policy_new(bad_dialect.as_ptr(), good.as_ptr()) };
+        assert!(policy.is_null(), "未登记方言必须返回空句柄");
+    }
+
+    #[test]
+    fn check_policy_matches_kernel_bytes() {
+        let dialect = CString::new("postgres").expect("dialect");
+        let policy_json = CString::new("{}").expect("policy");
+        let engine = unsafe { liannu_engine_new(dialect.as_ptr()) };
+        assert!(!engine.is_null());
+        let policy = unsafe { liannu_policy_new(dialect.as_ptr(), policy_json.as_ptr()) };
+        assert!(!policy.is_null());
+        let sql = CString::new("SELECT COUNT(1) FROM t").expect("sql");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        // 判定面：check 不含审核段（判定与审核分离，ADR-0021 口径）。
+        let code = unsafe {
+            liannu_check_policy(engine, policy, std::ptr::null(), sql.as_ptr(), &mut out)
+        };
+        assert_eq!(code, LiannuErrorCode::Ok as i32);
+        let text = unsafe { CStr::from_ptr(out) }.to_str().expect("utf8");
+        assert!(text.contains("\"verdict\""), "{text}");
+        assert!(!text.contains("advisory"), "{text}");
+        unsafe { liannu_string_free(out) };
+        // 审核面：analyze 携带 STY.013 与修法（021），字节偏移落在字面量上。
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code = unsafe {
+            liannu_analyze_policy(engine, policy, std::ptr::null(), sql.as_ptr(), &mut out)
+        };
+        assert_eq!(code, LiannuErrorCode::Ok as i32);
+        let text = unsafe { CStr::from_ptr(out) }.to_str().expect("utf8");
+        assert!(text.contains("STY.013"), "{text}");
+        assert!(text.contains("fix"), "{text}");
+        unsafe { liannu_string_free(out) };
+        unsafe { liannu_policy_free(policy) };
+        unsafe { liannu_engine_free(engine) };
+    }
+
+    #[test]
+    fn engine_new_options_limits_take_effect() {
+        let dialect = CString::new("postgres").expect("dialect");
+        let options = CString::new(r#"{"max_depth":null,"max_length":16}"#).expect("options");
+        let engine = unsafe { liannu_engine_new_options(dialect.as_ptr(), options.as_ptr()) };
+        assert!(!engine.is_null());
+        let sql = CString::new("SELECT 1 FROM t WHERE a = b").expect("sql");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code = unsafe { liannu_check(engine, sql.as_ptr(), &mut out) };
+        assert_eq!(code, LiannuErrorCode::Ok as i32);
+        let text = unsafe { CStr::from_ptr(out) }.to_str().expect("utf8");
+        assert!(
+            text.contains("SQL_TOO_LARGE"),
+            "16 字节上限应触发超长报告: {text}"
+        );
+        unsafe { liannu_string_free(out) };
+        unsafe { liannu_engine_free(engine) };
+        let bad = CString::new("not json").expect("options");
+        let engine = unsafe { liannu_engine_new_options(dialect.as_ptr(), bad.as_ptr()) };
+        assert!(engine.is_null(), "不合法选项 JSON 必须返回空句柄");
+    }
+
+    #[test]
+    fn guard_policy_execute_and_reject_paths() {
+        let dialect = CString::new("postgres").expect("dialect");
+        let policy_json = CString::new("{}").expect("policy");
+        let engine = unsafe { liannu_engine_new(dialect.as_ptr()) };
+        let policy = unsafe { liannu_policy_new(dialect.as_ptr(), policy_json.as_ptr()) };
+        assert!(!engine.is_null() && !policy.is_null());
+        let sql = CString::new("SELECT a FROM t").expect("sql");
+        let filter = CString::new("a:eq").expect("filter");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code =
+            unsafe { liannu_guard_policy(engine, policy, filter.as_ptr(), sql.as_ptr(), &mut out) };
+        assert_eq!(code, LiannuErrorCode::Ok as i32);
+        let text = unsafe { CStr::from_ptr(out) }.to_str().expect("utf8");
+        assert!(text.contains("\"status\""), "{text}");
+        unsafe { liannu_string_free(out) };
+        let bad_filter = CString::new("a:bogus").expect("filter");
+        let code = unsafe {
+            liannu_guard_policy(engine, policy, bad_filter.as_ptr(), sql.as_ptr(), &mut out)
+        };
+        assert_eq!(code, LiannuErrorCode::InvalidArgument as i32);
+        unsafe { liannu_policy_free(policy) };
+        unsafe { liannu_engine_free(engine) };
+    }
+
+    #[test]
+    fn format_engine_reports_json() {
+        let dialect = CString::new("postgres").expect("dialect");
+        let engine = unsafe { liannu_engine_new(dialect.as_ptr()) };
+        assert!(!engine.is_null());
+        let sql = CString::new("SELECT a FROM t").expect("sql");
+        let options = CString::new("{}").expect("options");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code =
+            unsafe { liannu_format_engine(engine, sql.as_ptr(), options.as_ptr(), &mut out) };
+        assert_eq!(code, LiannuErrorCode::Ok as i32);
+        let text = unsafe { CStr::from_ptr(out) }.to_str().expect("utf8");
+        assert!(text.contains("format"), "{text}");
+        unsafe { liannu_string_free(out) };
+        unsafe { liannu_engine_free(engine) };
+    }
+
+    #[test]
+    fn workload_analyze_reports_status() {
+        let input = CString::new(
+            r#"{"dialect":"postgres","observations":[{"kind":"execution_sample",
+            "identity":{"namespace":"pg","scope":{},"native_id":"q1"},
+            "metrics":[{"metric_id":"duration.execution","value":{"coefficient":1200,"scale":0},
+            "unit":"ms","statistic":"sample","temporality":"single","source_field":"x"}]}],
+            "policy":{"thresholds":[{"metric_id":"duration.execution","statistic":"sample",
+            "temporality":"single","unit":"ms","op":">","value":{"coefficient":1000,"scale":0}}]}}"#,
+        )
+        .expect("input");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code = unsafe { liannu_workload(input.as_ptr(), &mut out) };
+        assert_eq!(code, LiannuErrorCode::Ok as i32);
+        let text = unsafe { CStr::from_ptr(out) }.to_str().expect("utf8");
+        assert!(text.contains("workload-analysis/1"), "{text}");
+        assert!(text.contains("BLOCKED"), "{text}");
+        unsafe { liannu_string_free(out) };
+        let bad = CString::new("{oops").expect("bad");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code = unsafe { liannu_workload(bad.as_ptr(), &mut out) };
+        assert_eq!(code, LiannuErrorCode::InvalidArgument as i32);
+        unsafe { liannu_string_free(out) };
     }
 
     #[test]

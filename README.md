@@ -67,6 +67,20 @@ $ liannu dialects
 $ liannu guard --dialect postgres --filter 'tenant_id:eq' "SELECT * FROM orders"
 ```
 
+工作负载分析（导入的执行样本/聚合观测；无默认阈值，策略显式定义；退出码
+0=PASS / 1=BLOCKED 需复核 / 2=输入错误；不连接任何数据库）：
+
+```sh
+$ echo '{"dialect":"postgres","observations":[{"kind":"execution_sample",
+  "identity":{"namespace":"pg","scope":{},"native_id":"q1"},
+  "metrics":[{"metric_id":"duration.execution","value":{"coefficient":1200,"scale":0},
+  "unit":"ms","statistic":"sample","temporality":"single","source_field":"elapsed"}]}],
+  "policy":{"thresholds":[{"metric_id":"duration.execution","statistic":"sample",
+  "temporality":"single","unit":"ms","op":">","value":{"coefficient":1000,"scale":0}}]}}' \
+  | liannu workload
+{"contract_version":"workload-analysis/1","status":"BLOCKED",...}
+```
+
 `--format json` 输出规范序列化（与 Rust 库、Python 包逐字节一致）；不带时输出人读格式。
 
 ## Python 包
@@ -78,6 +92,23 @@ uv pip install liannu   # 已上架 PyPI
 ```
 
 Node 与浏览器（npm 七包已上架，`@qiuyefei` scope）：
+
+Java（JDK 22+，FFM 直连 C 接口；源码构建见 `java/`）：
+
+```java
+try (var engine = new io.github.qiyangfan.liannu.Engine("postgres");
+     var policy = new io.github.qiyangfan.liannu.Policy("postgres", "{}")) {
+    String report = engine.check("SELECT COUNT(1) FROM t", policy); // 原样规范 JSON
+}
+```
+
+Go（1.24+，cgo；模块 `github.com/qiyangfan/liannu/go`，需 CGO_ENABLED=1 与
+liannu_c 动态库）：
+
+```go
+result, _ := liannu.NewEngine("postgres").Check("SELECT COUNT(1) FROM t", policy)
+fmt.Println(result.Raw()) // 内核原样规范 JSON；逐字节比较用它
+```
 
 ```sh
 npm install @qiuyefei/liannu   # Node 原生绑定（分平台可选依赖，按当前平台取包）

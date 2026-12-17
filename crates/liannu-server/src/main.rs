@@ -97,6 +97,36 @@ impl Service {
         )
     }
 
+    /// 工作负载分析（019）：规范化输入 → `workload-analysis/1` 规范 JSON。
+    /// 不连接数据库；SQL 指纹闭包由引擎提供（与 CLI/绑定同一内核口径）。
+    fn workload(&self, body: &Value) -> Result<String, (StatusCode, Value)> {
+        let text = serde_json::to_string(body).map_err(|e| {
+            (
+                StatusCode::BAD_REQUEST,
+                serde_json::json!({"error": format!("invalid body: {e}")}),
+            )
+        })?;
+        let input =
+            liannu::workload::parse_input(&text, &liannu::workload::WorkloadOptions::default())
+                .map_err(|e| {
+                    (
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({"error": e.to_string()}),
+                    )
+                })?;
+        let engine =
+            liannu::Engine::new(input.dialect, liannu::EngineOptions::default()).map_err(|e| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    serde_json::json!({"error": e.message}),
+                )
+            })?;
+        Ok(
+            liannu::workload::analyze(&input, &|sql, dialect| engine.sql_fingerprint(dialect, sql))
+                .to_canonical_json(),
+        )
+    }
+
     /// 查询计划分析（018）：计划输入信封 → `query-plan-analysis/1` 规范 JSON。
     /// 载荷畸形/超限/格式不识别 = 200 与 status=ERROR 的报告；信封字段不合法 = 400。
     fn explain(&self, body: &Value) -> Result<String, (StatusCode, Value)> {
@@ -213,6 +243,19 @@ async fn explain(
     }
 }
 
+async fn workload(
+    State(service): State<std::sync::Arc<Service>>,
+    body: Option<Json<Value>>,
+) -> Response {
+    let Some(Json(body)) = body else {
+        return json_error(StatusCode::BAD_REQUEST, "request body required");
+    };
+    match service.workload(&body) {
+        Ok(result) => json_body(StatusCode::OK, result),
+        Err((status, error)) => (status, Json(error)).into_response(),
+    }
+}
+
 async fn not_found() -> Response {
     json_error(StatusCode::NOT_FOUND, "not found")
 }
@@ -225,6 +268,7 @@ fn app(service: std::sync::Arc<Service>) -> Router {
         .route("/v1/analyze", post(analyze))
         .route("/v1/interpret", post(interpret))
         .route("/v1/explain", post(explain))
+        .route("/v1/workload", post(workload))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(service)
@@ -389,6 +433,31 @@ mod tests {
         );
         let (status, _) = post_json("/v1/check", &big).await;
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[tokio::test]
+    async fn workload_route_reports_status() {
+        // 阈值命中 → 200 与 BLOCKED（工作负载发现不是安全拦截）。
+        let body = serde_json::json!({
+            "dialect": "postgres",
+            "observations": [{
+                "kind": "execution_sample",
+                "identity": {"namespace": "pg", "scope": {}, "native_id": "q1"},
+                "metrics": [{"metric_id": "duration.execution", "value": {"coefficient": 1200, "scale": 0},
+                             "unit": "ms", "statistic": "sample", "temporality": "single", "source_field": "x"}]
+            }],
+            "policy": {"thresholds": [{"metric_id": "duration.execution", "statistic": "sample",
+                        "temporality": "single", "unit": "ms", "op": ">",
+                        "value": {"coefficient": 1000, "scale": 0}}]}
+        });
+        let (status, body_text) = post_json("/v1/workload", body.to_string().as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        let body: serde_json::Value = serde_json::from_str(&body_text).expect("json");
+        assert_eq!(body["contract_version"], "workload-analysis/1");
+        assert_eq!(body["status"], "BLOCKED");
+        // 无法解析的请求 → 400。
+        let (status, _) = post_json("/v1/workload", r#"{"dialect":1}"#).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

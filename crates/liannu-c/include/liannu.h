@@ -6,9 +6,19 @@
 #include <stdlib.h>
 
 /**
+ * 目录句柄（不可变，跨调用复用）。
+ */
+typedef struct LiannuCatalog LiannuCatalog;
+
+/**
  * 引擎句柄（不可变；跨线程只读判定）。
  */
 typedef struct LiannuEngine LiannuEngine;
+
+/**
+ * 策略句柄（构造即校验；不可变，跨调用复用）。
+ */
+typedef struct LiannuPolicy LiannuPolicy;
 
 /**
  * 创建引擎句柄。`dialect_json` 为方言名（UTF-8 C 字符串）。
@@ -83,6 +93,18 @@ int32_t liannu_interpret(const struct LiannuEngine *engine,
                          char **out_report);
 
 /**
+ * 工作负载分析（019）：`input_json` 为规范化工作负载输入的 JSON 文本
+ * （observations + policy）；输出 `workload-analysis/1` 规范 JSON 的
+ * C 字符串（liannu_string_free 释放）。信封不合法返回输入错误码与英文说明。
+ *
+ * # Safety
+ *
+ * 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过 liannu_string_free 释放。
+ */
+int32_t liannu_workload(const char *input_json,
+                        char **out_report);
+
+/**
  * 查询计划分析（018）：`plan_input_json` 为 PlanInput 信封的 JSON 文本
  * （dialect/format_id/product_version/source_kind/payload）；
  * 输出 `query-plan-analysis/1` 规范 JSON 的 C 字符串（liannu_string_free 释放）。
@@ -94,3 +116,137 @@ int32_t liannu_interpret(const struct LiannuEngine *engine,
  */
 int32_t liannu_explain(const char *plan_input_json,
                        char **out_report);
+
+/**
+ * 创建策略句柄。策略文本不合策略模式时返回空句柄（不崩）。
+ *
+ * # Safety
+ *
+ * 不变量：两个指针以 NUL 结尾且在调用期间有效。
+ */
+struct LiannuPolicy *liannu_policy_new(const char *dialect, const char *policy_json);
+
+/**
+ * 释放策略句柄；释放后不得再使用。
+ *
+ * # Safety
+ *
+ * 句柄必须由 liannu_policy_new 创建且只释放一次。
+ */
+void liannu_policy_free(struct LiannuPolicy *policy);
+
+/**
+ * 创建目录句柄。目录 JSON 不合法时返回空句柄。
+ *
+ * # Safety
+ *
+ * 不变量：两个指针以 NUL 结尾且在调用期间有效。
+ */
+struct LiannuCatalog *liannu_catalog_new(const char *dialect, const char *catalog_json);
+
+/**
+ * 释放目录句柄；释放后不得再使用。
+ *
+ * # Safety
+ *
+ * 句柄必须由 liannu_catalog_new 创建且只释放一次。
+ */
+void liannu_catalog_free(struct LiannuCatalog *catalog);
+
+/**
+ * 创建带限额的引擎句柄。options 为 `{"max_depth": 整数或 null, "max_length":
+ * 整数或 null}` 的 JSON 文本；缺省字段取引擎默认。方言未登记或 JSON 不合法
+ * 时返回空句柄。
+ *
+ * # Safety
+ *
+ * 不变量：两个指针以 NUL 结尾且在调用期间有效。
+ */
+struct LiannuEngine *liannu_engine_new_options(const char *dialect,
+                                               const char *options_json);
+
+/**
+ * 判定（019）：`sql` 为 C 字符串；输出 `report` 规范 JSON（liannu_string_free 释放）。
+ *
+ * # Safety
+ *
+ * 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+ * liannu_string_free 释放。
+ */
+int32_t liannu_check_policy(const struct LiannuEngine *engine,
+                            const struct LiannuPolicy *policy,
+                            const struct LiannuCatalog *catalog,
+                            const char *sql,
+                            char **out_report);
+
+/**
+ * 统一分析（019）：输出 `Analysis` 规范 JSON（判定+语义+审核+血缘+画像）。
+ *
+ * # Safety
+ *
+ * 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+ * liannu_string_free 释放。
+ */
+int32_t liannu_analyze_policy(const struct LiannuEngine *engine,
+                              const struct LiannuPolicy *policy,
+                              const struct LiannuCatalog *catalog,
+                              const char *sql,
+                              char **out_report);
+
+/**
+ * 语义解释（019）：输出 `interpretation/1` 规范 JSON。
+ *
+ * # Safety
+ *
+ * 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+ * liannu_string_free 释放。
+ */
+int32_t liannu_interpret_policy(const struct LiannuEngine *engine,
+                                const struct LiannuPolicy *policy,
+                                const struct LiannuCatalog *catalog,
+                                const char *sql,
+                                char **out_report);
+
+/**
+ * 血缘（019）：输出 `lineage/1` JSON（含 Mermaid 文本）。
+ *
+ * # Safety
+ *
+ * 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+ * liannu_string_free 释放。
+ */
+int32_t liannu_lineage_policy(const struct LiannuEngine *engine,
+                              const struct LiannuPolicy *policy,
+                              const struct LiannuCatalog *catalog,
+                              const char *sql,
+                              char **out_report);
+
+/**
+ * 带行级过滤放行（019）：`filter` 为 `列名:eq` 或 `列名:in:个数` 的过滤
+ * 文本（与命令行/Python 同一语法，内核 `parse_filter` 解析）。
+ * 可执行返回 `{"status":"execute",...}`；拒绝输出 BLOCKED 报告 JSON。
+ *
+ * # Safety
+ *
+ * 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+ * liannu_string_free 释放。
+ */
+int32_t liannu_guard_policy(const struct LiannuEngine *engine,
+                            const struct LiannuPolicy *policy,
+                            const char *filter,
+                            const char *sql,
+                            char **out_report);
+
+/**
+ * 格式化（019）：`options` 为 FormatOptions 的 JSON 文本（缺省字段回落
+ * 引擎默认组）；输出 `FormatReport` 的 JSON 文本。策略不参与排版。
+ *
+ * # Safety
+ *
+ * 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+ * liannu_string_free 释放。
+ */
+int32_t liannu_format_engine(const struct LiannuEngine *engine,
+                             const char *sql,
+                             const char *options_json,
+                             char **out_report);

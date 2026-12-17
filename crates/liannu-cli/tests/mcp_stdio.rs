@@ -144,6 +144,7 @@ fn mcp_stdio_handshake_and_tool_list() {
         "list_rules",
         "get_default_policy",
         "validate_policy",
+        "workload_analyze",
     ];
     assert_eq!(names.len(), expected.len(), "tool count: {names:?}");
     for name in expected {
@@ -285,8 +286,8 @@ async fn real_rmcp_client_lists_tools_and_checks() {
     let tools = service.list_tools(None).await.expect("tools/list");
     assert_eq!(
         tools.tools.len(),
-        12,
-        "12 tools (018: interpret_sql + explain_plan)"
+        13,
+        "13 tools (019: interpret_sql + explain_plan + workload_analyze)"
     );
 
     let params = CallToolRequestParams::new("check_sql").with_arguments(
@@ -356,4 +357,33 @@ fn explain_plan_statuses_are_normal_tool_results() {
     );
     assert!(is_error, "非法参数值 = 工具执行错误: {text}");
     s.shutdown();
+}
+
+/// workload_analyze（019）：阈值命中 → BLOCKED 正常工具结果；
+/// 畸形输入 → isError 真（用法错误）。
+#[test]
+fn workload_analyze_statuses_are_normal_tool_results() {
+    let mut s = Session::spawn();
+    let input = serde_json::json!({
+        "dialect": "postgres",
+        "observations": [{
+            "kind": "execution_sample",
+            "identity": {"namespace": "pg", "scope": {}, "native_id": "q1"},
+            "metrics": [{"metric_id": "duration.execution", "value": {"coefficient": 1200, "scale": 0},
+                         "unit": "ms", "statistic": "sample", "temporality": "single", "source_field": "x"}]
+        }],
+        "policy": {"thresholds": [{"metric_id": "duration.execution", "statistic": "sample",
+                    "temporality": "single", "unit": "ms", "op": ">",
+                    "value": {"coefficient": 1000, "scale": 0}}]}
+    });
+    let (is_error, structured, _) = s.call_tool(
+        "workload_analyze",
+        serde_json::json!({ "input": input.to_string() }),
+    );
+    assert!(!is_error, "BLOCKED 状态报告不是工具执行错误");
+    assert_eq!(structured["status"], "BLOCKED");
+    assert_eq!(structured["contract_version"], "workload-analysis/1");
+    // 畸形输入：用法错误（isError 真）。
+    let (is_error, _, _) = s.call_tool("workload_analyze", serde_json::json!({ "input": "{oops" }));
+    assert!(is_error, "畸形输入是工具用法错误");
 }
