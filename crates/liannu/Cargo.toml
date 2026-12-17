@@ -10,11 +10,23 @@ repository.workspace = true
 [dependencies]
 sqlparser.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# arbitrary_precision：计划载荷里的成本/耗时/行数以原始十进制字面量保真（018），
+# 不经 f64 往返舍入；契约里仍然没有浮点数字段（数值走十进制字符串）。
+serde_json = { workspace = true, features = ["arbitrary_precision"] }
 schemars.workspace = true
 blake3 = "1.8.9"
+# 计划载荷的 XML 形态（SQL Server Showplan XML、Teradata EXPLAIN XML，018）：
+# 纯 Rust 解析器，无 unsafe、无 IO。
+roxmltree = "0.20.0"
 
 [dev-dependencies]
 proptest.workspace = true
 # 差分裁判（ADR-0003）：只作开发期依赖，不进运行时依赖
 pg_query = "18.1.0"
+# SQLite 官方裁判（002 任务 3.2）：bundled 自带源码编译，不连系统库
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+
+# Kani 形式化证明（010 任务 4.2/4.3）：src/proofs.rs 只在 cfg(kani) 下编译，
+# 验证器自带 --check-cfg=cfg(kani)；本地声明免得 rustc/clippy 报 unexpected_cfgs。
+[lints.rust]
+unexpected_cfgs = { level = "allow", check-cfg = ["cfg(kani)"] }

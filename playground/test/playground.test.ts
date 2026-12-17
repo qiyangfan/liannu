@@ -76,3 +76,13 @@ test('篡改的 fragment 还原为 null（不崩溃）', async () => {
   const bad = await encodeState({ sql: 'x', dialect: 'postgres', policy: '' });
   assert.equal(await decodeState(bad.slice(0, 8) + 'zz' + bad.slice(8)), null);
 });
+
+// 018（web-playground 规格）：计划载荷不自动写入分享链接——ShareState 只含
+// SQL/方言/策略；多出的键（比如计划数据）在解码时被丢弃，计划面板初始为空。
+test('分享链接不包含计划载荷（多出的键被丢弃）', async () => {
+  const leaked = { sql: 'SELECT 1', dialect: 'postgres', policy: '', plan: '{"payload":"x"}' } as never as ShareState;
+  const hash = await buildHash(leaked);
+  assert.ok(!hash.includes('payload'), `计划数据不得进入 fragment: ${hash}`);
+  const state = await decodeState(hash.slice(3));
+  assert.deepEqual(state, { sql: 'SELECT 1', dialect: 'postgres', policy: '' });
+});

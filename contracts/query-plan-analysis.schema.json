@@ -1,0 +1,314 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PlanReport",
+  "description": "`query-plan-analysis/1` 报告：状态、完整度、发现项、可核实节点事实与\n来源边界。不回显原始载荷、SQL 文本、对象名或谓词。",
+  "type": "object",
+  "properties": {
+    "completeness": {
+      "$ref": "#/$defs/Completeness"
+    },
+    "contract_version": {
+      "type": "string"
+    },
+    "dialect": {
+      "description": "方言（规范名回显）。",
+      "type": "string"
+    },
+    "error": {
+      "description": "ERROR 时的稳定错误码与英文说明（非 ERROR 时省略）。",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlanError"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlanFinding"
+      }
+    },
+    "format_id": {
+      "description": "格式轮廓 ID（静态注册表登记的标识）。",
+      "type": "string"
+    },
+    "nodes": {
+      "description": "可核实的节点事实（脱敏投影；源顺序）。",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlanNodeFact"
+      }
+    },
+    "product_version": {
+      "description": "产品/格式版本（来源可省略版本的格式未提供时省略）。",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "skipped_rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlanSkippedRule"
+      }
+    },
+    "source_kind": {
+      "description": "来源类别（格式能确定时由适配器覆盖；否则为调用方声明且未验证）。",
+      "$ref": "#/$defs/PlanSourceKind"
+    },
+    "source_verified": {
+      "description": "来源类别是否由格式本身证明（真=格式确定；假=调用方声明且未验证）。",
+      "type": "boolean"
+    },
+    "status": {
+      "$ref": "#/$defs/PlanStatus"
+    }
+  },
+  "required": [
+    "contract_version",
+    "dialect",
+    "format_id",
+    "source_kind",
+    "source_verified",
+    "status",
+    "completeness",
+    "findings",
+    "nodes",
+    "skipped_rules"
+  ],
+  "$defs": {
+    "Completeness": {
+      "description": "分析完整度：complete=轮廓认识的全部节点都解析；partial=存在保留的未知节点。",
+      "type": "string",
+      "enum": [
+        "complete",
+        "partial"
+      ]
+    },
+    "ParamValue": {
+      "description": "params 的取值。整数用于个数与上限；其余一律字符串。",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        }
+      ]
+    },
+    "PlanError": {
+      "description": "输入错误（错误码 + 英文说明）。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/PlanErrorCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "PlanErrorCode": {
+      "description": "稳定输入错误码（跨入口一致；错误说明英文）。",
+      "type": "string",
+      "enum": [
+        "PLAN_DIALECT_UNKNOWN",
+        "PLAN_FORMAT_UNKNOWN",
+        "PLAN_VERSION_UNSUPPORTED",
+        "PLAN_PAYLOAD_MISSING",
+        "PLAN_PAYLOAD_TOO_LARGE",
+        "PLAN_DEPTH_EXCEEDED",
+        "PLAN_NODE_LIMIT_EXCEEDED",
+        "PLAN_INPUT_MALFORMED",
+        "PLAN_SOURCE_UNSUPPORTED"
+      ]
+    },
+    "PlanFinding": {
+      "description": "单条计划发现。",
+      "type": "object",
+      "properties": {
+        "message": {
+          "description": "英文说明（对外文本英文；只陈述计划事实）。",
+          "type": "string"
+        },
+        "node_id": {
+          "description": "命中节点（来源节点 ID；报告没有全节点清单时可省略）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "params": {
+          "description": "结构化参数（观测值；有序容器）。",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "rule": {
+          "description": "规则编号（`PLAN.001`–`.005`）。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "message",
+        "params"
+      ]
+    },
+    "PlanNodeFact": {
+      "description": "节点事实的报告形态（脱敏投影；字段顺序=声明顺序，缺省字段省略）。",
+      "type": "object",
+      "properties": {
+        "access": {
+          "description": "访问路径类别（`full_scan` / `read_path` / `partition_upper_bound` / `index_path`）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actual_rows": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actual_time_ms": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "candidate_index_count": {
+          "description": "候选索引个数（清单本身不回显）。",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cost": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "estimated_rows": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hint_columns": {
+          "description": "优化器建议的列数（建议对象名不回显；018 PLAN.005）。",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "loops": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "node_id": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "partitions_assigned": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "partitions_total": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selected_index": {
+          "description": "已选索引存在（true；名字不回显）。",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "spill_events": {
+          "description": "显式 spill 量（源单位保真；未提供则省略）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unknown": {
+          "description": "轮廓不认识的节点（保留原标签）。",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "node_id",
+        "operator"
+      ]
+    },
+    "PlanSkippedRule": {
+      "description": "skipped_rules 条目（停用原因稳定词表）。",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "description": "`not_configured`（未配置触发条件）或 `format_not_applicable`（格式无此证据）。",
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "reason"
+      ]
+    },
+    "PlanSourceKind": {
+      "description": "计划来源类别。`Dynamic`（动态计划）不是本变更的静态轮廓：输入声明为\ndynamic 时返回稳定错误，不冒充静态估算计划（018 research）。",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "actual",
+            "dynamic"
+          ]
+        },
+        {
+          "description": "未声明时按估算处理（静态 EXPLAIN 的常态）。",
+          "type": "string",
+          "const": "estimated"
+        }
+      ]
+    },
+    "PlanStatus": {
+      "description": "报告状态三态：PASS=已支持格式未命中规则；BLOCKED=有发现需复核或解析不完整；\nERROR=载荷畸形/超限/方言格式版本不匹配（不伪装成无发现的 PASS）。",
+      "type": "string",
+      "enum": [
+        "PASS",
+        "BLOCKED",
+        "ERROR"
+      ]
+    }
+  }
+}

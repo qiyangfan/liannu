@@ -24,6 +24,8 @@
 | [ADR-0076](0040-integrations.md) | 0076 | 016 MCP 服务：rmcp 3.14、注册表上架 | 2026-12-15 |
 | [ADR-0077](0044-language-bindings.md) | 0077 | npm scope 定名 @qiuyefei 与 staged publishing | 2026-12-15 |
 | [ADR-0078](0040-integrations.md) | 0078 | 018 mapper 面：重复 id 拒绝与 choose 变体预算 64 | 2026-12-16 |
+| [ADR-0080](ADR-0019-rule-framework.md) | 0080 | 018 查询计划分析：独立证据通道与 PLAN 编号 | 2026-12-16 |
+| [ADR-0081](ADR-0044-language-bindings.md) | 0081 | 018 explain → interpret 迁移与 C ABI 2 | 2026-12-16 |
 
 原编号 → 篇的映射：0001~0009→0001；0010~0012→0010；0013~0018→0013；0019~0027→0019；
 0028~0033→0028；0034~0039→0034；0040~0043→0040；0044~0050→0044；0051~0055→0051；

@@ -7,7 +7,7 @@ import { Engine, Policy, contractVersion, dialects, engineVersion, formatText, i
 import { EXAMPLES } from './examples';
 import { lineageSvg } from './lineage';
 import { buildHash, decodeState } from './share';
-import type { DialectRow, ExplainReport, FormatReport, Lineage, Report } from './types';
+import type { DialectRow, FormatReport, InterpretationReport, Lineage, PlanReport, Report } from './types';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -68,8 +68,25 @@ function renderFormat(r: FormatReport, original: string): string {
   );
 }
 
-function renderExplain(e: ExplainReport): string {
+function renderInterpret(e: InterpretationReport): string {
   return `<div class="out">${esc(JSON.stringify(e, null, 2))}</div>`;
+}
+
+// 查询计划分析面板（018）：只渲染状态/发现/跳过/错误，不回显载荷。
+function renderPlan(r: PlanReport): string {
+  const findings = r.findings
+    .map((f) => `<div class="finding warning">[${esc(f.rule)}] ${esc(f.message)}</div>`)
+    .join('');
+  const skipped = (r.skipped_rules ?? [])
+    .map((s) => `<div class="finding hint">skipped ${esc(s.rule)}（${esc(s.reason)}）</div>`)
+    .join('');
+  const badge = `<span class="verdict-badge verdict-${esc(r.status)}">${esc(r.status)}</span>`;
+  const head =
+    `${badge} <span>completeness=${esc(r.completeness)}</span>` +
+    (r.status === 'BLOCKED' ? ' <span>（需要复核；不是安全拦截）</span>' : '') +
+    (r.status === 'PASS' ? ' <span>（当前规则未命中）</span>' : '');
+  const error = r.error ? `<div class="finding error">[${esc(r.error.code ?? '')}] ${esc(r.error.message ?? '')}</div>` : '';
+  return head + error + findings + skipped;
 }
 
 function renderLineage(l: Lineage): string {
@@ -95,20 +112,42 @@ function run(): void {
   const policyText = policyArea.value;
   const verdictOut = $('verdict-out');
   const formatOut = $('format-out');
-  const explainOut = $('explain-out');
+  const interpretOut = $('interpret-out');
   const lineageOut = $('lineage-out');
   try {
     const engine = engineFor(dialect);
     const policy = policyFor(dialect, policyText);
     verdictOut.innerHTML = renderVerdict(JSON.parse(engine.check_text(text, policy)) as Report);
     formatOut.innerHTML = renderFormat(JSON.parse(formatText(text, dialect, null)) as FormatReport, text);
-    explainOut.innerHTML = renderExplain(JSON.parse(engine.explain_text(text, policy, null)) as ExplainReport);
+    interpretOut.innerHTML = renderInterpret(JSON.parse(engine.interpret_text(text, policy, null)) as InterpretationReport);
     lineageOut.innerHTML = renderLineage(JSON.parse(engine.lineage_text(text, policy, null)) as Lineage);
   } catch (e) {
     showError(verdictOut, e);
     formatOut.innerHTML = '';
-    explainOut.innerHTML = '';
+    interpretOut.innerHTML = '';
     lineageOut.innerHTML = '';
+  }
+}
+
+// 计划面板（018）：显式按钮触发（计划载荷不随 SQL 自动分析）；错误经
+// LiannuError（code=input）呈现；BLOCKED/ERROR 状态是正常结果，直接渲染。
+function runPlan(): void {
+  const planOut = $('plan-out');
+  const note = $('plan-note');
+  const raw = ($('plan-input') as HTMLTextAreaElement).value.trim();
+  if (raw === '') {
+    planOut.innerHTML = '<div class="passthrough-note">计划面板为空：粘贴数据库导出的计划载荷后再分析。</div>';
+    return;
+  }
+  try {
+    const envelope = JSON.parse(raw) as Record<string, unknown>;
+    const dialect = typeof envelope.dialect === 'string' ? envelope.dialect : dialectSelect.value;
+    const engine = engineFor(dialect);
+    const report = JSON.parse(engine.explain_text(envelope)) as PlanReport;
+    planOut.innerHTML = renderPlan(report);
+    note.textContent = '';
+  } catch (e) {
+    showError(planOut, e);
   }
 }
 
@@ -168,6 +207,9 @@ async function main(): Promise<void> {
 
   dialectSelect.addEventListener('change', scheduleRun);
   policyArea.addEventListener('input', scheduleRun);
+  $('plan-run').addEventListener('click', runPlan);
+  // 打开分享链接时计划面板初始为空（载荷不进分享链接——web-playground 规格）。
+  $('plan-out').innerHTML = '<div class="passthrough-note">计划面板为空：粘贴数据库导出的计划载荷后再分析。</div>';
 
   if (!(await applyShare())) scheduleRun();
 }

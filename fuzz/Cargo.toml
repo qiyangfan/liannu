@@ -1,0 +1,55 @@
+[package]
+name = "liannu-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+liannu = { path = "../crates/liannu" }
+liannu-c = { path = "../crates/liannu-c" }
+
+[[bin]]
+name = "check_never_panics"
+path = "fuzz_targets/check_never_panics.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "format_preserves"
+path = "fuzz_targets/format_preserves.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "guard_monotonic"
+path = "fuzz_targets/guard_monotonic.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "content_scan_linear"
+path = "fuzz_targets/content_scan_linear.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "c_abi_safety"
+path = "fuzz_targets/c_abi_safety.rs"
+test = false
+doc = false
+bench = false
+
+[lib]
+path = "src/lib.rs"
+
+# 独立工作区：模糊目标不进主 workspace（deny/machete/MSRV 门禁不扫这里）
+[workspace]

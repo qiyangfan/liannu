@@ -1,6 +1,6 @@
 {
   "name": "@qiuyefei/liannu",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "连弩 SQL 安全引擎的 Node 绑定：napi-rs 原生模块，同步与异步双面，接口面与 @qiuyefei/liannu-wasm 相同",
   "license": "Apache-2.0",
   "repository": {
@@ -29,10 +29,10 @@
     "contract.d.ts"
   ],
   "optionalDependencies": {
-    "@qiuyefei/liannu-darwin-arm64": "2.1.0",
-    "@qiuyefei/liannu-darwin-x64": "2.1.0",
-    "@qiuyefei/liannu-linux-x64-gnu": "2.1.0",
-    "@qiuyefei/liannu-linux-arm64-gnu": "2.1.0",
-    "@qiuyefei/liannu-win32-x64-msvc": "2.1.0"
+    "@qiuyefei/liannu-darwin-arm64": "3.0.0",
+    "@qiuyefei/liannu-darwin-x64": "3.0.0",
+    "@qiuyefei/liannu-linux-x64-gnu": "3.0.0",
+    "@qiuyefei/liannu-linux-arm64-gnu": "3.0.0",
+    "@qiuyefei/liannu-win32-x64-msvc": "3.0.0"
   }
 }

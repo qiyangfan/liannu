@@ -1,0 +1,2 @@
+oracleSELECT '多
+行' FROM t

@@ -44,6 +44,7 @@ h2 { font-size: 14px; margin: 0 0 8px; color: var(--accent); text-transform: upp
 .controls label { color: var(--muted); font-size: 12px; }
 
 .controls select,
+#plan-pane textarea,
 .controls textarea {
   background: var(--panel);
   color: var(--text);
@@ -54,6 +55,7 @@ h2 { font-size: 14px; margin: 0 0 8px; color: var(--accent); text-transform: upp
   font-size: 12px;
 }
 
+#plan-pane button,
 .controls button {
   justify-self: start;
   background: var(--accent);

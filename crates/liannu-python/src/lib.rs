@@ -59,6 +59,44 @@ impl PyEngine {
         py.detach(|| Ok(inner.check(sql, p).to_canonical_json()))
     }
 
+    /// 语义解释（018 迁移；旧 explain 语义方法删除）：一次 analyze + interpret，
+    /// 返回 `interpretation/1` 规范 JSON 文本（catalog 为 JSON 文本、dict 或 None）。
+    fn interpret(
+        &self,
+        py: Python<'_>,
+        sql: &str,
+        policy: &PyPolicy,
+        catalog: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<String> {
+        let catalog = catalog_from_py(py, catalog)?;
+        let inner = &self.inner;
+        let p = &policy.inner;
+        py.detach(|| {
+            let analysis = inner.analyze(sql, p, catalog.as_ref());
+            let report = liannu::interpret::interpret(&analysis);
+            serde_json::to_string(&report).map_err(|e| EngineError::new_err(e.to_string()))
+        })
+    }
+
+    /// 查询计划分析（018）：计划输入信封（JSON 文本或 dict）→
+    /// `query-plan-analysis/1` 规范 JSON 文本；BLOCKED/ERROR 是正常结果。
+    fn explain(&self, py: Python<'_>, plan_input: &Bound<'_, PyAny>) -> PyResult<String> {
+        let json_mod = py.import("json")?;
+        let dumped = json_mod
+            .call_method1("dumps", (plan_input,))
+            .map_err(|_| InputError::new_err("plan input is not JSON serializable"))?;
+        let dumped_str = dumped
+            .str()
+            .map_err(|_| InputError::new_err("plan input is not JSON serializable"))?;
+        let text: std::borrow::Cow<'_, str> = dumped_str.to_cow()?;
+        let input: liannu::explain::PlanInput = serde_json::from_str(&text)
+            .map_err(|e| InputError::new_err(format!("plan input is not valid: {e}")))?;
+        py.detach(|| {
+            let report = liannu::explain::explain(&input, &liannu::explain::PlanOptions::default());
+            Ok(report.to_canonical_json())
+        })
+    }
+
     /// 带行级过滤放行：可执行返回 {"status":"execute",...}；拒绝返回判定报告（JSON 文本，
     /// 含 "verdict" 字段）；输入或引擎错误抛异常。
     fn guard(
@@ -159,6 +197,30 @@ fn self_check(py: Python<'_>) -> PyResult<bool> {
         }
         Ok(true)
     })
+}
+
+/// 目录参数归一：None → 无目录；dict/JSON 文本 → Catalog。
+fn catalog_from_py(
+    py: Python<'_>,
+    catalog: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Option<liannu::catalog::Catalog>> {
+    let Some(any) = catalog else {
+        return Ok(None);
+    };
+    if any.is_none() {
+        return Ok(None);
+    }
+    let json_mod = py.import("json")?;
+    let dumped = json_mod
+        .call_method1("dumps", (any,))
+        .map_err(|_| InputError::new_err("catalog is not JSON serializable"))?;
+    let dumped_str = dumped
+        .str()
+        .map_err(|_| InputError::new_err("catalog is not JSON serializable"))?;
+    let text: std::borrow::Cow<'_, str> = dumped_str.to_cow()?;
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|e| InputError::new_err(format!("catalog is not valid: {e}")))
 }
 
 fn parse_filter_py(filter: &str) -> PyResult<RowFilter> {

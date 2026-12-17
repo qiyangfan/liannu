@@ -1,16 +1,16 @@
 {
  "judge": "duckdb 2.0.1 extract_statements",
- "version": "2026-12-13（立项裁定）",
- "date": "2026-12-13",
+ "version": "2026-12-16（现场重裁）",
+ "date": "2026-12-16",
  "annotated": false,
  "judgments": {
   "adv_075": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
   "adv_076": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },

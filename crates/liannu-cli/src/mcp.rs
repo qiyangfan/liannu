@@ -200,6 +200,23 @@ pub struct PolicyParams {
     pub policy: serde_json::Value,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ExplainPlanParams {
+    /// Registered dialect name (see list_dialects).
+    pub dialect: String,
+    /// Registered plan format id (e.g. postgres-json, mysql-tree).
+    pub plan_format: String,
+    /// Product/format version; required by SQLite and text profiles.
+    #[serde(default)]
+    pub plan_version: Option<String>,
+    /// Plan source kind: "estimated" or "actual" (default estimated).
+    #[serde(default)]
+    pub source_kind: Option<String>,
+    /// Inline plan payload (raw JSON/XML/rows/plan text). The server never
+    /// reads files, executes SQL, or generates plans.
+    pub payload: String,
+}
+
 // ---------- 服务端（工具路由 + ServerHandler 同体生成） ----------
 
 #[tool_router]
@@ -283,8 +300,10 @@ impl McpServer {
         structured_result(summary, json)
     }
 
-    #[tool(description = "Plain-language explanation report with lineage diagram for the query.")]
-    fn explain_sql(
+    #[tool(
+        description = "Plain-language interpretation report (interpretation/1) with lineage diagram for the query."
+    )]
+    fn interpret_sql(
         &self,
         Parameters(p): Parameters<SqlParams>,
     ) -> Result<CallToolResult, McpError> {
@@ -299,9 +318,61 @@ impl McpServer {
             catalog.as_ref(),
             &AdvisoryOptions::default(),
         );
-        let explain = liannu::explain::explain(&analysis);
-        let json = serde_json::to_string(&explain).expect("explain serialization");
-        structured_result(format!("verdict: {}", explain.verdict.word()), json)
+        let report = liannu::interpret::interpret(&analysis);
+        let json = serde_json::to_string(&report).expect("interpretation serialization");
+        structured_result(format!("verdict: {}", report.verdict.word()), json)
+    }
+
+    #[tool(
+        description = "Query plan analysis (query-plan-analysis/1) for a caller-provided database plan payload; the server never connects to databases or executes SQL."
+    )]
+    fn explain_plan(
+        &self,
+        Parameters(p): Parameters<ExplainPlanParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let _permit = try_tool!(self.acquire());
+        let _ = try_tool!(Dialect::from_name(&p.dialect).ok_or_else(|| {
+            tool_error_result(format!(
+                "unknown dialect \"{}\"; see list_dialects for the registered set",
+                p.dialect
+            ))
+        }));
+        // source_kind 字符串经 serde 反序列化；未知词是用法错误（isError 真）。
+        // "dynamic" 能反序列化：交给内核返回稳定的 PLAN_SOURCE_UNSUPPORTED 报告
+        // （动态计划不属于静态轮廓，不伪装成静态估算）。
+        let source_kind = try_tool!(match &p.source_kind {
+            None => Ok(liannu::explain::PlanSourceKind::Estimated),
+            Some(value) => serde_json::from_value::<liannu::explain::PlanSourceKind>(
+                serde_json::Value::String(value.clone()),
+            )
+            .map_err(|_| {
+                tool_error_result(format!(
+                    "invalid source_kind \"{value}\": use \"estimated\", \"actual\" or \"dynamic\""
+                ))
+            }),
+        });
+        let input = liannu::explain::PlanInput {
+            dialect: p.dialect.clone(),
+            format_id: p.plan_format.clone(),
+            product_version: p.plan_version.clone(),
+            source_kind,
+            payload: p.payload,
+            sql: None,
+        };
+        // BLOCKED/ERROR 状态报告是正常工具结果（isError 假）：状态在报告里，
+        // 不伪装成无发现的 PASS（mcp-server 规格）。
+        let report = liannu::explain::explain(&input, &liannu::explain::PlanOptions::default());
+        let json = report.to_canonical_json();
+        let summary = match report.status {
+            liannu::explain::PlanStatus::Pass => "status: PASS (no plan findings)".to_string(),
+            liannu::explain::PlanStatus::Blocked => {
+                "status: BLOCKED (review needed; not a security block)".to_string()
+            }
+            liannu::explain::PlanStatus::Error => {
+                "status: ERROR (input rejected; see the stable error code)".to_string()
+            }
+        };
+        structured_result(summary, json)
     }
 
     #[tool(description = "Column-level lineage output (edges, mermaid diagram).")]

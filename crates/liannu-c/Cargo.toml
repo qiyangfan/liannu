@@ -9,7 +9,14 @@ repository.workspace = true
 
 [lib]
 name = "liannu_c"
-crate-type = ["cdylib", "staticlib"]
+# rlib 供模糊目标（fuzz/c_abi_safety）在地址 sanitizer 下链接；对外产物仍是 cdylib/staticlib
+crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-liannu = { path = "../liannu", version = "2.1.0" }
+liannu = { path = "../liannu", version = "3.0.0" }
+serde_json.workspace = true
+
+[dev-dependencies]
+# 头文件由 cbindgen 生成并入库（c-abi 规格）：example 生成 include/liannu.h，
+# 测试重新生成比对逐字节一致（「头文件与生成结果一致」场景）。
+cbindgen = "0.29.0"

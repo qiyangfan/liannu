@@ -32,9 +32,19 @@ export interface Lineage {
   mermaid: string;
 }
 
-export interface ExplainReport {
+export interface InterpretationReport {
   verdict: string;
   [key: string]: unknown;
+}
+
+// 查询计划分析报告（018）：状态三态 + 发现项；只展示 UI 需要的字段。
+export interface PlanReport {
+  contract_version: string;
+  status: string;
+  completeness: string;
+  findings: { rule: string; message: string }[];
+  skipped_rules?: { rule: string; reason: string }[];
+  error?: { code?: string; message?: string };
 }
 
 export interface FormatReport {

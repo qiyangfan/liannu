@@ -35,7 +35,16 @@ fn main() {
         &schema_for::<liannu::advisory::AdvisoryReport>(),
     );
     write_schema("lineage", &schema_for::<liannu::lineage::LineageOutput>());
-    write_schema("explain", &schema_for::<liannu::explain::ExplainReport>());
+    // 018 迁移：旧语义报告契约改名 interpretation/1；计划分析是独立契约。
+    write_schema(
+        "interpretation",
+        &schema_for::<liannu::interpret::InterpretationReport>(),
+    );
+    write_schema(
+        "query-plan-analysis",
+        &schema_for::<liannu::explain::PlanReport>(),
+    );
+    write_schema("plan-input", &schema_for::<liannu::explain::PlanInput>());
     write_schema("catalog", &schema_for::<liannu::catalog::Catalog>());
     write_schema("format", &schema_for::<liannu::FormatReport>());
     write_schema("format-options", &schema_for::<liannu::FormatOptions>());

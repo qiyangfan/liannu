@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InterpretationReport",
+  "description": "解释报告的 JSON 形态（规范形态；问题项是瘦身形态：编号、级别、参数、位置标识）。",
+  "type": "object",
+  "properties": {
+    "code": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Code"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "contract_version": {
+      "type": "string"
+    },
+    "findings": {
+      "description": "安全问题项（瘦身：码 + 级别 + 参数 + 位置标识）。",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SlimFinding"
+      }
+    },
+    "lineage_mermaid": {
+      "description": "血缘（Mermaid 图）。",
+      "type": "string"
+    },
+    "profile_summary": {
+      "description": "画像摘要（评分与主要指标）。",
+      "$ref": "#/$defs/ProfileSummary"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "semantic": {
+      "description": "语义问题项（编号 + 级别 + 参数）。",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SlimSemantic"
+      }
+    },
+    "unresolved": {
+      "description": "未解析的引用（含糊词门禁：只写「未解析」及原因）。",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "verdict": {
+      "description": "结论与原因（判定报告的瘦身形态）。",
+      "$ref": "#/$defs/Verdict"
+    }
+  },
+  "required": [
+    "contract_version",
+    "verdict",
+    "findings",
+    "semantic",
+    "profile_summary",
+    "lineage_mermaid",
+    "unresolved"
+  ],
+  "$defs": {
+    "Code": {
+      "description": "问题码表（固定 12 个；同一主版本内已有码不改义，新增码属兼容变更）。",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "PARSE_ERROR",
+            "DEPTH_EXCEEDED",
+            "SQL_TOO_LARGE",
+            "EMPTY_STATEMENT",
+            "BLOCKED_ROOT",
+            "BLOCKED_INTO",
+            "BLOCKED_NODE",
+            "BLOCKED_LOCK",
+            "FORBIDDEN_FUNC",
+            "CROSS_SCHEMA",
+            "RESERVED_TABLE",
+            "SCOPE_NOT_APPLIED"
+          ]
+        },
+        {
+          "description": "动态对象名（Snowflake 的 IDENTIFIER）：运行时才确定，静态策略无法证明归属。",
+          "type": "string",
+          "const": "DYNAMIC_NAME"
+        }
+      ]
+    },
+    "ParamValue": {
+      "description": "params 的取值。整数用于个数与上限；其余一律字符串。",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        }
+      ]
+    },
+    "Position": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "offset": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "line",
+        "column",
+        "offset"
+      ]
+    },
+    "ProfileSummary": {
+      "type": "object",
+      "properties": {
+        "complexity_band": {
+          "type": "string"
+        },
+        "complexity_score": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "joins": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "max_in_list_length": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "tables": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "complexity_score",
+        "complexity_band",
+        "tables",
+        "joins",
+        "max_in_list_length",
+        "fingerprint"
+      ]
+    },
+    "SemanticSeverity": {
+      "description": "语义问题的四档级别（加「停用」由 004 的策略承载）。",
+      "oneOf": [
+        {
+          "description": "数据库一定执行失败。",
+          "type": "string",
+          "const": "error"
+        },
+        {
+          "description": "数据库可能接受（依方言或隐式转换）。",
+          "type": "string",
+          "const": "warning"
+        },
+        {
+          "description": "提示（不影响执行）。",
+          "type": "string",
+          "const": "info"
+        }
+      ]
+    },
+    "Severity": {
+      "description": "问题的两种级别。由码派生，不单独赋值；错误级只出现在 ERROR 报告里，\n拦截级只出现在 BLOCKED 报告里。",
+      "oneOf": [
+        {
+          "description": "拦截：判定通道给出了明确的拒绝结论。",
+          "type": "string",
+          "const": "block"
+        },
+        {
+          "description": "错误：引擎无法完成分析（解析失败、超限、超长）。",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "SlimFinding": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "params"
+      ]
+    },
+    "SlimSemantic": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          }
+        },
+        "rule": {
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/SemanticSeverity"
+        }
+      },
+      "required": [
+        "rule",
+        "severity",
+        "params"
+      ]
+    },
+    "Span": {
+      "description": "位置：行号与列号从 1 起、字节偏移从 0 起；起点含、终点不含。\n取不到就不序列化（`skip_serializing_if`），绝不给错位置。",
+      "type": "object",
+      "properties": {
+        "end": {
+          "$ref": "#/$defs/Position"
+        },
+        "start": {
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ]
+    },
+    "Verdict": {
+      "description": "三态判定结论。没有问题项为 PASS；存在拦截类问题项为 BLOCKED；\n存在错误类问题项为 ERROR；ERROR 优先于 BLOCKED。",
+      "type": "string",
+      "enum": [
+        "PASS",
+        "BLOCKED",
+        "ERROR"
+      ]
+    }
+  }
+}

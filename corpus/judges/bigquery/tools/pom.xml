@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 修补包的原料：原版 gRPC 1.43.2（core、api）与 ASM 9.6。
+     tools/build_patches.sh 用 dependency:copy-dependencies -DincludeGroupIds=io.grpc,org.ow2.asm
+     把它们取到 ${LIANNU_JUDGE_WORK}/work-zeta/patch-src/。
+     选 1.43.2：含 ChannelBuilderDefaultPortProvider、ClientStreamTracer$InternalLimitedInfoFactory，
+     与 zetasql-client 里内嵌的那份 gRPC 年代最接近（见 ../NOTES.md「修补配方」）。 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>tmp.liannu</groupId>
+  <artifactId>bigquery-judge-patches</artifactId>
+  <version>1.0</version>
+  <packaging>pom</packaging>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-core</artifactId>
+      <version>1.43.2</version>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-api</artifactId>
+      <version>1.43.2</version>
+    </dependency>
+    <dependency>
+      <groupId>org.ow2.asm</groupId>
+      <artifactId>asm</artifactId>
+      <version>9.6</version>
+    </dependency>
+    <dependency>
+      <groupId>org.ow2.asm</groupId>
+      <artifactId>asm-tree</artifactId>
+      <version>9.6</version>
+    </dependency>
+    <dependency>
+      <groupId>org.ow2.asm</groupId>
+      <artifactId>asm-commons</artifactId>
+      <version>9.6</version>
+    </dependency>
+  </dependencies>
+</project>

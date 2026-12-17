@@ -1,0 +1,1 @@
+sqliteCREATE TABLE t (id TEXT)

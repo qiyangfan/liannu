@@ -110,3 +110,84 @@ test('max_length 非正整数显式拒绝（不静默截断）', () => {
   assert.throws(() => new Engine('postgres', null, 0), /positive integer/);
   assert.throws(() => new Engine('postgres', null, -5), /positive integer/);
 });
+
+// ── 审核语料回放（017 任务 5.5）：advisory 段与 perf-expected.jsonl 逐字节一致 ──
+const PERF_CASES = (() => {
+  const text = readFileSync(path.join(repoRoot, 'corpus', 'advisory', 'perf-cases.jsonl'), 'utf8');
+  return text.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+})();
+const PERF_EXPECTED = (() => {
+  const map = {};
+  const text = readFileSync(path.join(repoRoot, 'corpus', 'advisory', 'perf-expected.jsonl'), 'utf8');
+  for (const line of text.split('\n').filter((l) => l.trim())) {
+    const e = JSON.parse(line);
+    map[e.id] = e.expected;
+  }
+  return map;
+})();
+
+test('perf advisory corpus replay（审核段逐字节一致）', () => {
+  assert.equal(PERF_CASES.length, Object.keys(PERF_EXPECTED).length);
+  for (const c of PERF_CASES) {
+    const engine = new Engine(c.dialect, null, null);
+    const policy = new Policy(null, c.dialect);
+    const analysis = JSON.parse(engine.analyze_text(c.sql, policy, c.catalog ?? null));
+    const actual = JSON.stringify(analysis.advisory);
+    assert.equal(actual, PERF_EXPECTED[c.id], `advisory mismatch for ${c.id}`);
+  }
+});
+
+
+// ── 计划分析语料回放（018 任务 3.5）：corpus/plans/ 的样例经 napi 绑定与
+// Rust 内核输出逐字节一致。带 plan003_ratio_min 的样例依赖内核 PlanOptions
+//（绑定面不暴露阈值配置），跨入口回放只覆盖不带阈值的样例。
+
+const PLAN_CASES = readFileSync(path.join(repoRoot, 'corpus', 'plans', 'cases.jsonl'), 'utf8')
+  .split('\n')
+  .filter((l) => l.trim())
+  .map((l) => JSON.parse(l));
+const PLAN_EXPECTED = (() => {
+  const map = {};
+  for (const line of readFileSync(path.join(repoRoot, 'corpus', 'plans', 'expected.jsonl'), 'utf8').split('\n')) {
+    if (line.trim()) {
+      const e = JSON.parse(line);
+      map[e.id] = e.expected;
+    }
+  }
+  return map;
+})();
+const PLAN_CROSS_ENTRY_CASES = PLAN_CASES.filter((c) => !c.plan003_ratio_min);
+
+test(`plan corpus replay: ${PLAN_CROSS_ENTRY_CASES.length} cases byte-identical through napi explain`, () => {
+  const failures = [];
+  for (const c of PLAN_CROSS_ENTRY_CASES) {
+    const engine = new Engine(c.dialect, null, null);
+    const planInput = {
+      dialect: c.dialect,
+      format_id: c.format_id,
+      source_kind: c.source_kind,
+      payload: c.payload,
+    };
+    if (c.product_version !== undefined && c.product_version !== null) {
+      planInput.product_version = c.product_version;
+    }
+    const actual = engine.explain_text(planInput);
+    if (actual !== PLAN_EXPECTED[c.id]) {
+      failures.push({ id: c.id, actual: actual.slice(0, 160), expected: PLAN_EXPECTED[c.id].slice(0, 160) });
+    }
+  }
+  if (failures.length > 0) {
+    console.error('first 3 mismatches:', JSON.stringify(failures.slice(0, 3), null, 2));
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('interpret 返回 interpretation/1 且旧语义 explain 方法不复存在（SQL 形态）', () => {
+  const engine = new Engine('postgres', null, null);
+  const policy = new Policy(null, 'postgres');
+  const report = engine.interpret_text('SELECT pg_sleep(1)', policy, null);
+  const parsed = JSON.parse(report);
+  assert.equal(parsed.contract_version, 'interpretation/1');
+  assert.ok(parsed.findings.some((f) => f.code === 'FORBIDDEN_FUNC'));
+  assert.throws(() => engine.explain_text('SELECT pg_sleep(1)'), /plan input/, 'SQL 文本不是计划输入信封');
+});

@@ -44,6 +44,45 @@ fn mapper_schema_matches_types() {
 }
 
 #[test]
+fn interpretation_schema_matches_types() {
+    // 018 迁移：旧语义报告契约改名 interpretation/1（旧 explain.schema.json 移除）。
+    let schema = SchemaGenerator::default()
+        .into_root_schema_for::<liannu::interpret::InterpretationReport>();
+    committed("interpretation", &schema);
+}
+
+#[test]
+fn query_plan_analysis_schema_matches_types() {
+    // 计划分析报告与输入信封是两份独立 schema（018 任务 1.1）。
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::explain::PlanReport>();
+    committed("query-plan-analysis", &schema);
+}
+
+#[test]
+fn plan_input_schema_matches_types() {
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::explain::PlanInput>();
+    committed("plan-input", &schema);
+}
+
+#[test]
+fn plan_contracts_have_no_floats_and_old_explain_removed() {
+    // 契约里没有浮点数类型（conformance-vectors 规格）；旧 explain 契约不再存在。
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts");
+    for name in ["query-plan-analysis", "interpretation"] {
+        let text =
+            std::fs::read_to_string(dir.join(format!("{name}.schema.json"))).expect("schema");
+        assert!(
+            !text.contains("\"number\""),
+            "{name} 契约里不允许浮点数类型"
+        );
+    }
+    assert!(
+        !dir.join("explain.schema.json").exists(),
+        "旧语义 explain.schema.json 已迁移为 interpretation"
+    );
+}
+
+#[test]
 fn report_schema_has_no_floats() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts/report.schema.json");

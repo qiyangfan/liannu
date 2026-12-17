@@ -17,16 +17,21 @@ pub mod catalog;
 pub mod dialect;
 mod engine;
 mod error;
+/// 查询计划分析（018）：操作名 `explain`，契约 `query-plan-analysis/1`；
+/// 只解析调用方提供的计划载荷，不连接数据库、不执行 SQL。
 pub mod explain;
 pub mod format;
 pub use format::doc::FormatOptions;
 pub use format::{format_report, format_sql, FormatOutcome, FormatReport, PassthroughReason};
+pub mod interpret;
 pub mod lineage;
 pub mod mapper_report;
 mod model;
 mod parse;
 mod policy;
 pub mod profile;
+#[cfg(kani)]
+mod proofs;
 mod registry;
 mod report;
 pub mod resolve;

@@ -27,11 +27,22 @@
   ],
   "$defs": {
     "Advisory": {
-      "description": "一条审核问题项（沿用 001 问题项的字段结构）。",
+      "description": "一条审核问题项（沿用 001 问题项的字段结构；017 增可选位置）。",
       "type": "object",
       "properties": {
         "level": {
           "$ref": "#/$defs/AdvisoryLevel"
+        },
+        "location": {
+          "description": "可信源码范围（行列换算字节偏移后回填；取不到可信范围时省略）。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "message": {
           "type": "string"
@@ -86,8 +97,33 @@
         }
       ]
     },
+    "Position": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "offset": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "line",
+        "column",
+        "offset"
+      ]
+    },
     "SkippedRule": {
-      "description": "依赖缺位的规则逐条列明（不静默跳过；004 任务 1.9）。",
+      "description": "依赖缺位的规则逐条列明（不静默跳过；004 任务 1.9；017 D5）。",
       "type": "object",
       "properties": {
         "missing": {
@@ -100,6 +136,22 @@
       "required": [
         "rule",
         "missing"
+      ]
+    },
+    "Span": {
+      "description": "位置：行号与列号从 1 起、字节偏移从 0 起；起点含、终点不含。\n取不到就不序列化（`skip_serializing_if`），绝不给错位置。",
+      "type": "object",
+      "properties": {
+        "end": {
+          "$ref": "#/$defs/Position"
+        },
+        "start": {
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "required": [
+        "start",
+        "end"
       ]
     }
   }

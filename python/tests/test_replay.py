@@ -115,3 +115,82 @@ def test_cli_entry_matches_library_output():
         engine = liannu.Engine("postgres")
         want = engine.check(sql, liannu.Policy({}, dialect="postgres"))
         assert out.strip() == canonical(want)
+
+
+# ── 审核语料回放（017 任务 5.5）：CLI analyze 输出的 advisory 段与
+# perf-expected.jsonl 逐字节一致。Python 绑定经 cli_main 走与命令行同一条路。
+
+PERF_CASES = [
+    json.loads(line)
+    for line in (ROOT / "corpus/advisory/perf-cases.jsonl").read_text().splitlines()
+    if line.strip()
+]
+PERF_EXPECTED = {
+    json.loads(line)["id"]: json.loads(line)["expected"]
+    for line in (ROOT / "corpus/advisory/perf-expected.jsonl").read_text().splitlines()
+    if line.strip()
+}
+
+
+@pytest.mark.parametrize("case", PERF_CASES, ids=[c["id"] for c in PERF_CASES])
+def test_perf_advisory_corpus_replay(case):
+    import tempfile
+
+    # analyze 的 SQL 是位置参数（无 --sql 旗标）；cli_main 不吃程序名
+    args = ["analyze", "--dialect", case["dialect"], case["sql"]]
+    catalog_file = None
+    if case.get("catalog"):
+        catalog_file = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        catalog_file.write(case["catalog"])
+        catalog_file.close()
+        args += ["--catalog", catalog_file.name]
+    code, stdout, _err = liannu._liannu.cli_main(args, "")
+    assert code in (0, 1), f"{case['id']}: analyze exit {code}"
+    analysis = json.loads(stdout)
+    actual = json.dumps(analysis["advisory"], separators=(",", ":"), ensure_ascii=False)
+    assert actual == PERF_EXPECTED[case["id"]], f"advisory mismatch for {case['id']}"
+
+
+# ── 计划分析语料回放（018 任务 4.1 / 3.5）：corpus/plans/ 的样例经 Python 入口
+# 与 Rust 内核输出逐字节一致。带 plan003_ratio_min 的样例依赖内核 PlanOptions
+#（绑定面不暴露阈值配置），跨入口回放只覆盖不带阈值的样例。
+
+PLAN_CASES = [
+    json.loads(line)
+    for line in (ROOT / "corpus/plans/cases.jsonl").read_text().splitlines()
+    if line.strip()
+]
+PLAN_EXPECTED = {
+    json.loads(line)["id"]: json.loads(line)["expected"]
+    for line in (ROOT / "corpus/plans/expected.jsonl").read_text().splitlines()
+    if line.strip()
+}
+PLAN_CROSS_ENTRY_CASES = [c for c in PLAN_CASES if not c.get("plan003_ratio_min")]
+
+
+@pytest.mark.parametrize(
+    "case", PLAN_CROSS_ENTRY_CASES, ids=[c["id"] for c in PLAN_CROSS_ENTRY_CASES]
+)
+def test_plan_corpus_replay(case):
+    engine = liannu.Engine(case["dialect"])
+    plan_input = {
+        "dialect": case["dialect"],
+        "format_id": case["format_id"],
+        "source_kind": case["source_kind"],
+        "payload": case["payload"],
+    }
+    if case.get("product_version") is not None:
+        plan_input["product_version"] = case["product_version"]
+    actual = engine.explain(plan_input)
+    assert canonical(actual) == PLAN_EXPECTED[case["id"]]
+
+
+def test_interpret_returns_interpretation_contract():
+    """语义解释（018 迁移）：interpret 返回 interpretation/1，内容与判定一致。"""
+    engine = liannu.Engine("postgres")
+    report = engine.interpret("SELECT pg_sleep(1)")
+    assert report["contract_version"] == "interpretation/1"
+    # 问题项瘦身形态与判定报告对应：FORBIDDEN_FUNC 的问题项在。
+    assert any(f["code"] == "FORBIDDEN_FUNC" for f in report["findings"])
+    # 旧语义 explain 方法已删除（破坏性迁移不保留别名）。
+    assert not hasattr(engine, "explain_sql")

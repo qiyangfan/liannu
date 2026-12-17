@@ -358,6 +358,44 @@ fn guard_injects_eq_predicate() {
     assert!(!sql.contains("ds_1"));
 }
 
+/// KP-01 的运行时补扫（010 任务 4.2）：过滤个数 9..=1000 段与 Kani 有界证明
+/// （src/proofs.rs，界 1..=8）走同一代码形状——占位符清单逐一对账，
+/// 不占证明预算。
+#[test]
+fn guard_placeholder_sweep_up_to_1000() {
+    let e = engine(Dialect::Postgres);
+    let p = default_policy(Dialect::Postgres);
+    for values in [1, 2, 9, 100, 999, 1000] {
+        let filter = RowFilter::In {
+            column: "dept_id".to_string(),
+            values,
+        };
+        let Guarded::Execute { sql, params } =
+            e.guard("SELECT * FROM goods", &p, &filter).expect("guard")
+        else {
+            panic!("expected execute (values={values})")
+        };
+        assert_eq!(
+            params.len(),
+            values,
+            "占位符个数 = 过滤个数 (values={values})"
+        );
+        for (i, name) in params.iter().enumerate() {
+            assert_eq!(name, &format!("ds_{i}"), "values={values}");
+        }
+        for i in 0..values {
+            assert!(
+                sql.contains(&format!(":ds_{i}")),
+                "values={values} 缺 :ds_{i}: {sql}"
+            );
+        }
+        assert!(
+            !sql.contains(&format!(":ds_{values}")),
+            "界外参数名不得出现 (values={values})"
+        );
+    }
+}
+
 #[test]
 fn guard_in_list_and_order_limit_kept() {
     let e = engine(Dialect::Postgres);
@@ -643,4 +681,49 @@ fn mssql_lock_hints_blocked() {
     // 放行对照：普通查询不受影响
     let report = e.check("SELECT * FROM t", &p);
     assert_eq!(report.verdict, Verdict::Pass);
+}
+
+// ── CTE 名匹配（KP-05 ASCII 口径 + 引号感知的 adapt 层回归钉）──────────────
+
+#[test]
+fn cte_unquoted_def_matches_case_insensitive() {
+    let e = engine(Dialect::Postgres);
+    let report = e.check(
+        "WITH Kate AS (SELECT 1) SELECT * FROM kate",
+        &default_policy(Dialect::Postgres),
+    );
+    assert_eq!(report.verdict, Verdict::Pass);
+    let t = report
+        .tables
+        .iter()
+        .find(|t| t.name == "kate")
+        .expect("cte ref");
+    assert_eq!(t.kind, liannu::TableKind::Cte);
+}
+
+#[test]
+fn cte_quoted_def_not_shadowed_by_folded_ref() {
+    // PG 语义：`WITH "Kate"` 与裸名 kate 是不同对象（误遮蔽是放行方向）
+    let e = engine(Dialect::Postgres);
+    let report = e.check(
+        "WITH \"Kate\" AS (SELECT 1) SELECT * FROM kate",
+        &default_policy(Dialect::Postgres),
+    );
+    if let Some(t) = report.tables.iter().find(|t| t.name == "kate") {
+        assert_ne!(t.kind, liannu::TableKind::Cte);
+    }
+}
+
+#[test]
+fn cte_kelvin_alias_not_shadowed_by_plain_k() {
+    // KP-05 回归钉：开尔文 K(U+212A) 定义与普通 k 引用不得互相遮蔽
+    // （旧 Unicode 折叠会把 K ate 误判成 kate 的 CTE）
+    let e = engine(Dialect::Postgres);
+    let report = e.check(
+        "WITH \u{212A}ate AS (SELECT 1) SELECT * FROM kate",
+        &default_policy(Dialect::Postgres),
+    );
+    if let Some(t) = report.tables.iter().find(|t| t.name == "kate") {
+        assert_ne!(t.kind, liannu::TableKind::Cte);
+    }
 }

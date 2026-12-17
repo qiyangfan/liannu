@@ -119,3 +119,23 @@ npm 的 scope 是包名的一部分且一经发布不可迁移（迁移=弃号�
 
 - 规格标识符经 change 013 的规格增量同步（node-binding、wasm-binding 各一条 requirement）。
 - 后续 JS 包发布一律走 stage → 批准两段式。
+
+## ADR-0081 explain → interpret 迁移与 C ABI 2（018）
+
+- **状态**：已采纳（2026-12-16）
+- **决策**：旧语义解释报告（契约 `explain/1`）整体迁移为 `interpret`（契约
+  `interpretation/1`）；`explain` 让位给查询计划分析（契约 `query-plan-analysis/1`）。
+  迁移覆盖 Rust API、CLI 子命令、Python/Node/WASM 绑定、C ABI、MCP 工具、HTTP 路由、
+  REPL/LSP/编辑器与演练场，不保留旧语义名称的兼容别名。C ABI 从 1 升到 2（新增
+  `liannu_interpret`、`liannu_explain`、`liannu_abi_version`；头文件由 cbindgen 生成
+  入库，测试重新生成逐字节比对）。包版本按版本政策并入实施时所在的未发布主版本线
+  （发布版本号以正式发布安排为准）。
+- **理由**：`EXPLAIN` 是数据库计划语法，继续让语义报告占用 `explain` 名称会让两个
+  能力共享一个词，输入形态（SQL vs 计划载荷）又完全不同；别名并存会把「两个能力
+  是什么」的边界糊掉，破坏「同一入口同一契约」的逐字节一致性纪律。
+- **备选（否决）**：保留 `explain` 语义别名两个次版本再删（否决：版本政策不做两次
+  次版本别名迁移，且重名旧接口让回滚无法整批进行）；C ABI 维持 1 并复用旧符号名
+  （否决：符号语义改变却保持版本号，调用方无从探测能力）。
+- **影响面**：MCP 工具面 11 → 12（`explain_sql` → `interpret_sql`，新增 `explain_plan`）；
+  HTTP 新增 `/v1/interpret` 与 `/v1/explain`；LSP 新增 `liannu/explainPlan`（以及承载
+  VS Code 命令的 `liannu/interpret` / `liannu/lineage` 薄请求）。

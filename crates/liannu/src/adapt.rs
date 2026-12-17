@@ -288,6 +288,19 @@ struct ModelBuilder<'a> {
     max_depth: usize,
     /// 方言包事实：伪列名、远端标记、锁提示（002 D2）。
     pack: &'a crate::dialect::DialectPack,
+    // ── 审核形态（017 D2）──
+    /// 查询块嵌套深度（根=1）。
+    query_depth: usize,
+    /// 外层投影位置出现的子查询节点指针（PERF.021 的 in_projection 标记）。
+    projection_subquery_ptrs: Vec<usize>,
+    /// FROM 作用域别名栈（折叠小写；进入 Select 压栈、退出弹栈）。
+    scope_aliases: Vec<Vec<String>>,
+    /// 待挂 SELECT 形态的查询节点下标（LIFO：Select 在其 Query 进入后立刻被
+    /// 访问，栈顶即宿主；WITH 的 CTE 体先于主 body 访问，FIFO 会错配——
+    /// visitor 的访问顺序以解析器实现为准）。
+    pending_shape_targets: Vec<usize>,
+    /// 写语句根的审核事实。
+    audit: crate::model::StatementAudit,
 }
 
 impl<'a> ModelBuilder<'a> {
@@ -304,6 +317,11 @@ impl<'a> ModelBuilder<'a> {
             depth: 0,
             max_depth: 0,
             pack,
+            query_depth: 0,
+            projection_subquery_ptrs: Vec::new(),
+            scope_aliases: Vec::new(),
+            pending_shape_targets: Vec::new(),
+            audit: Default::default(),
         }
     }
 
@@ -318,11 +336,13 @@ impl<'a> ModelBuilder<'a> {
 
     /// CTE 别名命中：原文相等，或两侧都未加引号时折叠相等。引号形态不同不做
     /// 折叠——PG 语义里 `WITH "SYS_USER"` 与裸名 sys_user 是不同对象，误遮蔽
-    /// 就是放行方向（评审发现 A-P0-1 的引号折叠缺陷）。
+    /// 就是放行方向（评审发现 A-P0-1 的引号折叠缺陷）。折叠是 ASCII 折叠
+    /// （KP-05 口径，与 resolve/policy 同法；Unicode 折叠会让开尔文 K、İ
+    /// 撞键误遮蔽）。
     fn is_cte_name(&self, name: &Ident) -> bool {
         self.ctes.iter().any(|c| {
             c.text == name.text
-                || (!c.quoted && !name.quoted && c.text.to_lowercase() == name.text.to_lowercase())
+                || (!c.quoted && !name.quoted && c.text.eq_ignore_ascii_case(&name.text))
         })
     }
 
@@ -339,6 +359,17 @@ impl<'a> ModelBuilder<'a> {
                     body: BodyKind::Write(kind),
                     into: false,
                     locks: Vec::new(),
+                    is_root: false,
+                    has_limit: false,
+                    offset: None,
+                    order_by: Vec::new(),
+                    block_depth: self.query_depth,
+                    shape: None,
+                    dedup_set_op: false,
+                    set_op: None,
+                    canonical: String::new(),
+                    correlated: false,
+                    in_projection: false,
                 });
             }
         }
@@ -365,6 +396,7 @@ impl Visitor for ModelBuilder<'_> {
         }
         // 根 WITH 的别名进专用快照（main_table 分类用；只收根查询的——
         // 定义体/嵌套查询的别名归各自作用域的作用域栈管）
+        let is_root = !self.root_seen;
         if !self.root_seen {
             self.root_seen = true;
             if let Some(with) = &query.with {
@@ -396,17 +428,62 @@ impl Visitor for ModelBuilder<'_> {
                 LockType::Share => LockStrength::Share,
             })
             .collect();
+        self.query_depth += 1;
+        // 查询块级审核事实：排序/分页/集合运算/规范文本（017 D2）
+        let (dedup_set_op, set_op) = match &*query.body {
+            SetExpr::SetOperation {
+                op, set_quantifier, ..
+            } => {
+                let word = match op {
+                    sqlparser::ast::SetOperator::Union => "union",
+                    sqlparser::ast::SetOperator::Except => "except",
+                    sqlparser::ast::SetOperator::Intersect => "intersect",
+                    sqlparser::ast::SetOperator::Minus => "minus",
+                };
+                let dedup = !matches!(
+                    set_quantifier,
+                    sqlparser::ast::SetQuantifier::All | sqlparser::ast::SetQuantifier::AllByName
+                );
+                (dedup, Some(word))
+            }
+            _ => (false, None),
+        };
+        // 行数上限：LIMIT <n> 与 FETCH 皆算；LIMIT ALL / 只有 OFFSET 不算。
+        // 查询级事实（上限、常量 OFFSET、排序）直接落本节点。
+        let query_has_limit = match &query.limit_clause {
+            Some(sqlparser::ast::LimitClause::LimitOffset { limit, .. }) => limit.is_some(),
+            Some(sqlparser::ast::LimitClause::OffsetCommaLimit { .. }) => true,
+            None => false,
+        } || query.fetch.is_some();
+        let body = body_kind(&query.body);
+        let canonical = canonical_text(query);
+        let index = self.queries.len();
         self.queries.push(QueryNode {
-            body: body_kind(&query.body),
+            body,
             into: false,
             locks,
+            is_root,
+            has_limit: query_has_limit,
+            offset: const_offset(query),
+            order_by: order_items(query),
+            block_depth: self.query_depth,
+            shape: None,
+            dedup_set_op,
+            set_op,
+            canonical,
+            correlated: false,
+            in_projection: self.projection_subquery_ptrs.contains(&ptr),
         });
+        if matches!(body, BodyKind::Select) {
+            self.pending_shape_targets.push(index);
+        }
         self.record_branch_writes(query);
         std::ops::ControlFlow::Continue(())
     }
 
     fn post_visit_query(&mut self, query: &Query) -> std::ops::ControlFlow<()> {
         self.leave();
+        self.query_depth = self.query_depth.saturating_sub(1);
         // 本层 WITH 注册的别名在其 query 结束时截断（含嵌套 WITH 的名字——
         // LIFO 配对；main_table 已在遍历期内捕获，见 first_table）
         let ptr = query as *const Query as usize;
@@ -430,11 +507,30 @@ impl Visitor for ModelBuilder<'_> {
                 node.into = true;
             }
         }
+        // 审核形态：投影、FROM、连接、谓词、用量（017 D2；投影里的子查询
+        // 指针先收集，供嵌套 Query 节点标记 in_projection）
+        let shape = select_shape(select);
+        collect_projection_subqueries(select, &mut self.projection_subquery_ptrs);
+        // TSQL TOP 也是行数上限：归当前查询节点
+        if select.top.is_some() {
+            if let Some(node) = self.queries.last_mut() {
+                node.has_limit = true;
+            }
+        }
+        // FROM 作用域别名压栈（相关子查询检测用）
+        self.scope_aliases.push(shape.scope_alias_keys());
+        // 挂载到宿主查询节点（LIFO；见 pending_shape_targets 注释）
+        if let Some(index) = self.pending_shape_targets.pop() {
+            if let Some(node) = self.queries.get_mut(index) {
+                node.shape = Some(shape);
+            }
+        }
         std::ops::ControlFlow::Continue(())
     }
 
     fn post_visit_select(&mut self, _select: &Select) -> std::ops::ControlFlow<()> {
         self.leave();
+        self.scope_aliases.pop();
         std::ops::ControlFlow::Continue(())
     }
 
@@ -495,6 +591,20 @@ impl Visitor for ModelBuilder<'_> {
         if let Expr::Function(Function { name, .. }) = expr {
             self.funcs.push(func_call_of(name));
         }
+        // 相关子查询检测（PERF.021）：两段限定列 `a.col` 的限定词命中任一外层
+        // 作用域的别名/表名（不含最内层自身）——只认两段形态，schema.table.col
+        // 的首段不是别名，不猜（设计 D2：归一不了的形态不触发）。
+        if let Expr::CompoundIdentifier(parts) = expr {
+            if parts.len() == 2 && self.scope_aliases.len() >= 2 {
+                let qualifier = parts[0].value.to_lowercase();
+                let outer = &self.scope_aliases[..self.scope_aliases.len() - 1];
+                if outer.iter().any(|scope| scope.contains(&qualifier)) {
+                    if let Some(node) = self.queries.last_mut() {
+                        node.correlated = true;
+                    }
+                }
+            }
+        }
         // 序列伪列归一（Oracle 的 seq.NEXTVAL、Snowflake 的 seq.CURRVAL）：伪列在
         // 语法树里是复合标识符不是函数调用——末段命中方言包登记的伪列名时记成
         // 同名函数调用，交给禁止函数规则（002 D2；数据 + 事实，不加规则分支）
@@ -526,6 +636,7 @@ impl Visitor for ModelBuilder<'_> {
 pub(crate) fn build_model(stmt: &Statement, pack: &crate::dialect::DialectPack) -> StatementModel {
     let kind = stmt_kind(stmt);
     let mut builder = ModelBuilder::new(pack);
+    builder.audit = write_audit(stmt);
     let _ = stmt.visit(&mut builder);
 
     // 主表：最外层有效查询 FROM 的首项（原始结构，五次评审恢复）。基表与
@@ -546,7 +657,7 @@ pub(crate) fn build_model(stmt: &Statement, pack: &crate::dialect::DialectPack) 
                             c.text == r.name.text
                                 || (!c.quoted
                                     && !r.name.quoted
-                                    && c.text.to_lowercase() == r.name.text.to_lowercase())
+                                    && c.text.eq_ignore_ascii_case(&r.name.text))
                         });
                     if is_root_cte {
                         r.kind = TableKind::Cte;
@@ -569,6 +680,928 @@ pub(crate) fn build_model(stmt: &Statement, pack: &crate::dialect::DialectPack) 
         funcs: builder.funcs,
         main_table,
         depth: builder.max_depth,
+        audit: builder.audit,
+    }
+}
+
+/// 写语句根的审核事实（INSERT 形态、UPDATE/DELETE 谓词与 LIMIT、upsert 形态）。
+/// 查询块的形态由遍历器建；这里只读写语句根的直接字段。
+fn write_audit(stmt: &Statement) -> crate::model::StatementAudit {
+    let mut audit = crate::model::StatementAudit::default();
+    match stmt {
+        Statement::Insert(insert) => {
+            let table = match &insert.table {
+                sqlparser::ast::TableObject::TableName(name) => {
+                    object_name_parts(name).last().map(|i| i.text.clone())
+                }
+                _ => None,
+            };
+            audit.insert = Some(crate::model::InsertShape {
+                table,
+                has_column_list: !insert.columns.is_empty() || insert.by_name,
+                values_rows: values_row_count(insert),
+            });
+            // 方言特有 upsert 形态（解析器只在该方言认识时才建成此形态）
+            if insert.replace_into {
+                audit.upsert_form = Some("replace_into");
+            } else if insert.or.is_some() {
+                audit.upsert_form = Some("on_conflict");
+            } else if let Some(on) = &insert.on {
+                audit.upsert_form = match on {
+                    sqlparser::ast::OnInsert::DuplicateKeyUpdate(_) => {
+                        Some("on_duplicate_key_update")
+                    }
+                    sqlparser::ast::OnInsert::OnConflict(_) => Some("on_conflict"),
+                    // 解析器新增的 upsert 形态：按 on_conflict 同类的「冲突处理」
+                    // 形态报告，不猜测具体语义
+                    _ => Some("on_conflict"),
+                };
+            }
+        }
+        Statement::Update(update) => {
+            audit.write_limit = update.limit.is_some();
+            if let Some(where_expr) = &update.selection {
+                audit.write_predicates.extend(predicates_of(where_expr));
+            }
+        }
+        Statement::Delete(delete) => {
+            audit.write_limit = delete.limit.is_some();
+            if let Some(where_expr) = &delete.selection {
+                audit.write_predicates.extend(predicates_of(where_expr));
+            }
+        }
+        Statement::Merge { .. } => {
+            audit.upsert_form = Some("merge");
+        }
+        _ => {}
+    }
+    audit
+}
+
+/// INSERT … VALUES 的行数（INSERT … SELECT / SET 形态为 None）。
+fn values_row_count(insert: &sqlparser::ast::Insert) -> Option<usize> {
+    let source = insert.source.as_ref()?;
+    if let SetExpr::Values(values) = &*source.body {
+        return Some(values.rows.len());
+    }
+    // MySQL 的 INSERT … SET 形态：单行
+    if !insert.assignments.is_empty() {
+        return Some(1);
+    }
+    None
+}
+
+// ── 审核形态抽取（017 D2）：全部只读解析器 AST，产出引擎形态 ──────────
+
+/// 数值字面量的整数取值（解析失败/超范围为 None；小数不做整数化）。
+fn const_i64(expr: &Expr) -> Option<i64> {
+    match expr {
+        Expr::Value(with_span) => match &with_span.value {
+            sqlparser::ast::Value::Number(text, _) => text.parse::<i64>().ok(),
+            _ => None,
+        },
+        Expr::UnaryOp {
+            op: sqlparser::ast::UnaryOperator::Minus,
+            expr,
+        } => const_i64(expr).map(|v| -v),
+        _ => None,
+    }
+}
+
+/// 根查询的常量 OFFSET（LIMIT offset, n 与 OFFSET n 两种形态）。
+fn const_offset(query: &Query) -> Option<i64> {
+    match &query.limit_clause {
+        Some(sqlparser::ast::LimitClause::LimitOffset { offset, .. }) => {
+            offset.as_ref().and_then(|o| const_i64(&o.value))
+        }
+        Some(sqlparser::ast::LimitClause::OffsetCommaLimit { offset, .. }) => const_i64(offset),
+        None => None,
+    }
+}
+
+/// 排序项：随机函数与简单列引用（其余表达式两者皆 None）。
+fn order_items(query: &Query) -> Vec<crate::model::OrderItem> {
+    let mut out = Vec::new();
+    if let Some(order) = &query.order_by {
+        if let sqlparser::ast::OrderByKind::Expressions(exprs) = &order.kind {
+            for item in exprs {
+                let random_function = match &item.expr {
+                    Expr::Function(f) => {
+                        let name = object_name_parts(&f.name)
+                            .last()
+                            .map(|i| i.text.to_lowercase())
+                            .unwrap_or_default();
+                        matches!(name.as_str(), "rand" | "random").then_some(name)
+                    }
+                    _ => None,
+                };
+                let column = match &item.expr {
+                    Expr::Identifier(id) => Some(id.value.clone()),
+                    Expr::CompoundIdentifier(parts) if parts.len() == 2 => {
+                        Some(parts.last().expect("non-empty").value.clone())
+                    }
+                    _ => None,
+                };
+                out.push(crate::model::OrderItem {
+                    random_function,
+                    column,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// 规范文本：解析器渲染 → 小写 → 空白折叠（PERF.037 的结构比较键）。
+fn canonical_text(query: &Query) -> String {
+    query
+        .to_string()
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+impl crate::model::SelectShape {
+    /// FROM 作用域别名（别名优先、无别名的表名兜底；折叠小写、保序去重）。
+    fn scope_alias_keys(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for item in &self.from_items {
+            let name = item
+                .alias
+                .as_ref()
+                .or(item.table.as_ref())
+                .map(|n| n.to_lowercase());
+            if let Some(name) = name {
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// 投影项里出现的子查询节点指针（含嵌套表达式内的子查询）。
+fn collect_projection_subqueries(select: &Select, out: &mut Vec<usize>) {
+    for item in &select.projection {
+        match item {
+            sqlparser::ast::SelectItem::UnnamedExpr(e)
+            | sqlparser::ast::SelectItem::ExprWithAlias { expr: e, .. } => {
+                collect_expr_subqueries(e, out);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn collect_expr_subqueries(expr: &Expr, out: &mut Vec<usize>) {
+    if let Expr::Subquery(query) = expr {
+        out.push(query.as_ref() as *const Query as usize);
+    }
+    let _ = expr.visit(&mut SubqueryPtrCollector(out));
+}
+
+struct SubqueryPtrCollector<'a>(&'a mut Vec<usize>);
+
+impl Visitor for SubqueryPtrCollector<'_> {
+    type Break = ();
+
+    fn pre_visit_expr(&mut self, expr: &Expr) -> std::ops::ControlFlow<()> {
+        if let Expr::Subquery(query) = expr {
+            self.0.push(query.as_ref() as *const Query as usize);
+        }
+        std::ops::ControlFlow::Continue(())
+    }
+}
+
+/// 聚合函数名表（与画像共用一份口径）。
+fn is_aggregate(name: &str) -> bool {
+    crate::profile::AGGREGATES.contains(&name)
+}
+
+/// 单个 SELECT 块的审核形态：投影、窗口、FROM、连接、谓词、用量。
+/// 无法归一的形态按「Other/None」记录，规则层不得猜测触发。
+fn select_shape(select: &Select) -> crate::model::SelectShape {
+    let mut shape = crate::model::SelectShape {
+        distinct: matches!(
+            &select.distinct,
+            Some(sqlparser::ast::Distinct::Distinct) | Some(sqlparser::ast::Distinct::On(_))
+        ),
+        group_by: match &select.group_by {
+            sqlparser::ast::GroupByExpr::All(_) => true,
+            sqlparser::ast::GroupByExpr::Expressions(exprs, _) => !exprs.is_empty(),
+        },
+        ..Default::default()
+    };
+    // 具名窗口：名字 → 有无分区（OVER w 引用查表；查不到按有分区处理，
+    // 不猜测无分区）
+    let mut named_windows: Vec<(String, bool)> = Vec::new();
+    for def in &select.named_window {
+        if let sqlparser::ast::NamedWindowExpr::WindowSpec(spec) = &def.1 {
+            named_windows.push((def.0.value.to_lowercase(), !spec.partition_by.is_empty()));
+        }
+    }
+
+    // ── 投影 ──
+    for item in &select.projection {
+        match item {
+            sqlparser::ast::SelectItem::Wildcard(_) => {
+                shape.projection.push(crate::model::ProjectionItem {
+                    kind: crate::model::ProjectionKind::Wildcard { qualifier: None },
+                    span: wildcard_span(item),
+                });
+            }
+            sqlparser::ast::SelectItem::QualifiedWildcard(kind, _) => {
+                let qualifier = kind.to_string();
+                let qualifier = qualifier.strip_suffix(".*").map(str::to_string);
+                shape.projection.push(crate::model::ProjectionItem {
+                    kind: crate::model::ProjectionKind::Wildcard { qualifier },
+                    span: wildcard_span(item),
+                });
+            }
+            sqlparser::ast::SelectItem::UnnamedExpr(e)
+            | sqlparser::ast::SelectItem::ExprWithAlias { expr: e, .. } => {
+                note_expr_usage(e, &mut shape);
+                shape.projection.push(crate::model::ProjectionItem {
+                    kind: projection_kind(e),
+                    span: spanned_span(e),
+                });
+            }
+            sqlparser::ast::SelectItem::ExprWithAliases { expr, .. } => {
+                note_expr_usage(expr, &mut shape);
+                shape.projection.push(crate::model::ProjectionItem {
+                    kind: projection_kind(expr),
+                    span: spanned_span(expr),
+                });
+            }
+        }
+    }
+
+    // ── FROM 与连接 ──
+    shape.from_groups = select.from.len();
+    for (group_index, group) in select.from.iter().enumerate() {
+        let first = group_index == 0;
+        push_from_item(&group.relation, &mut shape, first);
+        for join in &group.joins {
+            let (kind, constraint) = match &join.join_operator {
+                sqlparser::ast::JoinOperator::Join(c) | sqlparser::ast::JoinOperator::Inner(c) => {
+                    ("inner", c)
+                }
+                sqlparser::ast::JoinOperator::Left(c)
+                | sqlparser::ast::JoinOperator::LeftOuter(c) => ("left", c),
+                sqlparser::ast::JoinOperator::Right(c)
+                | sqlparser::ast::JoinOperator::RightOuter(c) => ("right", c),
+                sqlparser::ast::JoinOperator::FullOuter(c) => ("full", c),
+                sqlparser::ast::JoinOperator::CrossJoin(c) => ("cross", c),
+                sqlparser::ast::JoinOperator::LeftSemi(c)
+                | sqlparser::ast::JoinOperator::RightSemi(c) => ("semi", c),
+                _ => (
+                    "other",
+                    &sqlparser::ast::JoinConstraint::None as &sqlparser::ast::JoinConstraint,
+                ),
+            };
+            let has_condition = !matches!(constraint, sqlparser::ast::JoinConstraint::None);
+            let mut shape_join = crate::model::JoinShape {
+                kind: kind.to_string(),
+                has_condition,
+                equijoin: Vec::new(),
+                right_table: None,
+                right_alias: None,
+                span: spanned_span(join),
+            };
+            if let sqlparser::ast::JoinConstraint::On(expr) = constraint {
+                collect_equijoin_pairs(expr, &mut shape_join.equijoin);
+                // ON 谓词与 WHERE 谓词同一词表（.003/.004/.005/.006/.008/.019/.022）
+                shape.where_predicates.extend(predicates_of(expr));
+                // ON 里的限定列是连接用途（.034 不把它算「其他子句引用」）
+                let mut on_only = crate::model::SelectShape::default();
+                note_expr_usage(expr, &mut on_only);
+                shape
+                    .join_qualifiers
+                    .extend(on_only.qualifiers_outside_joins);
+            }
+            if let sqlparser::ast::TableFactor::Table { name, .. } = &join.relation {
+                shape_join.right_table = object_name_parts(name).last().map(|i| i.text.clone());
+            }
+            if let TableFactor::Table {
+                alias: Some(alias), ..
+            } = &join.relation
+            {
+                shape_join.right_alias = Some(alias.name.value.clone());
+            }
+            push_from_item(&join.relation, &mut shape, false);
+            shape.joins.push(shape_join);
+        }
+    }
+
+    // ── WHERE / HAVING ──
+    if let Some(where_expr) = &select.selection {
+        shape.has_where = true;
+        note_expr_usage(where_expr, &mut shape);
+        shape.where_predicates.extend(predicates_of(where_expr));
+    }
+    if let Some(having) = &select.having {
+        note_expr_usage(having, &mut shape);
+        shape.having_predicates.extend(predicates_of(having));
+        shape.having_conjuncts = conjuncts_with_aggregate(having);
+    }
+
+    // ── 窗口（投影/谓词/排序里的 OVER 调用）──
+    collect_windows(select, &named_windows, &mut shape);
+    shape
+}
+
+fn wildcard_span(item: &sqlparser::ast::SelectItem) -> Option<crate::model::SourceSpan> {
+    let token = match item {
+        sqlparser::ast::SelectItem::Wildcard(opts) => &opts.wildcard_token,
+        sqlparser::ast::SelectItem::QualifiedWildcard(_, opts) => &opts.wildcard_token,
+        _ => return None,
+    };
+    span_of(token.0.span)
+}
+
+/// Spanned 换成本仓 span 形态（空 span 视为取不到）。
+fn spanned_span<T: sqlparser::ast::Spanned>(node: &T) -> Option<crate::model::SourceSpan> {
+    span_of(node.span())
+}
+
+fn push_from_item(factor: &TableFactor, shape: &mut crate::model::SelectShape, is_main: bool) {
+    if let TableFactor::Table {
+        name,
+        args: None,
+        alias,
+        ..
+    } = factor
+    {
+        let table = object_name_parts(name).last().map(|i| i.text.clone());
+        let alias = alias.as_ref().map(|a| a.name.value.clone());
+        shape.from_items.push(crate::model::FromItem {
+            table,
+            alias,
+            joined: !is_main,
+        });
+    }
+}
+
+/// 投影项形态（识别聚合、COUNT(列)、子查询；其余表达式）。
+fn projection_kind(expr: &Expr) -> crate::model::ProjectionKind {
+    match expr {
+        Expr::Subquery(_) => crate::model::ProjectionKind::Subquery,
+        Expr::Identifier(id) => crate::model::ProjectionKind::Column {
+            table: None,
+            name: id.value.clone(),
+        },
+        Expr::CompoundIdentifier(parts) if parts.len() == 2 => {
+            crate::model::ProjectionKind::Column {
+                table: Some(parts[0].value.clone()),
+                name: parts.last().expect("non-empty").value.clone(),
+            }
+        }
+        Expr::Function(f) => {
+            let name = object_name_parts(&f.name)
+                .last()
+                .map(|i| i.text.to_lowercase())
+                .unwrap_or_default();
+            if name == "count" {
+                if let Some(argument) = count_column_argument(f) {
+                    return crate::model::ProjectionKind::CountColumn { argument };
+                }
+                return crate::model::ProjectionKind::Expression;
+            }
+            if is_aggregate(&name) {
+                return crate::model::ProjectionKind::Aggregate { function: name };
+            }
+            crate::model::ProjectionKind::Expression
+        }
+        _ => crate::model::ProjectionKind::Expression,
+    }
+}
+
+/// COUNT(列) 的参数：非 * 、非 DISTINCT、非纯字面量才记（STY.013 与
+/// COUNT DISTINCT 不在此列）。
+fn count_column_argument(f: &Function) -> Option<String> {
+    let sqlparser::ast::FunctionArguments::List(list) = &f.args else {
+        return None;
+    };
+    if matches!(
+        list.duplicate_treatment,
+        Some(sqlparser::ast::DuplicateTreatment::Distinct)
+    ) {
+        return None;
+    }
+    if list.args.len() != 1 {
+        return None;
+    }
+    match &list.args[0] {
+        sqlparser::ast::FunctionArg::Unnamed(sqlparser::ast::FunctionArgExpr::Expr(e))
+            if matches!(
+                e,
+                Expr::Identifier(_)
+                    | Expr::CompoundIdentifier(_)
+                    | Expr::BinaryOp { .. }
+                    | Expr::Function(_)
+            ) =>
+        {
+            Some(e.to_string())
+        }
+        _ => None,
+    }
+}
+
+/// 表达式内的窗口函数（含具名窗口引用）；排序与谓词也走这一遍。
+fn collect_windows(
+    select: &Select,
+    named_windows: &[(String, bool)],
+    shape: &mut crate::model::SelectShape,
+) {
+    let mut collect = |exprs: &[Expr]| {
+        for expr in exprs {
+            let mut sink = WindowCollector {
+                named_windows,
+                shape,
+            };
+            let _ = expr.visit(&mut sink);
+        }
+    };
+    let projection_exprs: Vec<Expr> = select
+        .projection
+        .iter()
+        .filter_map(|item| match item {
+            sqlparser::ast::SelectItem::UnnamedExpr(e) => Some(e.clone()),
+            sqlparser::ast::SelectItem::ExprWithAlias { expr, .. } => Some(expr.clone()),
+            _ => None,
+        })
+        .collect();
+    collect(&projection_exprs);
+    if let Some(w) = &select.selection {
+        collect(std::slice::from_ref(w));
+    }
+    if let Some(h) = &select.having {
+        collect(std::slice::from_ref(h));
+    }
+}
+
+struct WindowCollector<'a> {
+    named_windows: &'a [(String, bool)],
+    shape: &'a mut crate::model::SelectShape,
+}
+
+impl Visitor for WindowCollector<'_> {
+    type Break = ();
+
+    fn pre_visit_expr(&mut self, expr: &Expr) -> std::ops::ControlFlow<()> {
+        if let Expr::Function(f) = expr {
+            let name = object_name_parts(&f.name)
+                .last()
+                .map(|i| i.text.to_lowercase())
+                .unwrap_or_default();
+            let partitioned = match &f.over {
+                Some(sqlparser::ast::WindowType::WindowSpec(spec)) => !spec.partition_by.is_empty(),
+                Some(sqlparser::ast::WindowType::NamedWindow(ident)) => self
+                    .named_windows
+                    .iter()
+                    .find(|(n, _)| *n == ident.value.to_lowercase())
+                    .map(|(_, p)| *p)
+                    .unwrap_or(true),
+                None => return std::ops::ControlFlow::Continue(()),
+            };
+            self.shape.windows.push(crate::model::WindowUse {
+                function: name,
+                partitioned,
+            });
+        }
+        std::ops::ControlFlow::Continue(())
+    }
+}
+
+/// 限定词与裸列用量（投影/WHERE/HAVING/GROUP BY/排序位置；ON 另算）。
+fn note_expr_usage(expr: &Expr, shape: &mut crate::model::SelectShape) {
+    let _ = expr.visit(&mut UsageNote { shape });
+}
+
+struct UsageNote<'a> {
+    shape: &'a mut crate::model::SelectShape,
+}
+
+impl Visitor for UsageNote<'_> {
+    type Break = ();
+
+    fn pre_visit_expr(&mut self, expr: &Expr) -> std::ops::ControlFlow<()> {
+        match expr {
+            Expr::Identifier(_) => self.shape.unqualified_refs += 1,
+            Expr::CompoundIdentifier(parts) if parts.len() == 2 => {
+                let qualifier = parts[0].value.to_lowercase();
+                if !self.shape.qualifiers_outside_joins.contains(&qualifier) {
+                    self.shape.qualifiers_outside_joins.push(qualifier);
+                }
+            }
+            _ => {}
+        }
+        std::ops::ControlFlow::Continue(())
+    }
+}
+
+/// 操作数形态（比较两侧；识别列、字面量、列上函数、列上算术）。
+fn operand_of(expr: &Expr) -> crate::model::Operand {
+    match expr {
+        Expr::Identifier(id) => crate::model::Operand::Column {
+            table: None,
+            name: id.value.clone(),
+        },
+        Expr::CompoundIdentifier(parts) if parts.len() == 2 => crate::model::Operand::Column {
+            table: Some(parts[0].value.clone()),
+            name: parts.last().expect("non-empty").value.clone(),
+        },
+        Expr::Value(with_span) => literal_of(&with_span.value),
+        Expr::TypedString(ts) => {
+            use sqlparser::ast::DataType as D;
+            let family = match &ts.data_type {
+                D::Date => crate::model::LiteralValue::Date,
+                D::Time(_, _) => crate::model::LiteralValue::Time,
+                D::Timestamp(_, _) => crate::model::LiteralValue::Timestamp,
+                _ => crate::model::LiteralValue::Other,
+            };
+            crate::model::Operand::Literal(family)
+        }
+        Expr::Function(f) => {
+            let name = object_name_parts(&f.name)
+                .last()
+                .map(|i| i.text.to_lowercase())
+                .unwrap_or_default();
+            // 函数包裹列：取第一个列形态参数的名字；没有列参数不算（不猜测）
+            let sqlparser::ast::FunctionArguments::List(list) = &f.args else {
+                return crate::model::Operand::Other;
+            };
+            for arg in &list.args {
+                if let sqlparser::ast::FunctionArg::Unnamed(
+                    sqlparser::ast::FunctionArgExpr::Expr(e),
+                ) = arg
+                {
+                    match e {
+                        Expr::Identifier(id) => {
+                            return crate::model::Operand::FunctionOverColumn {
+                                function: name,
+                                column: id.value.clone(),
+                            };
+                        }
+                        Expr::CompoundIdentifier(parts) if !parts.is_empty() => {
+                            return crate::model::Operand::FunctionOverColumn {
+                                function: name,
+                                column: parts.last().expect("non-empty").value.clone(),
+                            };
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            crate::model::Operand::Other
+        }
+        Expr::BinaryOp { op, left, right } if is_arithmetic(op) => {
+            let column = column_of(left).or_else(|| column_of(right));
+            match column {
+                Some(column) => crate::model::Operand::ArithmeticOverColumn {
+                    operator: op.to_string(),
+                    column,
+                },
+                None => crate::model::Operand::Other,
+            }
+        }
+        Expr::Cast { expr: inner, .. } => match column_of(inner) {
+            Some(column) => crate::model::Operand::FunctionOverColumn {
+                function: "cast".to_string(),
+                column,
+            },
+            None => crate::model::Operand::Other,
+        },
+        _ => crate::model::Operand::Other,
+    }
+}
+
+fn is_arithmetic(op: &sqlparser::ast::BinaryOperator) -> bool {
+    matches!(
+        op,
+        sqlparser::ast::BinaryOperator::Plus
+            | sqlparser::ast::BinaryOperator::Minus
+            | sqlparser::ast::BinaryOperator::Multiply
+            | sqlparser::ast::BinaryOperator::Divide
+            | sqlparser::ast::BinaryOperator::Modulo
+    )
+}
+
+/// 限定列（限定词, 列名）；两段形态才带限定词，其余 None。
+fn qualified_column_of(expr: &Expr) -> Option<(Option<String>, String)> {
+    match expr {
+        Expr::Identifier(id) => Some((None, id.value.clone())),
+        Expr::CompoundIdentifier(parts) if parts.len() == 2 => Some((
+            Some(parts[0].value.clone()),
+            parts.last().expect("non-empty").value.clone(),
+        )),
+        _ => None,
+    }
+}
+
+/// 简单列名（表达式其余形态为 None）。
+fn column_of(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Identifier(id) => Some(id.value.clone()),
+        Expr::CompoundIdentifier(parts) if !parts.is_empty() => {
+            Some(parts.last().expect("non-empty").value.clone())
+        }
+        _ => None,
+    }
+}
+
+fn literal_of(value: &sqlparser::ast::Value) -> crate::model::Operand {
+    use sqlparser::ast::Value as V;
+    let literal = match value {
+        V::Number(text, _) => match text.parse::<i64>() {
+            Ok(i) => crate::model::LiteralValue::Int(i),
+            Err(_) => crate::model::LiteralValue::Numeric(text.clone()),
+        },
+        V::SingleQuotedString(s)
+        | V::DoubleQuotedString(s)
+        | V::EscapedStringLiteral(s)
+        | V::UnicodeStringLiteral(s) => crate::model::LiteralValue::Str(s.clone()),
+        V::Boolean(b) => crate::model::LiteralValue::Bool(*b),
+        V::Null => crate::model::LiteralValue::Null,
+        V::Placeholder(_) => crate::model::LiteralValue::Placeholder,
+        _ => crate::model::LiteralValue::Other,
+    };
+    crate::model::Operand::Literal(literal)
+}
+
+/// 谓词叶收集：AND 链摊平；OR 节点额外做「多列等值 OR」识别；其余形态
+/// 逐个进清单（无法识别的记 Other，保证「有 WHERE」这个事实不丢）。
+fn predicates_of(expr: &Expr) -> Vec<crate::model::Predicate> {
+    let mut out = Vec::new();
+    collect_predicates(expr, &mut out);
+    out
+}
+
+fn collect_predicates(expr: &Expr, out: &mut Vec<crate::model::Predicate>) {
+    match expr {
+        Expr::BinaryOp { op, left, right } if *op == sqlparser::ast::BinaryOperator::And => {
+            collect_predicates(left, out);
+            collect_predicates(right, out);
+            return;
+        }
+        Expr::Nested(expr) => {
+            collect_predicates(expr, out);
+            return;
+        }
+        Expr::BinaryOp { op, left, right } if *op == sqlparser::ast::BinaryOperator::Or => {
+            // OR 串联的多列等值（PERF.022）在 OR 节点记一条，再下降收叶谓词
+            let or_columns = or_equality_columns(expr);
+            if or_columns.len() >= 2 {
+                out.push(crate::model::Predicate {
+                    span: spanned_span(expr),
+                    text: truncate_text(expr),
+                    form: crate::model::PredicateForm::OrEquality {
+                        columns: or_columns,
+                    },
+                });
+            }
+            collect_predicates(left, out);
+            collect_predicates(right, out);
+            return;
+        }
+        _ => {}
+    }
+    let form = predicate_form(expr);
+    out.push(crate::model::Predicate {
+        span: spanned_span(expr),
+        text: truncate_text(expr),
+        form,
+    });
+}
+
+fn truncate_text(expr: &Expr) -> String {
+    let text = expr.to_string();
+    if text.len() > 120 {
+        let mut cut = text[..120].to_string();
+        while !cut.is_empty() && !cut.is_char_boundary(cut.len()) {
+            cut.pop();
+        }
+        cut.push('…');
+        cut
+    } else {
+        text
+    }
+}
+
+/// OR 链内全部等值分支的列名（有分支不是「列 = 值」形态则不算——结构不明）。
+fn or_equality_columns(expr: &Expr) -> Vec<String> {
+    let mut columns = Vec::new();
+    if collect_or_equalities(expr, &mut columns) && columns.len() >= 2 {
+        columns.sort();
+        columns.dedup();
+        columns
+    } else {
+        Vec::new()
+    }
+}
+
+fn collect_or_equalities(expr: &Expr, columns: &mut Vec<String>) -> bool {
+    match expr {
+        Expr::BinaryOp {
+            op: sqlparser::ast::BinaryOperator::Or,
+            left,
+            right,
+        } => collect_or_equalities(left, columns) && collect_or_equalities(right, columns),
+        Expr::BinaryOp {
+            op: sqlparser::ast::BinaryOperator::Eq,
+            left,
+            right,
+        } => {
+            // 一侧简单列、一侧值形态（字面量/占位符）才算
+            let (column_expr, value_expr) = match (column_of(left), column_of(right)) {
+                (Some(c), None) => (c, &**right),
+                (None, Some(_)) => (column_of(right).expect("checked"), &**left),
+                _ => return false,
+            };
+            if matches!(value_expr, Expr::Value(_) | Expr::CompoundIdentifier(_)) {
+                columns.push(column_expr);
+                true
+            } else {
+                false
+            }
+        }
+        Expr::Nested(expr) => collect_or_equalities(expr, columns),
+        _ => false,
+    }
+}
+
+/// 单个谓词表达式 → 形态；识别不出的记 Other。
+fn predicate_form(expr: &Expr) -> crate::model::PredicateForm {
+    match expr {
+        Expr::BinaryOp { op, left, right } => {
+            let word = match op {
+                sqlparser::ast::BinaryOperator::Eq => "=",
+                sqlparser::ast::BinaryOperator::NotEq => "<>",
+                sqlparser::ast::BinaryOperator::Lt => "<",
+                sqlparser::ast::BinaryOperator::Gt => ">",
+                sqlparser::ast::BinaryOperator::LtEq => "<=",
+                sqlparser::ast::BinaryOperator::GtEq => ">=",
+                _ => return crate::model::PredicateForm::Other,
+            };
+            crate::model::PredicateForm::Comparison {
+                operator: word.to_string(),
+                left: operand_of(left),
+                right: operand_of(right),
+            }
+        }
+        Expr::Like {
+            negated,
+            pattern,
+            escape_char,
+            expr: target,
+            ..
+        }
+        | Expr::ILike {
+            negated,
+            pattern,
+            escape_char,
+            expr: target,
+            ..
+        } => {
+            let pattern = match pattern.as_ref() {
+                Expr::Value(with_span) => match &with_span.value {
+                    sqlparser::ast::Value::SingleQuotedString(s) => Some(s.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let escape = escape_char.as_deref().and_then(|e| match e {
+                Expr::Value(with_span) => match &with_span.value {
+                    sqlparser::ast::Value::SingleQuotedString(s) => s.chars().next(),
+                    _ => None,
+                },
+                _ => None,
+            });
+            crate::model::PredicateForm::Like {
+                negated: *negated,
+                pattern,
+                escape,
+                target: column_of(target),
+            }
+        }
+        Expr::In {
+            expr: target,
+            target: sqlparser::ast::InTarget::List(items),
+            negated,
+            ..
+        } => crate::model::PredicateForm::InList {
+            negated: *negated,
+            length: items.len(),
+            null_members: items
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        Expr::Value(with_span)
+                            if matches!(with_span.value, sqlparser::ast::Value::Null)
+                    )
+                })
+                .count(),
+            target: column_of(target),
+        },
+        Expr::IsNull(e) => crate::model::PredicateForm::NullTest {
+            negated: false,
+            target: qualified_column_of(e),
+        },
+        Expr::IsNotNull(e) => crate::model::PredicateForm::NullTest {
+            negated: true,
+            target: qualified_column_of(e),
+        },
+        Expr::Value(with_span) => match &with_span.value {
+            sqlparser::ast::Value::Boolean(b) => crate::model::PredicateForm::BoolLiteral(*b),
+            _ => crate::model::PredicateForm::Other,
+        },
+        _ => crate::model::PredicateForm::Other,
+    }
+}
+
+/// HAVING 的 AND 分支与聚合标记（PERF.024）。
+fn conjuncts_with_aggregate(expr: &Expr) -> Vec<(bool, String)> {
+    let mut out = Vec::new();
+    fn walk(expr: &Expr, out: &mut Vec<(bool, String)>) {
+        match expr {
+            Expr::BinaryOp { op, left, right } if *op == sqlparser::ast::BinaryOperator::And => {
+                walk(left, out);
+                walk(right, out);
+            }
+            Expr::Nested(expr) => walk(expr, out),
+            other => {
+                let mut has_aggregate = false;
+                let _ = other.visit(&mut AggregateProbe {
+                    found: &mut has_aggregate,
+                });
+                out.push((has_aggregate, truncate_text(other)));
+            }
+        }
+    }
+    walk(expr, &mut out);
+    out
+}
+
+struct AggregateProbe<'a> {
+    found: &'a mut bool,
+}
+
+impl Visitor for AggregateProbe<'_> {
+    type Break = ();
+
+    fn pre_visit_expr(&mut self, expr: &Expr) -> std::ops::ControlFlow<()> {
+        if let Expr::Function(f) = expr {
+            let name = object_name_parts(&f.name)
+                .last()
+                .map(|i| i.text.to_lowercase())
+                .unwrap_or_default();
+            if is_aggregate(&name) {
+                *self.found = true;
+                return std::ops::ControlFlow::Break(());
+            }
+        }
+        std::ops::ControlFlow::Continue(())
+    }
+}
+
+/// 等值列对抽取：ON 表达式摊平 AND，两侧都是限定列的等值记一对。
+fn collect_equijoin_pairs(
+    expr: &Expr,
+    out: &mut Vec<(crate::model::ColumnSide, crate::model::ColumnSide)>,
+) {
+    match expr {
+        Expr::BinaryOp { op, left, right } if *op == sqlparser::ast::BinaryOperator::And => {
+            collect_equijoin_pairs(left, out);
+            collect_equijoin_pairs(right, out);
+        }
+        Expr::BinaryOp {
+            op: sqlparser::ast::BinaryOperator::Eq,
+            left,
+            right,
+        } => {
+            if let (Some(a), Some(b)) = (column_side_of(left), column_side_of(right)) {
+                out.push((a, b));
+            }
+        }
+        Expr::Nested(expr) => collect_equijoin_pairs(expr, out),
+        _ => {}
+    }
+}
+
+fn column_side_of(expr: &Expr) -> Option<crate::model::ColumnSide> {
+    match expr {
+        Expr::Identifier(id) => Some(crate::model::ColumnSide {
+            qualifier: None,
+            name: id.value.clone(),
+        }),
+        Expr::CompoundIdentifier(parts) if parts.len() == 2 => Some(crate::model::ColumnSide {
+            qualifier: Some(parts[0].value.clone()),
+            name: parts[1].value.clone(),
+        }),
+        _ => None,
     }
 }
 

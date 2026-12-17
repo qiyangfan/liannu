@@ -163,13 +163,14 @@ PostgreSQL（官方裁定）：合法只读写法 214 条，解析器可解析 2
 ## 7. 规则全景
 
 业界水位：SQLFluff 81 条、Bytebase 约 60 条、squawk 约 90 条（`004/research.md`）。连弩的规则清单是
-**七个规则包、216 条**——逐条的编号、适用方言、严重度与说明在 `004/rules.md`，每条带正反用例：
+**七个规则包、217 条**——逐条的编号、适用方言、严重度与说明在 `docs/rules.md`
+（004 规划清单的冲突编号已按 v2.0.0 运行时基线迁移，见该表第 9 节），每条带正反用例：
 
 | 规则包 | 管什么 | 条数 | 来源与参照 |
 | --- | --- | --- | --- |
 | 建表规范（DDL） | 主键、注释、索引命名与数量、疑似明文密码列、类型选择 | 50 | 墨斗的建表类规则 7 条 + Bytebase、阿里云 DMS |
 | 迁移安全（MIG） | 加锁的改表、破坏性的删列改类型、大表建索引、MySQL 的改表算法与锁 | 50 | squawk 的约 90 条 + 墨斗的改表预警 |
-| 性能启发式（PERF） | 前导通配符、列上套函数、隐式转型、笛卡尔积、深翻页、大 IN 列表 | 38 | 墨斗的查询类规则 19 条 + 各数据库官方调优文档 |
+| 性能启发式（PERF） | 前导通配符、列上套函数、隐式转型、笛卡尔积、深翻页、大 IN 列表、无 WHERE 的读写形态 | 39 | 墨斗的查询类规则 19 条 + 各数据库官方调优文档 |
 | 风格（STY） | 关键字大小写、别名写法、尾逗号、行宽——多数可自动修正 | 30 | SQLFluff |
 | 语义（SEM） | 表不存在、列不存在、列有歧义、分组不合法、集合运算列数不符、类型不匹配 | 15 | DataFusion、Calcite、sqlglot 的校验能力 |
 | 分析口径（ANA） | 一对多关联把计数撑大、桥表关联丢行、去重与排序键冲突 | 19 | 孔明现有的语义护栏 |
@@ -193,7 +194,7 @@ PostgreSQL（官方裁定）：合法只读写法 214 条，解析器可解析 2
 | WASM | `@qiuyefei/liannu-wasm` + 网页演练场（全部在浏览器里算，SQL 不出浏览器） | npm、GitHub Pages |
 | JVM | 经 C 接口 + FFM 调用 | Maven Central |
 | Go | 经 C 接口 + cgo | Go 模块 |
-| 命令行 | `liannu`，18 个子命令：check、guard、lint、format、analyze、explain、lineage、catalog、policy、rules、functions、dialects、judges、schema、completions、man、repl、watch；另有可选的核对工具 `liannu-verify` | Homebrew、安装脚本、GitHub Releases、`uv tool install` |
+| 命令行 | `liannu`，19 个子命令：check、guard、lint、format、analyze、interpret、explain（计划分析）、lineage、catalog、policy、rules、functions、dialects、judges、schema、completions、man、repl、watch；另有可选的核对工具 `liannu-verify` | Homebrew、安装脚本、GitHub Releases、`uv tool install` |
 | 常驻服务 | `liannu-mcp`、`liannu-server`、`liannu-lsp` | 随发行版；Docker 镜像；MCP 目录 |
 | 编辑器 | VS Code 扩展（本质是语言服务器的薄壳）；Neovim、Helix、Zed 的配置片段 | VS Code Marketplace、Open VSX |
 | CI | GitHub Action、pre-commit 钩子、GitLab CI 模板，输出 SARIF | GitHub Marketplace、npm、GitLab 模板库 |
@@ -206,7 +207,7 @@ PostgreSQL（官方裁定）：合法只读写法 214 条，解析器可解析 2
 | --- | --- |
 | 性能 | 解析加安全判定 ≥ sqlglot 的 10 倍（立项实测约 10 倍：15 微秒对 150 微秒）；对比基准可复现 |
 | 方言 | 14 种全部有方言包与语料；9 种有官方裁判；每种方言一张逐写法的支持清单 |
-| 规则 | 216 条，每条有正反用例；规则包独立版本号 |
+| 规则 | 217 条，每条有正反用例；规则包独立版本号 |
 | 格式化 | 幂等（排两遍等于排一遍）；语义不变（重排后语法树相同）；全语料验证 |
 | 测试 | 核心行覆盖率 ≥ 90%；规则与策略的变异得分 ≥ 85%；模糊测试进持续集成并常跑 |
 | 形式化 | 用 Kani 证明 5 条关键性质（谓词渲染不泄露值、策略合并只增不减、根分类穷尽正确、多模式匹配完备、名字比较是等价关系），每个证明写明界的取值 |

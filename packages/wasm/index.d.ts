@@ -3,6 +3,7 @@
 
 export interface Advisory {
   level: AdvisoryLevel;
+  location?: Span | null;
   message: string;
   params: Record<string, unknown>;
   rule: string;
@@ -47,6 +48,8 @@ export interface Column {
 
 export type CommaPosition = 'trailing' | 'leading';
 
+export type Completeness = 'complete' | 'partial';
+
 export type ComplexityBand = 'low' | 'medium' | 'high';
 
 export interface DefaultPolicyDoc {
@@ -66,18 +69,6 @@ export interface ExecutePlan {
   params: string[];
   sql: string;
   status: string;
-}
-
-export interface ExplainReport {
-  code?: Code | null;
-  contract_version: string;
-  findings: SlimFinding[];
-  lineage_mermaid: string;
-  profile_summary: ProfileSummary;
-  reason?: unknown;
-  semantic: SlimSemantic[];
-  unresolved: string[];
-  verdict: Verdict;
 }
 
 export interface Finding {
@@ -130,6 +121,34 @@ export type FunctionMode = 'deny' | 'strict';
 export type GuardResult = ExecutePlan | Report;
 
 export type IndentStyle = 'space' | 'tab';
+
+export interface IndexDefinition {
+  key_parts?: IndexKeyPart[];
+  method?: unknown;
+  name: string;
+  unique?: boolean;
+}
+
+export type IndexKeyPart = {
+  kind: 'column';
+  name: string;
+  prefix?: unknown;
+} | {
+  kind: 'expression';
+  text: string;
+};
+
+export interface InterpretationReport {
+  code?: Code | null;
+  contract_version: string;
+  findings: SlimFinding[];
+  lineage_mermaid: string;
+  profile_summary: ProfileSummary;
+  reason?: unknown;
+  semantic: SlimSemantic[];
+  unresolved: string[];
+  verdict: Verdict;
+}
 
 export interface JoinEdge {
   cartesian: boolean;
@@ -184,6 +203,71 @@ export type Newline = 'lf' | 'cr_lf';
 export type ParamValue = string | number;
 
 export type PassthroughReason = 'unsupported_construct' | 'parse_error' | 'invalid_options' | 'input_too_large' | 'depth_exceeded';
+
+export interface PlanError {
+  code: PlanErrorCode;
+  message: string;
+}
+
+export type PlanErrorCode = 'PLAN_DIALECT_UNKNOWN' | 'PLAN_FORMAT_UNKNOWN' | 'PLAN_VERSION_UNSUPPORTED' | 'PLAN_PAYLOAD_MISSING' | 'PLAN_PAYLOAD_TOO_LARGE' | 'PLAN_DEPTH_EXCEEDED' | 'PLAN_NODE_LIMIT_EXCEEDED' | 'PLAN_INPUT_MALFORMED' | 'PLAN_SOURCE_UNSUPPORTED';
+
+export interface PlanFinding {
+  message: string;
+  node_id?: unknown;
+  params: Record<string, unknown>;
+  rule: string;
+}
+
+export interface PlanInput {
+  dialect: string;
+  format_id: string;
+  payload: string;
+  product_version?: unknown;
+  source_kind?: PlanSourceKind;
+  sql?: unknown;
+}
+
+export interface PlanNodeFact {
+  access?: unknown;
+  actual_rows?: unknown;
+  actual_time_ms?: unknown;
+  candidate_index_count?: unknown;
+  cost?: unknown;
+  estimated_rows?: unknown;
+  hint_columns?: unknown;
+  loops?: unknown;
+  node_id: string;
+  operator: string;
+  partitions_assigned?: unknown;
+  partitions_total?: unknown;
+  selected_index?: unknown;
+  spill_events?: unknown;
+  unknown?: unknown;
+}
+
+export interface PlanReport {
+  completeness: Completeness;
+  contract_version: string;
+  dialect: string;
+  error?: PlanError | null;
+  findings: PlanFinding[];
+  format_id: string;
+  nodes: PlanNodeFact[];
+  product_version?: unknown;
+  skipped_rules: PlanSkippedRule[];
+  source_kind: PlanSourceKind;
+  source_verified: boolean;
+  status: PlanStatus;
+}
+
+export interface PlanSkippedRule {
+  reason: string;
+  rule: string;
+}
+
+export type PlanSourceKind = 'actual' | 'dynamic' | 'estimated';
+
+export type PlanStatus = 'PASS' | 'BLOCKED' | 'ERROR';
 
 export interface PolicyDoc {
   allow_nondeterministic?: boolean;
@@ -335,6 +419,8 @@ export interface Table {
   comment?: unknown;
   complete?: boolean;
   foreign_keys?: ForeignKey[];
+  indexes?: IndexDefinition[];
+  indexes_complete?: boolean;
   name: string;
   primary_key?: unknown;
   tags?: string[];

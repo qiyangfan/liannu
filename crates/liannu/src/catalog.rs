@@ -41,7 +41,47 @@ pub struct ForeignKey {
     pub cardinality: String,
 }
 
-/// 表定义（完整性标记在表级：`complete` 为假时不判「列不存在」）。
+/// 索引 key part：普通列（可带前缀长度）或表达式。前缀只对列有意义，
+/// 表达式 key part 携带前缀按输入错误拒绝（017 任务 2.3）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum IndexKeyPart {
+    Column {
+        name: String,
+        /// 前缀长度（MySQL 的 `col(10)`）；1 起计。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prefix: Option<u64>,
+    },
+    /// 表达式 key part（函数索引等），原文文本按输入保留。
+    Expression { text: String },
+}
+
+impl IndexKeyPart {
+    /// 列形态的折叠名（表达式 part 返回 None：不参与「前导列匹配」）。
+    pub fn column_name(&self) -> Option<&str> {
+        match self {
+            IndexKeyPart::Column { name, .. } => Some(name),
+            IndexKeyPart::Expression { .. } => None,
+        }
+    }
+}
+
+/// 索引定义（017 D3）：稳定名称、唯一性、可选方法与有序 key parts。
+/// 名称在表内唯一（折叠比较），key parts 至少一项。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct IndexDefinition {
+    pub name: String,
+    #[serde(default)]
+    pub unique: bool,
+    /// 索引方法（btree、hash 一类文本；未知方法由消费方自行解释）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    #[serde(default)]
+    pub key_parts: Vec<IndexKeyPart>,
+}
+
+/// 表定义（完整性标记在表级：`complete` 为假时不判「列不存在」；
+/// `indexes_complete` 缺省为假：旧目录一律按索引信息不完整处理，017 D3）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Table {
     pub name: String,
@@ -57,6 +97,11 @@ pub struct Table {
     pub columns: Vec<Column>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+    /// 有序索引清单；只有 `indexes_complete` 为真时才能把「未列出」当「没有」。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub indexes: Vec<IndexDefinition>,
+    #[serde(default)]
+    pub indexes_complete: bool,
 }
 
 impl Table {
@@ -158,6 +203,43 @@ impl Catalog {
                         )));
                     }
                 }
+                // 索引构造校验（017 任务 2.3）：名称非空且表内唯一、key parts
+                // 非空、前缀只允许出现在列 key part 上且至少为 1
+                let mut indexes_seen = std::collections::BTreeSet::new();
+                for index in &table.indexes {
+                    if index.name.trim().is_empty() {
+                        return Err(InputError::new(format!(
+                            "catalog.schemas[{}].tables[{}] contains an index with an empty name",
+                            schema.name, table.name
+                        )));
+                    }
+                    if !indexes_seen.insert(index.name.to_lowercase()) {
+                        return Err(InputError::new(format!(
+                            "catalog.schemas[{}].tables[{}] contains duplicate index name \"{}\"",
+                            schema.name, table.name, index.name
+                        )));
+                    }
+                    if index.key_parts.is_empty() {
+                        return Err(InputError::new(format!(
+                            "catalog.schemas[{}].tables[{}] index \"{}\" has no key parts",
+                            schema.name, table.name, index.name
+                        )));
+                    }
+                    for part in &index.key_parts {
+                        if let IndexKeyPart::Column {
+                            name,
+                            prefix: Some(prefix),
+                        } = part
+                        {
+                            if *prefix == 0 {
+                                return Err(InputError::new(format!(
+                                    "catalog.schemas[{}].tables[{}] index \"{}\" column \"{}\" has prefix length 0",
+                                    schema.name, table.name, index.name, name
+                                )));
+                            }
+                        }
+                    }
+                }
             }
         }
         Ok(())
@@ -205,6 +287,18 @@ impl Catalog {
                                     table.tags = otable.tags;
                                 }
                                 table.comment = otable.comment.clone().or(table.comment.clone());
+                                // 索引完整性取逻辑 AND（017 D3：分片合并后仍不完整
+                                // 就不得当完整）；同名索引后加入的定义覆盖同名旧定义
+                                table.indexes_complete =
+                                    table.indexes_complete && otable.indexes_complete;
+                                for oindex in otable.indexes {
+                                    match table.indexes.iter_mut().find(|i| {
+                                        i.name.to_lowercase() == oindex.name.to_lowercase()
+                                    }) {
+                                        Some(index) => *index = oindex,
+                                        None => table.indexes.push(oindex),
+                                    }
+                                }
                             }
                             None => schema.tables.push(otable),
                         }
@@ -295,7 +389,7 @@ pub fn to_canonical_json(catalog: &Catalog) -> String {
 /// 解析不了的语句如实报出（返回 None），不输出残缺目录。ALTER TABLE 的结构提取
 /// 随 004 的规则框架扩展（表选项与索引可见性方言差异大）。
 pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
-    use sqlparser::ast::{CharacterLength, ColumnOption, DataType, Statement};
+    use sqlparser::ast::{CharacterLength, ColumnOption, DataType, Statement, TableConstraint};
     let parsed = sqlparser::parser::Parser::parse_sql(
         crate::parse::parser_for(crate::dialect::Dialect::from_name(dialect)?),
         sql,
@@ -355,19 +449,54 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
                 }
             }
             for constraint in &create.constraints {
-                if let sqlparser::ast::TableConstraint::PrimaryKey(pk) = constraint {
-                    let cols: Vec<String> = pk
-                        .columns
-                        .iter()
-                        .map(|c| match &c.column.expr {
-                            sqlparser::ast::Expr::Identifier(id) => id.value.clone(),
-                            _ => String::new(),
-                        })
-                        .collect();
+                if let TableConstraint::PrimaryKey(pk) = constraint {
+                    let cols = index_column_names(&pk.columns);
                     if !cols.is_empty() {
                         primary_key = Some(cols);
                     }
                 }
+            }
+            // 建表语句内的索引约束（017 D3）：普通列索引可完整表达；表达式
+            // key part 或未建模形态按「无法表达」处理——完整性降为 false，
+            // 不静默丢弃后仍标完整（catalog 规格）
+            let mut indexes: Vec<IndexDefinition> = Vec::new();
+            let mut index_complete = true;
+            for constraint in &create.constraints {
+                let (index_name, unique, cols) = match constraint {
+                    TableConstraint::Unique(u) => (
+                        u.name.as_ref().or(u.index_name.as_ref()),
+                        true,
+                        index_key_parts(&u.columns),
+                    ),
+                    TableConstraint::Index(i) => {
+                        (i.name.as_ref(), false, index_key_parts(&i.columns))
+                    }
+                    _ => (None, false, Vec::new()),
+                };
+                if cols.is_empty() {
+                    continue;
+                }
+                // 表达式 key part（函数索引）：能记下原文，但完整性降级
+                let has_expression = cols
+                    .iter()
+                    .any(|p| matches!(p, IndexKeyPart::Expression { .. }));
+                let name = match index_name {
+                    Some(n) => n.value.clone(),
+                    None => cols
+                        .iter()
+                        .map(|p| p.column_name().unwrap_or("expr").to_string())
+                        .collect::<Vec<_>>()
+                        .join("_"),
+                };
+                if has_expression {
+                    index_complete = false;
+                }
+                indexes.push(IndexDefinition {
+                    name,
+                    unique,
+                    method: None,
+                    key_parts: cols,
+                });
             }
             tables.push(Table {
                 name,
@@ -377,7 +506,42 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
                 foreign_keys: Vec::new(),
                 columns,
                 comment: None,
+                indexes,
+                indexes_complete: index_complete,
             });
+        }
+    }
+    // 建表之外的索引形态（CREATE INDEX / ALTER TABLE / DROP INDEX）未建模：
+    // 出现即把同表标记降级为不完整，防止「DDL 有但目录没记」被当成完整清单
+    for stmt in &parsed {
+        let affected: Option<String> = match stmt {
+            Statement::CreateIndex(create) => Some(
+                crate::adapt::object_name_parts(&create.table_name)
+                    .last()
+                    .map(|i| i.text.clone())
+                    .unwrap_or_default(),
+            ),
+            Statement::AlterTable(alter) => Some(
+                crate::adapt::object_name_parts(&alter.name)
+                    .last()
+                    .map(|i| i.text.clone())
+                    .unwrap_or_default(),
+            ),
+            Statement::Drop { names, .. } => names.first().map(|n| {
+                crate::adapt::object_name_parts(n)
+                    .last()
+                    .map(|i| i.text.clone())
+                    .unwrap_or_default()
+            }),
+            _ => None,
+        };
+        if let Some(target) = affected {
+            if let Some(table) = tables
+                .iter_mut()
+                .find(|t| t.name.to_lowercase() == target.to_lowercase())
+            {
+                table.indexes_complete = false;
+            }
         }
     }
     if tables.is_empty() {
@@ -397,5 +561,263 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
     })
 }
 
+/// 索引列清单 → key parts：普通列记名与前缀；表达式记原文（完整性由调用方降级）。
+fn index_key_parts(columns: &[sqlparser::ast::IndexColumn]) -> Vec<IndexKeyPart> {
+    columns
+        .iter()
+        .map(|c| match &c.column.expr {
+            sqlparser::ast::Expr::Identifier(id) => IndexKeyPart::Column {
+                name: id.value.clone(),
+                prefix: None,
+            },
+            other => IndexKeyPart::Expression {
+                text: other.to_string(),
+            },
+        })
+        .collect()
+}
+
+/// 主键列名（表达式主键记空串，由调用方判空丢弃）。
+fn index_column_names(columns: &[sqlparser::ast::IndexColumn]) -> Vec<String> {
+    columns
+        .iter()
+        .map(|c| match &c.column.expr {
+            sqlparser::ast::Expr::Identifier(id) => id.value.clone(),
+            _ => String::new(),
+        })
+        .collect()
+}
+
 /// 简单的键值映射（BTreeMap 保序，供序列化确定性）。
 pub type OrderedColumns = BTreeMap<String, Column>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 旧目录 JSON 不带索引字段：可读，索引为空且 indexes_complete=false
+    /// （017 任务 2.1）。
+    #[test]
+    fn legacy_catalog_json_defaults_to_incomplete_indexes() {
+        let text = r#"{
+            "version": 1,
+            "schemas": [{
+                "name": "public",
+                "complete": true,
+                "tables": [{
+                    "name": "orders",
+                    "complete": true,
+                    "columns": [{"name": "id", "type": "integer", "nullable": false}]
+                }]
+            }]
+        }"#;
+        let catalog = Catalog::from_json(text).expect("legacy catalog parses");
+        let table = catalog.schemas[0].tables[0].clone();
+        assert!(table.indexes.is_empty());
+        assert!(!table.indexes_complete);
+    }
+
+    /// 完整索引清单：key 顺序与唯一性可读、序列化确定（017 任务 2.2）。
+    #[test]
+    fn complete_index_list_round_trips() {
+        let text = r#"{
+            "version": 1,
+            "schemas": [{
+                "name": "public",
+                "tables": [{
+                    "name": "orders",
+                    "columns": [{"name": "id", "nullable": false}],
+                    "indexes_complete": true,
+                    "indexes": [
+                        {"name": "orders_pk", "unique": true,
+                         "key_parts": [{"kind": "column", "name": "id"}]},
+                        {"name": "orders_customer", "unique": false,
+                         "key_parts": [{"kind": "column", "name": "customer_id", "prefix": 10}]}
+                    ]
+                }]
+            }]
+        }"#;
+        let catalog = Catalog::from_json(text).expect("catalog parses");
+        let table = &catalog.schemas[0].tables[0];
+        assert!(table.indexes_complete);
+        assert_eq!(table.indexes.len(), 2);
+        assert!(table.indexes[0].unique);
+        assert_eq!(table.indexes[0].key_parts[0].column_name(), Some("id"));
+        match &table.indexes[1].key_parts[0] {
+            IndexKeyPart::Column { name, prefix } => {
+                assert_eq!(name, "customer_id");
+                assert_eq!(*prefix, Some(10));
+            }
+            other => panic!("expected column key part, got {other:?}"),
+        }
+        // 序列化确定：字段顺序固定
+        let a = serde_json::to_string(&catalog).expect("serialize");
+        let b = serde_json::to_string(&catalog).expect("serialize");
+        assert_eq!(a, b);
+    }
+
+    /// 构造校验：重复索引名、空 key parts、前缀 0 拒绝（017 任务 2.3）。
+    #[test]
+    fn invalid_index_definitions_are_rejected() {
+        let duplicate = r#"{
+            "version": 1,
+            "schemas": [{
+                "name": "public",
+                "tables": [{
+                    "name": "t",
+                    "columns": [{"name": "id"}],
+                    "indexes": [
+                        {"name": "idx", "key_parts": [{"kind": "column", "name": "id"}]},
+                        {"name": "IDX", "key_parts": [{"kind": "column", "name": "id"}]}
+                    ]
+                }]
+            }]
+        }"#;
+        let err = Catalog::from_json(duplicate).expect_err("duplicate index rejected");
+        assert!(err.message.contains("duplicate index name"), "{err:?}");
+
+        let empty_parts = r#"{
+            "version": 1,
+            "schemas": [{
+                "name": "public",
+                "tables": [{
+                    "name": "t",
+                    "columns": [{"name": "id"}],
+                    "indexes": [{"name": "idx", "key_parts": []}]
+                }]
+            }]
+        }"#;
+        let err = Catalog::from_json(empty_parts).expect_err("empty key parts rejected");
+        assert!(err.message.contains("no key parts"), "{err:?}");
+
+        let zero_prefix = r#"{
+            "version": 1,
+            "schemas": [{
+                "name": "public",
+                "tables": [{
+                    "name": "t",
+                    "columns": [{"name": "id"}],
+                    "indexes": [{"name": "idx", "key_parts": [{"kind": "column", "name": "id", "prefix": 0}]}]
+                }]
+            }]
+        }"#;
+        let err = Catalog::from_json(zero_prefix).expect_err("zero prefix rejected");
+        assert!(err.message.contains("prefix length 0"), "{err:?}");
+    }
+
+    /// 分片合并：indexes_complete 取逻辑 AND；同名索引后者覆盖（017 任务 2.4）。
+    #[test]
+    fn merge_takes_conservative_index_completeness() {
+        let base = Catalog::from_json(
+            r#"{
+                "version": 1,
+                "schemas": [{
+                    "name": "public",
+                    "tables": [{
+                        "name": "orders",
+                        "columns": [{"name": "id"}],
+                        "indexes_complete": true,
+                        "indexes": [{"name": "orders_pk", "unique": true, "key_parts": [{"kind": "column", "name": "id"}]}]
+                    }]
+                }]
+            }"#,
+        )
+        .expect("base");
+        let shard = Catalog::from_json(
+            r#"{
+                "version": 1,
+                "schemas": [{
+                    "name": "public",
+                    "tables": [{
+                        "name": "orders",
+                        "columns": [{"name": "id"}],
+                        "indexes_complete": false
+                    }]
+                }]
+            }"#,
+        )
+        .expect("shard");
+        let merged = base.merge(shard);
+        let table = &merged.schemas[0].tables[0];
+        assert!(
+            !table.indexes_complete,
+            "完整分片与不完整分片合并后仍不完整"
+        );
+        // 同名覆盖：分片里没有索引清单 → 原清单保留
+        assert_eq!(table.indexes.len(), 1);
+
+        // 同名索引：后加入的定义覆盖
+        let base = Catalog::from_json(
+            r#"{
+                "version": 1,
+                "schemas": [{
+                    "name": "public",
+                    "tables": [{
+                        "name": "orders",
+                        "columns": [{"name": "id"}],
+                        "indexes_complete": true,
+                        "indexes": [{"name": "ix", "unique": false, "key_parts": [{"kind": "column", "name": "id"}]}]
+                    }]
+                }]
+            }"#,
+        )
+        .expect("base");
+        let shard = Catalog::from_json(
+            r#"{
+                "version": 1,
+                "schemas": [{
+                    "name": "public",
+                    "tables": [{
+                        "name": "orders",
+                        "columns": [{"name": "id"}],
+                        "indexes_complete": true,
+                        "indexes": [{"name": "ix", "unique": true, "key_parts": [{"kind": "column", "name": "customer_id"}]}]
+                    }]
+                }]
+            }"#,
+        )
+        .expect("shard");
+        let merged = base.merge(shard);
+        let table = &merged.schemas[0].tables[0];
+        assert!(table.indexes_complete);
+        assert_eq!(table.indexes.len(), 1);
+        assert!(table.indexes[0].unique);
+        assert_eq!(
+            table.indexes[0].key_parts[0].column_name(),
+            Some("customer_id")
+        );
+    }
+
+    /// DDL 抽取：普通列索引入清单；表达式索引与未建模语句降完整性（017 任务 2.2/2.4）。
+    #[test]
+    fn ddl_extraction_captures_indexes_and_degrades_on_unmodeled() {
+        let catalog = build_from_ddl(
+            "CREATE TABLE orders (id INT PRIMARY KEY, customer_id INT, KEY idx_customer (customer_id), UNIQUE KEY uk_code (code))",
+            "mysql",
+        )
+        .expect("catalog built");
+        let table = &catalog.schemas[0].tables[0];
+        assert!(table.indexes_complete);
+        assert_eq!(table.indexes.len(), 2);
+        assert!(table.indexes.iter().any(|i| i.name == "idx_customer"));
+
+        // 表达式索引：能记下但完整性降级
+        let catalog = build_from_ddl("CREATE TABLE t (id INT, KEY idx_expr ((id + 1)))", "mysql")
+            .expect("catalog built");
+        let table = &catalog.schemas[0].tables[0];
+        assert!(!table.indexes_complete);
+        assert!(matches!(
+            table.indexes[0].key_parts[0],
+            IndexKeyPart::Expression { .. }
+        ));
+
+        // CREATE INDEX 语句未建模：同表完整性降级
+        let catalog = build_from_ddl(
+            "CREATE TABLE t (id INT); CREATE INDEX idx_id ON t (id);",
+            "mysql",
+        )
+        .expect("catalog built");
+        let table = &catalog.schemas[0].tables[0];
+        assert!(!table.indexes_complete);
+    }
+}

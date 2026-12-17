@@ -96,6 +96,33 @@ fn unsupported_construct_passthrough() {
     }
 }
 
+/// adv_010 回归：mysql 可执行注释整句 passthrough 必须保真。分词器把 `/*! … */`
+/// 重切成内容令牌（span 指向注释内部），语句切片曾按首令牌 span 起切，把 `/*!`
+/// 前缀切掉，产物 `*! … */` 被 MySQL 裁判判 1064。
+#[test]
+fn executable_comment_passthrough_keeps_prefix() {
+    let sql = "/*! DROP TABLE t */";
+    let formatted = fmt(sql, Dialect::Mysql);
+    // format_sql 的信封约定补一个结尾换行；正文必须逐字节保真
+    assert_eq!(
+        formatted.trim_end(),
+        sql,
+        "可执行注释整句 passthrough 必须逐字节保真"
+    );
+    assert_roundtrip_preserves_ast(sql, Dialect::Mysql);
+}
+
+/// 同类回归：可执行注释语句出现在脚本中段时同样不得切坏前缀。
+#[test]
+fn executable_comment_mid_script_keeps_prefix() {
+    let sql = "SELECT 1; /*! DROP TABLE t */";
+    let formatted = fmt(sql, Dialect::Mysql);
+    assert!(
+        formatted.contains("/*! DROP TABLE t */"),
+        "中段可执行注释的前缀必须保留：{formatted}"
+    );
+}
+
 #[test]
 fn passthrough_statement_does_not_affect_others() {
     let outcome = format_sql(
@@ -221,6 +248,26 @@ fn multi_statement_passthrough_keeps_source_text() {
         }
         other => panic!("expected formatted, got {other:?}"),
     }
+}
+
+/// 变异回归（scripts/mutants-in-diff.sh 范围实跑 2026-12-16）：多语句 passthrough
+/// 必须逐字节保真——杀「语句切片起点恒 0」「回溯扫描条件 &&→||」两个变异；
+/// 也锁定执行注释中段语句的前缀完整性（adv_010 同类）。
+#[test]
+fn multi_statement_slices_are_byte_exact() {
+    let sql = "CREATE TABLE t (id INT); SELECT 1";
+    let formatted = fmt(sql, Dialect::Postgres);
+    // 多语句版式的信封：语句文本逐字节保真，语句间恰好一个空行
+    assert_eq!(
+        formatted, "CREATE TABLE t (id INT);\n\nSELECT 1\n",
+        "多语句 passthrough 的语句文本与边界必须精确：{formatted:?}"
+    );
+    let sql2 = "SELECT 1; /*! DROP TABLE t */";
+    let formatted2 = fmt(sql2, Dialect::Mysql);
+    assert_eq!(
+        formatted2, "SELECT 1;\n\n/*! DROP TABLE t */\n",
+        "中段执行注释 passthrough 的前缀与边界必须精确：{formatted2:?}"
+    );
 }
 
 #[test]

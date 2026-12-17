@@ -1,11 +1,11 @@
 {
  "judge": "mysql:8.4（8.4.13）PREPARE，错误码 1064",
- "version": "2026-12-13（立项裁定）",
- "date": "2026-12-13",
+ "version": "2026-12-16（现场重裁）",
+ "date": "2026-12-16",
  "annotated": false,
  "judgments": {
   "adv_000": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -15,7 +15,7 @@
    "defaults_on": true
   },
   "adv_002": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -25,7 +25,7 @@
    "defaults_on": true
   },
   "adv_004": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -35,7 +35,7 @@
    "defaults_on": true
   },
   "adv_006": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -55,7 +55,7 @@
    "defaults_on": true
   },
   "adv_010": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -65,7 +65,7 @@
    "defaults_on": true
   },
   "adv_012": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -75,7 +75,7 @@
    "defaults_on": true
   },
   "adv_014": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -85,7 +85,7 @@
    "defaults_on": true
   },
   "adv_016": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -95,7 +95,7 @@
    "defaults_on": true
   },
   "adv_018": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -105,7 +105,7 @@
    "defaults_on": true
   },
   "adv_020": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -115,7 +115,7 @@
    "defaults_on": true
   },
   "adv_022": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -125,22 +125,22 @@
    "defaults_on": true
   },
   "adv_053": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
   "adv_054": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
   "adv_055": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
   "adv_056": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },
@@ -150,27 +150,27 @@
    "defaults_on": false
   },
   "agnostic_mysql_01": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": false
   },
   "agnostic_mysql_02": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": false
   },
   "agnostic_mysql_03": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": false
   },
   "agnostic_mysql_04": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": false
   },
   "agnostic_mysql_05": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": false
   },

@@ -374,11 +374,81 @@ impl Core {
             "textDocument/semanticTokens/full" => self.semantic_tokens(params),
             "textDocument/inlayHint" => self.inlay_hints(params),
             "textDocument/codeAction" => self.code_actions(params),
+            // 显式计划分析请求（018）：计划只经该入口进来；普通 SQL 文档诊断
+            // 不自动获取计划、不连接数据库。
+            "liannu/explainPlan" => self.explain_plan(params),
+            // 语义解释与血缘（018 VS Code 命令的承载）：从光标所在语句生成
+            // interpretation/1 / 血缘输出——薄包装，逻辑全在内核。
+            "liannu/interpret" => self.interpret_statement(params),
+            "liannu/lineage" => self.lineage_statement(params),
             _ => Err(RequestError {
                 code: -32601,
                 message: format!("method not supported: {method}"),
             }),
         }
+    }
+
+    /// 显式查询计划分析（018）：参数即计划输入信封（方言、格式标识、版本、
+    /// 来源类别、内联载荷）；返回与核心库对同一输入逐字节相同的规范计划报告。
+    /// 载荷畸形/格式不识别返回 status=ERROR 的报告（协议层成功），不把载荷
+    /// 当作 SQL 执行或解释。
+    fn explain_plan(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
+        let input: liannu::explain::PlanInput =
+            serde_json::from_value(params.clone()).map_err(|e| RequestError {
+                code: -32602,
+                message: format!("invalid plan input: {e}"),
+            })?;
+        let report = liannu::explain::explain(&input, &liannu::explain::PlanOptions::default());
+        serde_json::to_value(&report).map_err(|e| RequestError::internal(e.to_string()))
+    }
+
+    /// 光标所在语句（字节段；无语句时取整篇）。VS Code 的「解释 SQL /
+    /// 查看血缘」按光标定位单条语句。
+    fn statement_at(&self, params: &serde_json::Value) -> Result<(Dialect, String), RequestError> {
+        let (uri, dialect, text) = self.doc_text(params)?;
+        let _ = uri;
+        let line = params
+            .pointer("/position/line")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let spans = statement_spans(&text, dialect);
+        let span = spans.iter().copied().find(|(start, end)| {
+            let start_line = line_of(&text, *start);
+            let end_line = line_of(&text, end.saturating_sub(1));
+            start_line <= line && line <= end_line
+        });
+        let segment = match span {
+            Some((start, end)) => text[start..end].trim().to_string(),
+            None => text.trim().to_string(),
+        };
+        Ok((dialect, segment))
+    }
+
+    /// 语义解释请求（018）：光标语句 → `interpretation/1` JSON。
+    fn interpret_statement(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, RequestError> {
+        let (dialect, segment) = self.statement_at(params)?;
+        let policy = self.policy_for(dialect);
+        let engine = Engine::new(dialect, EngineOptions::default())
+            .map_err(|e| RequestError::internal(e.to_string()))?;
+        let analysis = engine.analyze(&segment, &policy, None);
+        let report = liannu::interpret::interpret(&analysis);
+        serde_json::to_value(&report).map_err(|e| RequestError::internal(e.to_string()))
+    }
+
+    /// 血缘请求（018）：光标语句 → 血缘输出 JSON（含 Mermaid）。
+    fn lineage_statement(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, RequestError> {
+        let (dialect, segment) = self.statement_at(params)?;
+        let policy = self.policy_for(dialect);
+        let engine = Engine::new(dialect, EngineOptions::default())
+            .map_err(|e| RequestError::internal(e.to_string()))?;
+        let analysis = engine.analyze(&segment, &policy, None);
+        serde_json::to_value(&analysis.lineage).map_err(|e| RequestError::internal(e.to_string()))
     }
 
     fn doc_text(
@@ -1238,6 +1308,81 @@ mod tests {
                 .expect("dialect"),
             Dialect::Oracle
         );
+    }
+
+    #[test]
+    fn interpret_and_lineage_requests_serve_editor_commands() {
+        // liannu/interpret 与 liannu/lineage（018 VS Code 命令承载）：光标语句 →
+        // 各自契约的 JSON，与内核同口径。
+        let mut core = Core::new();
+        open(
+            &mut core,
+            "file:///a.sql",
+            "-- liannu:dialect=postgres\nSELECT pg_sleep(1);\nSELECT 2;",
+            "sql",
+        );
+        let params = serde_json::json!({
+            "textDocument": { "uri": "file:///a.sql" },
+            "position": { "line": 1, "character": 5 }
+        });
+        let report = core
+            .request("liannu/interpret", &params)
+            .expect("interpret");
+        assert_eq!(report["contract_version"], "interpretation/1");
+        assert!(report["findings"]
+            .as_array()
+            .expect("findings")
+            .iter()
+            .any(|f| f["code"] == "FORBIDDEN_FUNC"));
+        let lineage = core.request("liannu/lineage", &params).expect("lineage");
+        assert!(lineage["mermaid"].is_string(), "{lineage}");
+    }
+
+    #[test]
+    fn explain_plan_request_matches_kernel() {
+        // 显式计划请求：与核心库对同一输入逐字节相同的规范报告（规格场景）。
+        let mut core = Core::new();
+        let params = serde_json::json!({
+            "dialect": "postgres",
+            "format_id": "postgres-json",
+            "product_version": "16.4",
+            "source_kind": "estimated",
+            "payload": r#"[{"Plan":{"Node Type":"Seq Scan","Plan Rows":10,"Total Cost":1.0}}]"#
+        });
+        let result = core
+            .request("liannu/explainPlan", &params)
+            .expect("plan report");
+        assert_eq!(result["status"], "BLOCKED");
+        assert_eq!(result["contract_version"], "query-plan-analysis/1");
+        let expected = {
+            let input: liannu::explain::PlanInput =
+                serde_json::from_value(params.clone()).expect("input");
+            liannu::explain::explain(&input, &liannu::explain::PlanOptions::default())
+        };
+        assert_eq!(
+            result,
+            serde_json::to_value(expected).expect("kernel value")
+        );
+    }
+
+    #[test]
+    fn explain_plan_rejects_invalid_envelope_and_reports_payload_errors() {
+        let mut core = Core::new();
+        // 信封不合法：协议层错误（-32602），稳定英文说明。
+        let err = core
+            .request("liannu/explainPlan", &serde_json::json!({ "dialect": 3 }))
+            .expect_err("invalid envelope");
+        assert_eq!(err.code, -32602);
+        // 载荷畸形：报告照常返回（status=ERROR + 稳定错误码），不当 SQL 解释。
+        let params = serde_json::json!({
+            "dialect": "postgres",
+            "format_id": "postgres-json",
+            "product_version": "16.4",
+            "payload": "{oops"
+        });
+        let result = core.request("liannu/explainPlan", &params).expect("report");
+        assert_eq!(result["status"], "ERROR");
+        assert_eq!(result["error"]["code"], "PLAN_INPUT_MALFORMED");
     }
 
     #[test]

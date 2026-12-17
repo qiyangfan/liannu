@@ -22,6 +22,9 @@ allow = [
     # 与 Apache-2.0 兼容，允许进入依赖树。
     "ISC",
     "MPL-2.0",
+    # 2026-12-16 裁决：rusqlite（002 任务 3.2 的 SQLite 官方裁判）依赖链里 hashlink→foldhash
+    # 引入 Zlib；OSI 认可的宽松条款，与 Apache-2.0 兼容，允许进入依赖树。
+    "Zlib",
 ]
 
 [bans]

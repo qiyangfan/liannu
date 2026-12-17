@@ -187,6 +187,160 @@ pub extern "C" fn liannu_version() -> *const c_char {
     concat!("liannu ", env!("CARGO_PKG_VERSION"), "\0").as_ptr() as *const c_char
 }
 
+/// C ABI 版本（018 任务 3.4）：语义解释/计划分析的破坏性迁移升到 2。
+#[unsafe(no_mangle)]
+pub extern "C" fn liannu_abi_version() -> i32 {
+    2
+}
+
+/// 语义解释内核（私有）：一次 analyze + interpret，输出 `interpretation/1`
+/// 规范 JSON；默认策略跟随引擎方言（与 liannu_check 同口径）。
+fn interpret_inner(
+    engine: *const LiannuEngine,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    // SAFETY: 指针由 FFI 入口的调用方保证有效（不变量见模块注释）
+    let handle = unsafe { engine.as_ref() };
+    let Some(handle) = handle else {
+        write_out(out_report, "engine handle is null");
+        return LiannuErrorCode::InvalidArgument as i32;
+    };
+    if sql.is_null() || out_report.is_null() {
+        write_out(
+            out_report,
+            "invalid argument: sql or out_report pointer is null",
+        );
+        return LiannuErrorCode::InvalidArgument as i32;
+    }
+    // SAFETY: 调用方保证输入指针有效且以 NUL 结尾
+    let sql = match unsafe { CStr::from_ptr(sql) }.to_str() {
+        Ok(text) => text,
+        Err(_) => {
+            write_out(out_report, "invalid argument: sql is not valid UTF-8");
+            return LiannuErrorCode::InvalidArgument as i32;
+        }
+    };
+    let policy = match Policy::new(PolicyDoc::default(), handle.inner.dialect()) {
+        Ok(p) => p,
+        Err(e) => {
+            write_out(out_report, &format!("policy error: {}", e.message));
+            return LiannuErrorCode::PolicyError as i32;
+        }
+    };
+    let analysis = handle.inner.analyze(sql, &policy, None);
+    let report = liannu::interpret::interpret(&analysis);
+    let text = serde_json::to_string(&report).expect("interpretation serialization");
+    match CString::new(text) {
+        Ok(c) => {
+            // SAFETY: CString::into_raw 转移所有权给调用方（用 liannu_string_free 释放）
+            unsafe {
+                *out_report = c.into_raw();
+            }
+            LiannuErrorCode::Ok as i32
+        }
+        Err(_) => LiannuErrorCode::EngineError as i32,
+    }
+}
+
+/// 语义解释（018 迁移；旧 `liannu_explain` 语义用途已删除）：`sql` 为 C 字符串；
+/// 输出 `interpretation/1` 规范 JSON 的 C 字符串（liannu_string_free 释放）。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过 liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_interpret(
+    engine: *const LiannuEngine,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // 句柄与输入的有效性由调用方保证（不变量见模块注释）
+        interpret_inner(engine, sql, out_report)
+    }));
+    result.unwrap_or_else(|_| {
+        write_out(
+            out_report,
+            "internal error: the kernel panicked during the interpretation",
+        );
+        LiannuErrorCode::EngineError as i32
+    })
+}
+
+/// 计划分析内核（私有）：`plan_input_json` 反序列化为 PlanInput 信封，
+/// 输出 `query-plan-analysis/1` 规范 JSON。
+fn explain_inner(plan_input_json: *const c_char, out_report: *mut *mut c_char) -> i32 {
+    if plan_input_json.is_null() || out_report.is_null() {
+        write_out(
+            out_report,
+            "invalid argument: plan_input_json or out_report pointer is null",
+        );
+        return LiannuErrorCode::InvalidArgument as i32;
+    }
+    // SAFETY: 调用方保证输入指针有效且以 NUL 结尾
+    let text = match unsafe { CStr::from_ptr(plan_input_json) }.to_str() {
+        Ok(text) => text,
+        Err(_) => {
+            write_out(
+                out_report,
+                "invalid argument: plan_input_json is not valid UTF-8",
+            );
+            return LiannuErrorCode::InvalidArgument as i32;
+        }
+    };
+    // 信封不合法是调用方的输入错误（ERROR 报告只覆盖载荷与格式问题）；
+    // 信封 JSON 解析不了给 InvalidArgument，不猜。
+    let input: liannu::explain::PlanInput = match serde_json::from_str(text) {
+        Ok(input) => input,
+        Err(e) => {
+            write_out(
+                out_report,
+                &format!("invalid argument: plan_input_json is not a valid plan input: {e}"),
+            );
+            return LiannuErrorCode::InvalidArgument as i32;
+        }
+    };
+    let report = liannu::explain::explain(&input, &liannu::explain::PlanOptions::default());
+    let json = report.to_canonical_json();
+    match CString::new(json) {
+        Ok(c) => {
+            // SAFETY: CString::into_raw 转移所有权给调用方（用 liannu_string_free 释放）
+            unsafe {
+                *out_report = c.into_raw();
+            }
+            LiannuErrorCode::Ok as i32
+        }
+        Err(_) => LiannuErrorCode::EngineError as i32,
+    }
+}
+
+/// 查询计划分析（018）：`plan_input_json` 为 PlanInput 信封的 JSON 文本
+/// （dialect/format_id/product_version/source_kind/payload）；
+/// 输出 `query-plan-analysis/1` 规范 JSON 的 C 字符串（liannu_string_free 释放）。
+/// 载荷畸形/超限/格式不识别时返回 Ok 码与 `status=ERROR` 的报告 JSON。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过 liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_explain(
+    plan_input_json: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // 输入的有效性由调用方保证（不变量见模块注释）
+        explain_inner(plan_input_json, out_report)
+    }));
+    result.unwrap_or_else(|_| {
+        write_out(
+            out_report,
+            "internal error: the kernel panicked during the plan analysis",
+        );
+        LiannuErrorCode::EngineError as i32
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,6 +382,72 @@ mod tests {
         // SAFETY: 版本指针是静态 NUL 结尾字面量
         let text = unsafe { CStr::from_ptr(liannu_version()) };
         assert!(text.to_bytes().starts_with(b"liannu "));
+    }
+
+    #[test]
+    fn interpret_returns_interpretation_contract() {
+        // liannu_interpret 返回 interpretation/1 规范 JSON（018 迁移场景）。
+        let dialect = CString::new("postgres").expect("dialect");
+        let engine = unsafe { liannu_engine_new(dialect.as_ptr()) };
+        assert!(!engine.is_null());
+        let sql = CString::new("SELECT pg_sleep(1)").expect("sql");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code = unsafe { liannu_interpret(engine, sql.as_ptr(), &mut out) };
+        assert_eq!(code, LiannuErrorCode::Ok as i32);
+        // SAFETY: 成功时 out 由本接口分配且以 NUL 结尾
+        let text = unsafe { CStr::from_ptr(out) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { liannu_string_free(out) };
+        assert!(text.contains("\"interpretation/1\""), "{text}");
+        assert!(text.contains("FORBIDDEN_FUNC"), "{text}");
+        unsafe { liannu_engine_free(engine) };
+    }
+
+    #[test]
+    fn explain_returns_plan_contract_and_reports_input_errors() {
+        // liannu_explain：合法计划 → query-plan-analysis/1；畸形载荷 → ERROR 报告
+        // 仍是 Ok 码（状态在报告里）；信封不合法 → InvalidArgument。
+        let good = r#"{"dialect":"postgres","format_id":"postgres-json","product_version":"16.4","source_kind":"estimated","payload":"[{\"Plan\":{\"Node Type\":\"Index Only Scan\",\"Plan Rows\":3,\"Total Cost\":0.3}}]"}"#;
+        let input = CString::new(good).expect("input");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code = unsafe { liannu_explain(input.as_ptr(), &mut out) };
+        assert_eq!(code, LiannuErrorCode::Ok as i32);
+        // SAFETY: 成功时 out 由本接口分配且以 NUL 结尾
+        let text = unsafe { CStr::from_ptr(out) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { liannu_string_free(out) };
+        assert!(text.contains("\"query-plan-analysis/1\""), "{text}");
+        assert!(text.contains("\"status\":\"PASS\""), "{text}");
+
+        let malformed = r#"{"dialect":"postgres","format_id":"postgres-json","product_version":"16.4","source_kind":"estimated","payload":"{oops"}"#;
+        let input = CString::new(malformed).expect("input");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code = unsafe { liannu_explain(input.as_ptr(), &mut out) };
+        assert_eq!(
+            code,
+            LiannuErrorCode::Ok as i32,
+            "载荷畸形是报告内容不是调用错误"
+        );
+        // SAFETY: 成功时 out 由本接口分配且以 NUL 结尾
+        let text = unsafe { CStr::from_ptr(out) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { liannu_string_free(out) };
+        assert!(text.contains("\"status\":\"ERROR\""), "{text}");
+        assert!(text.contains("PLAN_INPUT_MALFORMED"), "{text}");
+
+        let envelope = CString::new("not json at all").expect("envelope");
+        let mut out: *mut c_char = std::ptr::null_mut();
+        let code = unsafe { liannu_explain(envelope.as_ptr(), &mut out) };
+        assert_eq!(code, LiannuErrorCode::InvalidArgument as i32);
+        unsafe { liannu_string_free(out) };
+    }
+
+    #[test]
+    fn abi_version_is_two() {
+        assert_eq!(liannu_abi_version(), 2, "018 破坏性迁移升 ABI 2");
     }
 
     #[test]

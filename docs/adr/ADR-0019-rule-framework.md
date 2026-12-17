@@ -164,3 +164,74 @@ SARIF 是代码扫描的事实标准（GitHub 代码扫描直读）；工作流�
 
 - 初版实现：结构契约与选项定义；基线文件读写为持续项。
 
+
+## ADR-0079 性能包编号基线与审核输入（017）
+
+状态：已接受　日期：2026-12-16
+
+## 决策
+
+性能包编号以 `v2.0.0` 标签的运行时注册表为兼容基线：`.001`–`.004` 保留已发布语义
+（SELECT 星号、无行数上限、LIKE 前导通配符、谓词列上函数或运算），004 归档规划清单里
+与之冲突的未实现条目迁移到 `.039`/`.040`（SELECT 无 WHERE、写语句无 WHERE），列上函数
+的规划位 `.007` 并入 `.004` 后空出不复用。内容扫描包同样处理：运行时已实现的 `.002`
+（凭据）、`.003`（注释指令）保留发布语义，规划清单的冲突条目迁移到 `.015`/`.016`，
+`.010`/`.014` 随合并空出。迁移后 PERF 有 39 个输出编号、总内置规则 217 条，权威清单
+移到 `docs/rules.md`，交叉映射随公开规则清单维护。审核输入三项：①目录表新增
+`indexes`/`indexes_complete`（缺省不完整；分片合并完整性取逻辑 AND；解析不了的索引
+形态降完整性，不静默丢弃）；②审核选项新增以枚举为键的性能阈值表（序列化名即 PERF
+编号；未知键与负数反序列化即拒；缺省用内置默认值，严格大于触发）；③结构模型记录
+每个查询块的投影、谓词、连接、排序、分页与可信 span，`Advisory` 增可选 `location`。
+新增公开 Rust 字段（Catalog/Table/AdvisoryOptions/RuleMetadata/Advisory）使结构体
+字面量构造源码不兼容，按 Cargo SemVer 口径随核心库 `3.0.0` 主版本发布。
+
+## 理由
+
+红线 5 规定规则类型是单一来源，已发布编号的含义不能静默改写；规划清单只走了注册表
+未走运行时，冲突条目理应让位。目录不声明索引清单完整性时，「未列出」不能解释为
+「没有」——把未知当没有会把依赖索引的规则变成误报源。弱代理指标（阈值计数、复杂度
+分数）默认级别不高于警告且消息写明复核条件，避免把结构线索包装成实测结论。
+
+## 备选方案
+
+- 按规划清单改 `.001`–`.004` 的运行时含义：破坏 v2.0.0 已发布契约，取消。
+- 目录默认按「没有索引」解释：未知当存在证据，取消。
+- 以 SQL 文本正则实现性能规则：误把注释、字符串、别名当语法结构，且无法复用一次
+  解析，取消。
+
+## 影响
+
+- 已落地：39 个 PERF 输出编号、217 条注册表、索引目录与阈值选项、Advisory.location、
+  审核语料（corpus/advisory）与 Rust/Node/WASM/Python 回放。
+- JSON 契约按可选字段规则演进（advisory/1 主版本不变）；目录摘要因索引数据改变。
+- DDL/MIG/STY/ANA 包在注册表中为 217 条完整元数据，检查实现随各自域的后续变更
+  交付（004 归档任务的持续项）。
+
+## ADR-0080 查询计划分析：独立证据通道与 PLAN 编号（018）
+
+- **状态**：已采纳（2026-12-16）
+- **决策**：新增独立的计划分析能力 `query-plan-analysis/1`，操作名 `explain`；发现编号
+  `PLAN.001`–`.005`（扫描路径 / 候选索引未选 / 估算偏差 / 显式 spill / 优化器建议）。
+  计划发现的证据来源是调用方提供的计划载荷（信封：dialect、format_id、product_version、
+  source_kind、payload），与静态 `PERF.*`（SQL 结构 + 目录）互不合并：计划发现不进
+  `advisories`，不改变 `report.verdict`，不合成「慢 SQL」布尔结论。每个方言格式是静态
+  注册的轮廓（`postgres-json`、`mysql-json-v1/v2/tree`、`sqlite-eqp-rows`、
+  `duckdb-explain-json/analyze-json/profiling-json`、`clickhouse-plan-json/-indexes/analyze-json`、
+  `oracle-dbms-xplan-text/plan-rows`、`mssql-showplan-xml`、`snowflake-explain-json`、
+  `bigquery-jobs-queryplan`、`redshift-explain-text`、`hive-explain-text/-cbo/-analyze`、
+  `spark-explain-text`、`databricks-explain-text`、`teradata-explain-text/-xml`），带已
+  验证版本下限；未知格式/版本返回稳定错误码，不回退到其他方言解析器。
+- **理由**：静态审核不知道优化器实际选择的访问路径；计划格式因方言、版本、输出形态
+  各异，套用一套未经校验的通用文本规则会臆造事实。PLAN 规则只消费适配器产出的规范
+  事实（访问路径、候选/选中索引、估算/实际行数、spill、优化器建议），措辞只陈述计划
+  选择——扫描路径不等于慢，Snowflake `partitionsAssigned` 等编译期上界不写成运行时
+  读取量，优化器建议保留来源身份不转成连弩结论。
+- **备选（否决）**：把计划发现并入 `advisory/1`（否决：安全判定与性能线索的分层会被
+  打破，017 ADR-0021 的口径失效）；统一一套「通用计划文本解析器」（否决：没有跨库
+  原生计划格式，猜测解析会产出不可核实事实）；ClickHouse 索引统计走独立输入字段
+  （否决：信封字段集冻结，采集设置声明由格式 ID 细分承载——`clickhouse-plan-json-indexes`
+  即声明 `use_query_condition_cache=0` 与 `use_skip_indexes_on_data_read=0`）。
+- **边界登记**：ClickHouse 26.7 `EXPLAIN ANALYZE` 的 JSON 实测字段官方尚未发布字段
+  清单，仓库以冻结夹具定义轮廓契约（节点可选 `Read Rows`/`Elapsed Time` 数值键），
+  官方文档发布后随版本复核更新；动态计划来源（`source_kind=dynamic`）不属于静态轮廓，
+  输入声明为 dynamic 时返回稳定 `PLAN_SOURCE_UNSUPPORTED` 错误。

@@ -129,13 +129,15 @@ fn mcp_stdio_handshake_and_tool_list() {
     let msg = s.request("tools/list", serde_json::json!({}));
     let tools = msg["result"]["tools"].as_array().expect("tools");
     let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
-    // 规格工具清单：11 个固定工具，每个都有 inputSchema 与 description。
+    // 规格工具清单：12 个固定工具（018：explain_sql 改名 interpret_sql，
+    // 新增 explain_plan 只吃内联计划载荷），每个都有 inputSchema 与 description。
     let expected = [
         "check_sql",
         "guard_sql",
         "lint_sql",
         "format_sql",
-        "explain_sql",
+        "interpret_sql",
+        "explain_plan",
         "lineage_sql",
         "analyze_sql",
         "list_dialects",
@@ -281,7 +283,11 @@ async fn real_rmcp_client_lists_tools_and_checks() {
         serve_client((), transport).await.expect("client handshake");
 
     let tools = service.list_tools(None).await.expect("tools/list");
-    assert_eq!(tools.tools.len(), 11, "11 tools");
+    assert_eq!(
+        tools.tools.len(),
+        12,
+        "12 tools (018: interpret_sql + explain_plan)"
+    );
 
     let params = CallToolRequestParams::new("check_sql").with_arguments(
         serde_json::json!({ "sql": "SELECT pg_sleep(1)", "dialect": "postgres" })
@@ -296,4 +302,58 @@ async fn real_rmcp_client_lists_tools_and_checks() {
 
     let _ = service.cancel().await;
     let _ = child.kill().await;
+}
+
+/// explain_plan（018）：合法计划 → BLOCKED 是正常结果（isError 假）；
+/// 不支持的格式 → ERROR 报告同样作为正常工具结果，含稳定错误码。
+#[test]
+fn explain_plan_statuses_are_normal_tool_results() {
+    let mut s = Session::spawn();
+    // BLOCKED：postgres Seq Scan 命中 PLAN.001。
+    let (is_error, structured, _) = s.call_tool(
+        "explain_plan",
+        serde_json::json!({
+            "dialect": "postgres",
+            "plan_format": "postgres-json",
+            "plan_version": "16.4",
+            "payload": r#"[{"Plan":{"Node Type":"Seq Scan","Plan Rows":10,"Total Cost":1.0}}]"#
+        }),
+    );
+    assert!(!is_error, "BLOCKED 状态报告不是工具执行错误");
+    assert_eq!(structured["status"], "BLOCKED");
+    assert_eq!(structured["contract_version"], "query-plan-analysis/1");
+    // ERROR：未知格式（稳定错误码，不伪装成 PASS）。
+    let (is_error, structured, _) = s.call_tool(
+        "explain_plan",
+        serde_json::json!({
+            "dialect": "postgres",
+            "plan_format": "no-such-format",
+            "payload": "{}"
+        }),
+    );
+    assert!(!is_error, "ERROR 状态报告仍是正常工具结果");
+    assert_eq!(structured["status"], "ERROR");
+    assert_eq!(structured["error"]["code"], "PLAN_FORMAT_UNKNOWN");
+    // 用法错误（非法 source_kind）才是执行错误（isError 真）。
+    let (is_error, _, _) = s.call_tool(
+        "explain_plan",
+        serde_json::json!({
+            "dialect": "postgres",
+            "plan_format": "postgres-json",
+            "source_kind": "dynamic",
+            "payload": "{}"
+        }),
+    );
+    assert!(!is_error, "dynamic 是稳定 ERROR 报告而不是用法错误");
+    let (is_error, _, text) = s.call_tool(
+        "explain_plan",
+        serde_json::json!({
+            "dialect": "postgres",
+            "plan_format": "postgres-json",
+            "source_kind": "sometimes",
+            "payload": "{}"
+        }),
+    );
+    assert!(is_error, "非法参数值 = 工具执行错误: {text}");
+    s.shutdown();
 }

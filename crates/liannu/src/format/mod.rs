@@ -127,7 +127,7 @@ fn statement_slices(sql: &str, dialect: crate::dialect::Dialect) -> Option<Vec<(
         match &tws.token {
             RawToken::SemiColon => {
                 let (sl, sc) = start.take()?;
-                let begin = map.offset(sl as usize, sc as usize)?;
+                let begin = exec_comment_start(sql, map.offset(sl as usize, sc as usize)?);
                 let end = map.offset(tws.span.end.line as usize, tws.span.end.column as usize)?;
                 slices.push((sql[begin..end].to_string(), true));
             }
@@ -140,10 +140,29 @@ fn statement_slices(sql: &str, dialect: crate::dialect::Dialect) -> Option<Vec<(
         }
     }
     if let Some((sl, sc)) = start {
-        let begin = map.offset(sl as usize, sc as usize)?;
+        let begin = exec_comment_start(sql, map.offset(sl as usize, sc as usize)?);
         slices.push((sql[begin..].to_string(), false));
     }
     Some(slices)
+}
+
+/// 可执行注释（`/*! … */`）在 MySQL 方言下被分词器重切成内容令牌，内容令牌的
+/// span 指向注释内部（列口径偏移，可能落在 `/*!` 前缀字节里）——按首令牌 span
+/// 起切会把 `/*!` 前缀切掉，产出非法 SQL（adv_010：`*! DROP TABLE t */` 被
+/// MySQL 裁判判 1064）。起点向前回溯：最近的未闭合 `/*!`（含 begin 落在其前缀
+/// 字节内的情形）时，从它的 `/` 起切；已闭合的不影响（查 `*/`）。
+fn exec_comment_start(sql: &str, begin: usize) -> usize {
+    let bound = (begin + 2).min(sql.len());
+    let mut p = bound.saturating_sub(3);
+    loop {
+        if sql[p..].starts_with("/*!") && !sql[(p + 3).min(begin)..begin].contains("*/") {
+            return p;
+        }
+        if p == 0 {
+            return begin;
+        }
+        p -= 1;
+    }
 }
 
 /// 翻译器：语句 → 文档（关键词标记）。形态度不支持的语句返回 None（005 D2）。

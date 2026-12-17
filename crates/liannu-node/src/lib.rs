@@ -190,9 +190,9 @@ impl Engine {
         canonical_to_value(&self.lint_text(sql, policy)?)
     }
 
-    /// 解释报告：规范 JSON 文本。
-    #[napi(js_name = "explain_text")]
-    pub fn explain_text(
+    /// 语义解释报告（018 迁移；旧 `explain` 语义方法删除）：规范 JSON 文本。
+    #[napi(js_name = "interpret_text")]
+    pub fn interpret_text(
         &self,
         sql: String,
         policy: &Policy,
@@ -200,19 +200,42 @@ impl Engine {
     ) -> Result<String, ErrorCode> {
         let catalog = catalog_from_value(catalog)?;
         let analysis = self.inner.analyze(&sql, &policy.inner, catalog.as_ref());
-        let explain = liannu::explain::explain(&analysis);
-        serde_json::to_string(&explain).map_err(|e| liannu_error("internal", e.to_string()))
+        let report = liannu::interpret::interpret(&analysis);
+        serde_json::to_string(&report).map_err(|e| liannu_error("internal", e.to_string()))
     }
 
-    /// 解释报告：JS 对象。
+    /// 语义解释报告：JS 对象。
     #[napi]
-    pub fn explain(
+    pub fn interpret(
         &self,
         sql: String,
         policy: &Policy,
         catalog: serde_json::Value,
     ) -> Result<serde_json::Value, ErrorCode> {
-        canonical_to_value(&self.explain_text(sql, policy, catalog)?)
+        canonical_to_value(&self.interpret_text(sql, policy, catalog)?)
+    }
+
+    /// 查询计划分析（018）：计划输入信封（JSON 文本或 JS 对象）→
+    /// `query-plan-analysis/1` 规范 JSON 文本；BLOCKED/ERROR 是正常结果。
+    #[napi(js_name = "explain_text")]
+    pub fn explain_text(&self, plan_input: serde_json::Value) -> Result<String, ErrorCode> {
+        let input: liannu::explain::PlanInput = if plan_input.is_null() {
+            return Err(liannu_error("input", "plan input is required"));
+        } else if let serde_json::Value::String(text) = &plan_input {
+            serde_json::from_str(text)
+                .map_err(|e| liannu_error("input", format!("plan input is not valid JSON: {e}")))?
+        } else {
+            serde_json::from_value(plan_input)
+                .map_err(|e| liannu_error("input", format!("plan input is not valid: {e}")))?
+        };
+        let report = liannu::explain::explain(&input, &liannu::explain::PlanOptions::default());
+        Ok(report.to_canonical_json())
+    }
+
+    /// 查询计划分析：JS 对象。
+    #[napi]
+    pub fn explain(&self, plan_input: serde_json::Value) -> Result<serde_json::Value, ErrorCode> {
+        canonical_to_value(&self.explain_text(plan_input)?)
     }
 
     /// 血缘输出：规范 JSON 文本。
@@ -447,9 +470,9 @@ define_task!(LintTask, |input, engine, policy, catalog| {
     serde_json::to_string(&engine.analyze(&input.sql, &policy, None).advisory)
         .map_err(|e| task_error("internal", e.to_string()))
 });
-define_task!(ExplainTask, |input, engine, policy, catalog| {
+define_task!(InterpretTask, |input, engine, policy, catalog| {
     let analysis = engine.analyze(&input.sql, &policy, catalog.as_ref());
-    serde_json::to_string(&liannu::explain::explain(&analysis))
+    serde_json::to_string(&liannu::interpret::interpret(&analysis))
         .map_err(|e| task_error("internal", e.to_string()))
 });
 define_task!(LineageTask, |input, engine, policy, catalog| {
@@ -462,6 +485,25 @@ define_task!(CatalogTask, |input, engine, policy, catalog| {
         None => Ok("null".to_string()),
     }
 });
+
+/// 计划分析异步任务：输入是已校验的 PlanInput 信封（构造时校验，compute 纯计算）。
+pub struct PlanExplainTask(liannu::explain::PlanInput);
+
+impl Task for PlanExplainTask {
+    type Output = String;
+    type JsValue = String;
+
+    fn compute(&mut self) -> napi::Result<String> {
+        Ok(
+            liannu::explain::explain(&self.0, &liannu::explain::PlanOptions::default())
+                .to_canonical_json(),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: String) -> napi::Result<String> {
+        Ok(output)
+    }
+}
 
 fn task_input(
     dialect: Dialect,
@@ -546,15 +588,15 @@ impl Engine {
         )))
     }
 
-    /// 解释报告（异步）。
-    #[napi(js_name = "explain_async")]
-    pub fn explain_async(
+    /// 语义解释报告（异步）。
+    #[napi(js_name = "interpret_async")]
+    pub fn interpret_async(
         &self,
         sql: String,
         policy: &Policy,
         catalog: serde_json::Value,
-    ) -> AsyncTask<ExplainTask> {
-        AsyncTask::new(ExplainTask(task_input(
+    ) -> AsyncTask<InterpretTask> {
+        AsyncTask::new(InterpretTask(task_input(
             self.dialect,
             self.options.clone(),
             policy,
@@ -562,6 +604,24 @@ impl Engine {
             catalog,
             String::new(),
         )))
+    }
+
+    /// 查询计划分析（异步）：计划输入信封 → `query-plan-analysis/1` 文本。
+    #[napi(js_name = "explain_async")]
+    pub fn explain_async(
+        &self,
+        plan_input: serde_json::Value,
+    ) -> Result<AsyncTask<PlanExplainTask>, ErrorCode> {
+        let input: liannu::explain::PlanInput = if plan_input.is_null() {
+            return Err(liannu_error("input", "plan input is required"));
+        } else if let serde_json::Value::String(text) = &plan_input {
+            serde_json::from_str(text)
+                .map_err(|e| liannu_error("input", format!("plan input is not valid JSON: {e}")))?
+        } else {
+            serde_json::from_value(plan_input)
+                .map_err(|e| liannu_error("input", format!("plan input is not valid: {e}")))?
+        };
+        Ok(AsyncTask::new(PlanExplainTask(input)))
     }
 
     /// 血缘输出（异步）。

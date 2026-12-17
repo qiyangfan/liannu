@@ -32,11 +32,22 @@
   ],
   "$defs": {
     "Advisory": {
-      "description": "一条审核问题项（沿用 001 问题项的字段结构）。",
+      "description": "一条审核问题项（沿用 001 问题项的字段结构；017 增可选位置）。",
       "type": "object",
       "properties": {
         "level": {
           "$ref": "#/$defs/AdvisoryLevel"
+        },
+        "location": {
+          "description": "可信源码范围（行列换算字节偏移后回填；取不到可信范围时省略）。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "message": {
           "type": "string"
@@ -978,7 +989,7 @@
       ]
     },
     "SkippedRule": {
-      "description": "依赖缺位的规则逐条列明（不静默跳过；004 任务 1.9）。",
+      "description": "依赖缺位的规则逐条列明（不静默跳过；004 任务 1.9；017 D5）。",
       "type": "object",
       "properties": {
         "missing": {

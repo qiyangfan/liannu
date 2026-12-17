@@ -119,6 +119,83 @@
         "ref_columns"
       ]
     },
+    "IndexDefinition": {
+      "description": "索引定义（017 D3）：稳定名称、唯一性、可选方法与有序 key parts。\n名称在表内唯一（折叠比较），key parts 至少一项。",
+      "type": "object",
+      "properties": {
+        "key_parts": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IndexKeyPart"
+          }
+        },
+        "method": {
+          "description": "索引方法（btree、hash 一类文本；未知方法由消费方自行解释）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "unique": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "IndexKeyPart": {
+      "description": "索引 key part：普通列（可带前缀长度）或表达式。前缀只对列有意义，\n表达式 key part 携带前缀按输入错误拒绝（017 任务 2.3）。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "column"
+            },
+            "name": {
+              "type": "string"
+            },
+            "prefix": {
+              "description": "前缀长度（MySQL 的 `col(10)`）；1 起计。",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ]
+        },
+        {
+          "description": "表达式 key part（函数索引等），原文文本按输入保留。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "expression"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        }
+      ]
+    },
     "Schema": {
       "description": "schema 定义（完整性标记在 schema 级：不完整时不判「表不存在」）。",
       "type": "object",
@@ -143,7 +220,7 @@
       ]
     },
     "Table": {
-      "description": "表定义（完整性标记在表级：`complete` 为假时不判「列不存在」）。",
+      "description": "表定义（完整性标记在表级：`complete` 为假时不判「列不存在」；\n`indexes_complete` 缺省为假：旧目录一律按索引信息不完整处理，017 D3）。",
       "type": "object",
       "properties": {
         "columns": {
@@ -168,6 +245,17 @@
           "items": {
             "$ref": "#/$defs/ForeignKey"
           }
+        },
+        "indexes": {
+          "description": "有序索引清单；只有 `indexes_complete` 为真时才能把「未列出」当「没有」。",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IndexDefinition"
+          }
+        },
+        "indexes_complete": {
+          "type": "boolean",
+          "default": false
         },
         "name": {
           "type": "string"

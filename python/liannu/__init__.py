@@ -87,6 +87,22 @@ class Engine:
             return report
         raise BlockedError(text)
 
+    def interpret(
+        self, sql: str, policy: Policy | None = None, catalog: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """语义解释报告（018 迁移；契约 ``interpretation/1``）。"""
+        p = policy or Policy({}, dialect=self._dialect)
+        return _json.loads(self._inner.interpret(sql, p._inner, catalog))
+
+    def explain(self, plan_input: dict[str, Any] | str) -> dict[str, Any]:
+        """查询计划分析（018；契约 ``query-plan-analysis/1``）。
+
+        ``plan_input`` 是计划输入信封（dialect / format_id / product_version /
+        source_kind / payload）；载荷畸形或格式不识别时得到 ``status=ERROR``
+        的报告 dict（不抛异常——状态在报告里）。内核不连接数据库、不执行 SQL。
+        """
+        return _json.loads(self._inner.explain(plan_input))
+
 
 class Policy:
     """策略（构造即校验；不可变，跨调用复用）。"""

@@ -81,7 +81,7 @@ pub struct Profile {
     pub write_tables: Vec<String>,
 }
 
-const AGGREGATES: &[&str] = &[
+pub(crate) const AGGREGATES: &[&str] = &[
     "count",
     "sum",
     "avg",
@@ -195,8 +195,9 @@ struct MetricsCounter {
 
 impl MetricsCounter {
     fn is_cte(&self, name: &str) -> bool {
-        let folded = name.to_lowercase();
-        self.cte_names.iter().any(|c| c.to_lowercase() == folded)
+        // ASCII 折叠（KP-05 口径）。引号不区分是已知边缘（登记项）：与
+        // resolve 的引号感知口径在「引号定义+折叠引用」上分歧，语料零踩踏。
+        self.cte_names.iter().any(|c| c.eq_ignore_ascii_case(name))
     }
 }
 

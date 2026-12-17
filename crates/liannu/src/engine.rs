@@ -276,11 +276,25 @@ impl Engine {
             crate::lineage::lineage(&section, &outputs)
         };
         let profile = crate::profile::profile(&stmts, sql);
-        let advisory_report =
-            crate::advisory::run_advisories(sql, &models, &semantic, catalog, advisory_options);
-        // 位置回填：语义问题项与归属表的 span 同样按输入文本换算——offset 不得
-        // 输出假 0（评审发现 C-P2-2/D-6）；换算不了的位置整段省略
+        let mut advisory_report = crate::advisory::run_advisories(
+            sql,
+            self.dialect,
+            &models,
+            &semantic,
+            catalog,
+            advisory_options,
+            &profile,
+        );
+        // 位置回填：语义问题项、审核问题项与归属表的 span 同样按输入文本换算——
+        // offset 不得输出假 0（评审发现 C-P2-2/D-6）；换算不了的位置整段省略
         let char_map = CharMap::new(sql);
+        for advisory in &mut advisory_report.advisories {
+            if let Some(span) = &mut advisory.location {
+                if !char_map.apply(span) {
+                    advisory.location = None;
+                }
+            }
+        }
         for finding in &mut semantic {
             if let Some(span) = &mut finding.location {
                 if !char_map.apply(span) {

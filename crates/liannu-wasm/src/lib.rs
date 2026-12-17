@@ -162,8 +162,9 @@ impl LiannuEngine {
         canonical_to_js(&self.lint_text(sql, policy)?)
     }
 
-    /// 解释报告：规范 JSON 文本（与命令行 `explain --format json` 同一序列化）。
-    pub fn explain_text(
+    /// 语义解释报告（018 迁移；旧 `explain` 语义方法删除）：规范 JSON 文本
+    /// （与命令行 `interpret --format json` 同一序列化），契约 `interpretation/1`。
+    pub fn interpret_text(
         &self,
         sql: &str,
         policy: &LiannuPolicy,
@@ -171,18 +172,43 @@ impl LiannuEngine {
     ) -> Result<String, js_sys::Error> {
         let catalog = catalog_from_js(catalog)?;
         let analysis = self.inner.analyze(sql, &policy.inner, catalog.as_ref());
-        let explain = liannu::explain::explain(&analysis);
-        serde_json::to_string(&explain).map_err(|e| liannu_error("internal", &e.to_string()))
+        let report = liannu::interpret::interpret(&analysis);
+        serde_json::to_string(&report).map_err(|e| liannu_error("internal", &e.to_string()))
     }
 
-    /// 解释报告：JS 对象。
-    pub fn explain(
+    /// 语义解释报告：JS 对象。
+    pub fn interpret(
         &self,
         sql: &str,
         policy: &LiannuPolicy,
         catalog: &JsValue,
     ) -> Result<JsValue, js_sys::Error> {
-        canonical_to_js(&self.explain_text(sql, policy, catalog)?)
+        canonical_to_js(&self.interpret_text(sql, policy, catalog)?)
+    }
+
+    /// 查询计划分析（018）：计划输入信封（JSON 文本或 JS 对象）→
+    /// `query-plan-analysis/1` 规范 JSON 文本。状态 BLOCKED/ERROR 是正常结果
+    /// （不抛异常——状态在报告里）。
+    pub fn explain_text(&self, plan_input: &JsValue) -> Result<String, js_sys::Error> {
+        let input: liannu::explain::PlanInput = if plan_input.is_string() {
+            let text = plan_input.as_string().expect("is_string checked");
+            serde_json::from_str(&text)
+                .map_err(|e| liannu_error("input", &format!("plan input is not valid JSON: {e}")))?
+        } else {
+            serde_wasm_bindgen::from_value(plan_input.clone()).map_err(|e| {
+                liannu_error(
+                    "input",
+                    &format!("plan input is not JSON serializable: {e}"),
+                )
+            })?
+        };
+        let report = liannu::explain::explain(&input, &liannu::explain::PlanOptions::default());
+        Ok(report.to_canonical_json())
+    }
+
+    /// 查询计划分析：JS 对象。
+    pub fn explain(&self, plan_input: &JsValue) -> Result<JsValue, js_sys::Error> {
+        canonical_to_js(&self.explain_text(plan_input)?)
     }
 
     /// 血缘输出：规范 JSON 文本（与命令行 `lineage --format json` 同一序列化）。
@@ -397,10 +423,28 @@ mod tests {
             analysis.contains("\"lineage\"") && analysis.contains("\"profile\""),
             "{analysis}"
         );
-        let explain = engine
-            .explain_text("SELECT a FROM t", &policy, &JsValue::NULL)
-            .expect("explain");
-        assert!(explain.contains("\"verdict\""), "{explain}");
+        let interpret = engine
+            .interpret_text("SELECT a FROM t", &policy, &JsValue::NULL)
+            .expect("interpret");
+        assert!(interpret.contains("\"verdict\""), "{interpret}");
+        // 计划分析（018）：合法 PG 估算计划 → query-plan-analysis/1。
+        let plan = r#"[{"Plan":{"Node Type":"Index Only Scan","Plan Rows":3,"Total Cost":0.3}}]"#;
+        let plan_input = serde_json::json!({
+            "dialect": "postgres",
+            "format_id": "postgres-json",
+            "product_version": "16.4",
+            "source_kind": "estimated",
+            "payload": plan,
+        })
+        .to_string();
+        let plan_report = engine
+            .explain_text(&JsValue::from_str(&plan_input))
+            .expect("explain plan");
+        assert!(
+            plan_report.contains("\"query-plan-analysis/1\""),
+            "{plan_report}"
+        );
+        assert!(plan_report.contains("\"status\":\"PASS\""), "{plan_report}");
         let lineage = engine
             .lineage_text("SELECT a FROM t", &policy, &JsValue::NULL)
             .expect("lineage");

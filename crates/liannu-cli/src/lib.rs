@@ -98,8 +98,9 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = ExplainFormatArg::Json)]
         format: ExplainFormatArg,
     },
-    /// 解释报告（003）：汇成说明（文字 / JSON / Markdown / Mermaid）。
-    Explain {
+    /// 语义解释报告（003；018 迁移：旧 `explain` 改名）：汇成说明
+    /// （文字 / JSON / Markdown / Mermaid），契约 `interpretation/1`。
+    Interpret {
         #[arg(long, value_enum)]
         dialect: DialectArg,
         sql: Option<String>,
@@ -109,6 +110,34 @@ pub enum Command {
         catalog: Option<String>,
         #[arg(long, value_enum, default_value_t = ExplainFormatArg::Text)]
         format: ExplainFormatArg,
+    },
+    /// 查询计划分析（018）：解析调用方提供的数据库计划产物，契约
+    /// `query-plan-analysis/1`；不连接数据库、不执行 SQL。
+    Explain {
+        /// 方言（必填）。
+        #[arg(long, value_enum)]
+        dialect: DialectArg,
+        /// 计划格式标识（必填；如 postgres-json、mysql-tree）。
+        #[arg(long)]
+        plan_format: String,
+        /// 计划文件路径（必填；文件读取只在 CLI 边界）。
+        #[arg(long)]
+        plan_file: String,
+        /// 产品/格式版本（SQLite 与文本轮廓必填）。
+        #[arg(long)]
+        plan_version: Option<String>,
+        /// 计划来源类别（缺省 estimated）。
+        #[arg(long, value_enum, default_value_t = PlanSourceArg::Estimated)]
+        source_kind: PlanSourceArg,
+        /// 输出格式（json 为规范形态；text 打印状态与发现摘要）。
+        #[arg(long, value_enum, default_value_t = FormatArg::Json)]
+        format: FormatArg,
+        /// 载荷字节上限（默认 16 MiB，硬上限内）。
+        #[arg(long)]
+        max_payload_bytes: Option<usize>,
+        /// PLAN.003 的最小估算/实际行数偏差比例（未给则停用该规则）。
+        #[arg(long)]
+        plan003_ratio_min: Option<u64>,
     },
     /// 配置文件驱动的判定（009 任务 3.x）：.liannu.json 的就近发现与合并。
     Config {
@@ -157,6 +186,12 @@ pub enum Command {
     /// 列出方言、档位与是否默认可用（只读，不读文件）。
     Dialects {
         /// JSON 输出。
+        #[arg(long)]
+        json: bool,
+    },
+    /// 内置规则清单导出（017 任务 1.3）：与 docs/rules.md 逐条一致。
+    Rules {
+        /// JSON 输出（元数据逐条导出）。
         #[arg(long)]
         json: bool,
     },
@@ -273,6 +308,22 @@ pub enum FormatArg {
     Text,
 }
 
+/// 计划来源类别（018）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PlanSourceArg {
+    Estimated,
+    Actual,
+}
+
+impl PlanSourceArg {
+    fn to_source_kind(self) -> liannu::explain::PlanSourceKind {
+        match self {
+            PlanSourceArg::Estimated => liannu::explain::PlanSourceKind::Estimated,
+            PlanSourceArg::Actual => liannu::explain::PlanSourceKind::Actual,
+        }
+    }
+}
+
 /// 运行参数的归一形态（测试与外部入口直接构造，不经过 clap）。
 #[derive(Debug, Clone)]
 pub struct CliInput {
@@ -332,6 +383,10 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             run_dialects(*json, out);
             0
         }
+        Command::Rules { json } => {
+            run_rules(*json, out);
+            0
+        }
         Command::Analyze {
             dialect,
             sql,
@@ -360,19 +415,40 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             out,
             err,
         ),
-        Command::Explain {
+        Command::Interpret {
             dialect,
             sql,
             policy_file,
             catalog,
             format,
-        } => run_explain(
+        } => run_interpret(
             dialect.to_dialect(),
             sql.as_deref().map(str::to_string),
             &input.stdin,
             policy_file.clone(),
             catalog.clone(),
             *format,
+            out,
+            err,
+        ),
+        Command::Explain {
+            dialect,
+            plan_format,
+            plan_file,
+            plan_version,
+            source_kind,
+            format,
+            max_payload_bytes,
+            plan003_ratio_min,
+        } => run_explain_plan(
+            dialect.to_dialect(),
+            plan_format,
+            plan_file,
+            plan_version.as_deref(),
+            source_kind.to_source_kind(),
+            *format == FormatArg::Json,
+            *max_payload_bytes,
+            *plan003_ratio_min,
             out,
             err,
         ),
@@ -810,6 +886,26 @@ fn load_catalog(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// 内置规则清单导出：`--json` 逐条导出元数据（与 `liannu rules --json` 契约
+/// 一致）；默认输出按包的条数汇总。
+fn run_rules(json: bool, out: &mut dyn Write) {
+    let rules = liannu::advisory::builtin_rules();
+    if json {
+        let text = serde_json::to_string(rules).expect("rules serialization");
+        let _ = writeln!(out, "{text}");
+        return;
+    }
+    let mut packs: std::collections::BTreeMap<&'static str, usize> = Default::default();
+    for rule in rules {
+        *packs.entry(rule.pack.prefix()).or_default() += 1;
+    }
+    let _ = writeln!(out, "total: {}", rules.len());
+    for (pack, count) in &packs {
+        let _ = writeln!(out, "{pack}: {count}");
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_analyze(
     dialect: Dialect,
     sql_arg: Option<String>,
@@ -843,12 +939,12 @@ fn run_analyze(
             let _ = writeln!(out, "{}", analysis.to_canonical_json());
         }
         ExplainFormatArg::Text => {
-            let explain = liannu::explain::explain(&analysis);
-            let _ = write!(out, "{}", liannu::explain::render_text(&explain));
+            let report = liannu::interpret::interpret(&analysis);
+            let _ = write!(out, "{}", liannu::interpret::render_text(&report));
         }
         ExplainFormatArg::Markdown => {
-            let explain = liannu::explain::explain(&analysis);
-            let _ = write!(out, "{}", liannu::explain::render_markdown(&explain));
+            let report = liannu::interpret::interpret(&analysis);
+            let _ = write!(out, "{}", liannu::interpret::render_markdown(&report));
         }
         ExplainFormatArg::Mermaid => {
             let _ = writeln!(out, "{}", analysis.lineage.mermaid);
@@ -891,7 +987,9 @@ fn run_lineage(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_explain(
+/// 语义解释（018 迁移）：`liannu interpret` 生成 `interpretation/1`；
+/// 旧 `explain` 子命令不再保留语义别名。
+fn run_interpret(
     dialect: Dialect,
     sql_arg: Option<String>,
     stdin: &str,
@@ -917,28 +1015,99 @@ fn run_explain(
         Err(()) => return 2,
     };
     let analysis = engine.analyze(&sql, &policy, catalog.as_ref());
-    let explain = liannu::explain::explain(&analysis);
+    let report = liannu::interpret::interpret(&analysis);
     match format {
         ExplainFormatArg::Json => {
             let _ = writeln!(
                 out,
                 "{}",
-                serde_json::to_string(&explain).expect("serialize")
+                serde_json::to_string(&report).expect("serialize")
             );
         }
         ExplainFormatArg::Text => {
-            let _ = write!(out, "{}", liannu::explain::render_text(&explain));
+            let _ = write!(out, "{}", liannu::interpret::render_text(&report));
         }
         ExplainFormatArg::Markdown => {
-            let _ = write!(out, "{}", liannu::explain::render_markdown(&explain));
+            let _ = write!(out, "{}", liannu::interpret::render_markdown(&report));
         }
         ExplainFormatArg::Mermaid => {
-            let _ = writeln!(out, "{}", explain.lineage_mermaid);
+            let _ = writeln!(out, "{}", report.lineage_mermaid);
         }
     }
     match analysis.report.verdict {
         liannu::Verdict::Pass => 0,
         liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+/// 计划分析（018）：读计划文件 → 内核 `explain` → 规范报告；退出码
+/// PASS=0 / BLOCKED=1 / 用法或输入错误（含 ERROR 状态报告）=2。
+fn run_explain_plan(
+    dialect: Dialect,
+    plan_format: &str,
+    plan_file: &str,
+    plan_version: Option<&str>,
+    source_kind: liannu::explain::PlanSourceKind,
+    json: bool,
+    max_payload_bytes: Option<usize>,
+    plan003_ratio_min: Option<u64>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let payload = match std::fs::read_to_string(plan_file) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = writeln!(err, "error: cannot read plan file \"{plan_file}\": {e}");
+            return 2;
+        }
+    };
+    let input = liannu::explain::PlanInput {
+        dialect: dialect.name().to_string(),
+        format_id: plan_format.to_string(),
+        product_version: plan_version.map(String::from),
+        source_kind,
+        payload,
+        sql: None,
+    };
+    let defaults = liannu::explain::PlanOptions::default();
+    let limits = match max_payload_bytes {
+        Some(n) => liannu::explain::PlanLimits::new(
+            n,
+            defaults.limits.max_depth,
+            defaults.limits.max_nodes,
+        ),
+        None => defaults.limits,
+    };
+    let options = liannu::explain::PlanOptions {
+        limits,
+        plan003_ratio_min,
+    };
+    let report = liannu::explain::explain(&input, &options);
+    if json {
+        let _ = writeln!(out, "{}", report.to_canonical_json());
+    } else {
+        // 人读形态：状态、完整度与发现摘要（规范 JSON 才是契约形态）。
+        let _ = writeln!(out, "status: {}", report.status.word());
+        let _ = writeln!(out, "dialect: {}", report.dialect);
+        let _ = writeln!(out, "format: {}", report.format_id);
+        for f in &report.findings {
+            let _ = writeln!(out, "- {} {}", f.rule, f.message);
+        }
+        if let Some(e) = &report.error {
+            let _ = writeln!(
+                out,
+                "error: {} {}",
+                serde_json::to_string(&e.code).unwrap_or_default(),
+                e.message
+            );
+        }
+    }
+    match report.status {
+        liannu::explain::PlanStatus::Pass => 0,
+        liannu::explain::PlanStatus::Blocked => 1,
+        // ERROR 是输入/用法错误：规范报告照常输出（json 形态），退出码 2。
+        liannu::explain::PlanStatus::Error => 2,
     }
 }
 

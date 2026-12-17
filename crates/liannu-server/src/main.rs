@@ -80,6 +80,38 @@ impl Service {
             engine.analyze_with_options(sql, &policy, catalog, &AdvisoryOptions::default());
         Ok(analysis.to_canonical_json())
     }
+
+    /// 语义解释（018 迁移）：`interpretation/1` 规范 JSON（与 CLI 同一实现）。
+    fn interpret(&self, dialect: &str, sql: &str) -> Result<String, (StatusCode, Value)> {
+        let policy = self.policy_for(dialect)?;
+        let engine = self.engines.get(dialect).ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                serde_json::json!({"error": format!("unknown dialect \"{dialect}\"")}),
+            )
+        })?;
+        let analysis = engine.analyze_with_options(sql, &policy, None, &AdvisoryOptions::default());
+        Ok(
+            serde_json::to_string(&liannu::interpret::interpret(&analysis))
+                .expect("interpretation serialization"),
+        )
+    }
+
+    /// 查询计划分析（018）：计划输入信封 → `query-plan-analysis/1` 规范 JSON。
+    /// 载荷畸形/超限/格式不识别 = 200 与 status=ERROR 的报告；信封字段不合法 = 400。
+    fn explain(&self, body: &Value) -> Result<String, (StatusCode, Value)> {
+        let input: liannu::explain::PlanInput =
+            serde_json::from_value(body.clone()).map_err(|e| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    serde_json::json!({"error": format!("invalid plan input: {e}")}),
+                )
+            })?;
+        Ok(
+            liannu::explain::explain(&input, &liannu::explain::PlanOptions::default())
+                .to_canonical_json(),
+        )
+    }
 }
 
 /// JSON 响应体：规范文本直出，content-type application/json。
@@ -151,6 +183,36 @@ async fn analyze(
     }
 }
 
+async fn interpret(
+    State(service): State<std::sync::Arc<Service>>,
+    body: Option<Json<Value>>,
+) -> Response {
+    let Some(Json(body)) = body else {
+        return json_error(StatusCode::BAD_REQUEST, "request body required");
+    };
+    let (dialect, sql) = match fields_of(&body) {
+        Ok(f) => f,
+        Err(resp) => return resp,
+    };
+    match service.interpret(dialect, sql) {
+        Ok(result) => json_body(StatusCode::OK, result),
+        Err((status, error)) => (status, Json(error)).into_response(),
+    }
+}
+
+async fn explain(
+    State(service): State<std::sync::Arc<Service>>,
+    body: Option<Json<Value>>,
+) -> Response {
+    let Some(Json(body)) = body else {
+        return json_error(StatusCode::BAD_REQUEST, "request body required");
+    };
+    match service.explain(&body) {
+        Ok(result) => json_body(StatusCode::OK, result),
+        Err((status, error)) => (status, Json(error)).into_response(),
+    }
+}
+
 async fn not_found() -> Response {
     json_error(StatusCode::NOT_FOUND, "not found")
 }
@@ -161,6 +223,8 @@ fn app(service: std::sync::Arc<Service>) -> Router {
         .route("/v1/ready", get(ready))
         .route("/v1/check", post(check))
         .route("/v1/analyze", post(analyze))
+        .route("/v1/interpret", post(interpret))
+        .route("/v1/explain", post(explain))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(service)
@@ -239,6 +303,63 @@ mod tests {
         ] {
             assert!(body.contains(key), "{key} 缺失: {body}");
         }
+    }
+
+    #[tokio::test]
+    async fn interpret_matches_cli_byte_identical() {
+        // /v1/interpret 与 `liannu interpret --format json` 逐字节一致（018 迁移）。
+        let (status, body) = post_json(
+            "/v1/interpret",
+            r#"{"dialect":"postgres","sql":"SELECT pg_sleep(1)"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("\"interpretation/1\""), "{body}");
+        assert!(body.starts_with("{\"contract_version\":"), "{body}");
+        let (_, missing) = post_json("/v1/interpret", r#"{"dialect":"postgres"}"#).await;
+        // sql 缺失 = 400（fields_of 的稳定错误）。
+        assert!(missing.contains("sql is required"));
+    }
+
+    #[tokio::test]
+    async fn explain_route_is_plan_input_only() {
+        // 合法计划输入 → 200 与 query-plan-analysis/1（BLOCKED 计划风险是正常结果）。
+        let payload = r#"[{"Plan":{"Node Type":"Seq Scan","Plan Rows":10,"Total Cost":1.0}}]"#;
+        let body = serde_json::json!({
+            "dialect": "postgres",
+            "format_id": "postgres-json",
+            "product_version": "16.4",
+            "source_kind": "estimated",
+            "payload": payload,
+        })
+        .to_string();
+        let (status, body) = post_json("/v1/explain", &body).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            body.contains("\"query-plan-analysis/1\"") && body.contains("\"status\":\"BLOCKED\""),
+            "{body}"
+        );
+        // 计划格式解析失败（载荷损坏）→ 200 与 status=ERROR（规格场景）。
+        let body = serde_json::json!({
+            "dialect": "postgres",
+            "format_id": "postgres-json",
+            "product_version": "16.4",
+            "payload": "{oops",
+        })
+        .to_string();
+        let (status, body) = post_json("/v1/explain", &body).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            body.contains("\"status\":\"ERROR\"") && body.contains("PLAN_INPUT_MALFORMED"),
+            "{body}"
+        );
+        // 缺 dialect/format 字段 → 400 与稳定英文错误（规格场景）。
+        let (status, body) = post_json("/v1/explain", r#"{"payload":"{}"}"#).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(body.contains("dialect"), "{body}");
+        // 不是 JSON → 400。
+        let (status, _) = post_json("/v1/explain", "{bad json").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

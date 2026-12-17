@@ -66,8 +66,8 @@ pub struct Scope {
     pub sources: Vec<SourceEntry>,
     /// 输出列（推断结果）。
     pub output_columns: Vec<OutputColumn>,
-    /// 本作用域可见的 CTE 名（自身与祖先链）。
-    pub visible_ctes: Vec<String>,
+    /// 本作用域可见的 CTE（名、定义是否加引号；自身与祖先链）。
+    pub visible_ctes: Vec<(String, bool)>,
 }
 
 /// FROM 的一项来源。
@@ -162,11 +162,12 @@ pub struct ResolvedTable {
 }
 
 /// 归一化的名字键：目录的 case_sensitive 决定是否折叠（方言语义已并入目录）。
+/// 折叠是 ASCII 折叠（KP-05）：Unicode 折叠会让非 ASCII 别名撞出错误目标。
 fn name_key(name: &str, case_sensitive: bool) -> String {
     if case_sensitive {
         name.to_string()
     } else {
-        name.to_lowercase()
+        name.to_ascii_lowercase()
     }
 }
 
@@ -191,14 +192,15 @@ struct ScopeBuilder<'a> {
     column_refs: Vec<ColumnRef>,
     /// 派生表子作用域栈（pre 压、post 弹并回填来源）。
     derived_scopes: Vec<usize>,
-    /// 待消费的 CTE 定义体名字（与 with 注册顺序一致）。
-    /// 待消费的 CTE 定义体（query 节点指针 → 名字；指针匹配无误消费——
-    /// 「下一个 Query」启发式会被定义体内的子查询误触发，评审发现 N2/N3）。
-    pending_cte_bodies: Vec<(usize, String)>,
+    /// 待消费的 CTE 定义体（query 节点指针 → 名字、定义名是否加引号；指针匹配
+    /// 无误消费——「下一个 Query」启发式会被定义体内的子查询误触发，评审发现
+    /// N2/N3）。quoted 必须随名字存档：CTE 可见性按引号区分（name-resolution
+    /// 规格与真引擎探针一致——PG 未引号折叠/引号原文，CH、MySQL 全精确）。
+    pending_cte_bodies: Vec<(usize, String, bool)>,
     /// 正在遍历的 CTE 定义体（query 指针 → 作用域序号；post 按指针配对弹出）。
     active_cte_bodies: Vec<(usize, usize)>,
-    /// CTE 名 → 定义体作用域（引用侧据此继承输出列）。
-    cte_defs: Vec<(String, usize)>,
+    /// CTE（名、定义是否加引号）→ 定义体作用域（引用侧据此继承输出列）。
+    cte_defs: Vec<(String, bool, usize)>,
     /// 表引用清单（归属表的 tables 段；003 任务 1.8）。
     tables: Vec<ResolvedTable>,
 }
@@ -351,7 +353,7 @@ impl<'a> ScopeBuilder<'a> {
         let is_cte = schema.is_none()
             && last
                 .as_ref()
-                .map(|i| self.is_visible_cte(&i.text))
+                .map(|i| self.is_visible_cte(&i.text, i.quoted))
                 .unwrap_or(false);
         let catalog_table = if is_cte {
             None
@@ -371,7 +373,7 @@ impl<'a> ScopeBuilder<'a> {
             // CTE 引用挂定义体作用域：输出列继承与列归属都经它走（评审发现 C-P1-2）
             scope: if is_cte {
                 last.as_ref()
-                    .and_then(|i| self.cte_scope_of(&i.text, self.current))
+                    .and_then(|i| self.cte_scope_of(&i.text, i.quoted, self.current))
             } else {
                 None
             },
@@ -383,8 +385,23 @@ impl<'a> ScopeBuilder<'a> {
     /// CTE 名 → 定义体作用域。同名取最近一次定义，且定义体的注册作用域必须
     /// 在引用点的祖先链上——嵌套 WITH 的同名定义不会遮蔽外层引用
     ///（二次评审 N9）。
-    fn cte_scope_of(&self, name: &str, from_scope: usize) -> Option<usize> {
-        let folded = name.to_lowercase();
+    /// CTE 可见性匹配。目录标为大小写敏感 → 全精确（CH、MySQL 实测语义）；
+    /// 否则未引号折叠、引号原文（name-resolution 规格；PG 实测语义）。
+    /// 折叠用 ASCII（KP-05 口径）。SQLite/DuckDB 连引号也折叠，属已知边缘，
+    /// 语料零踩踏（三条 CTE 用例皆 PARSE_ERROR），登记不追。
+    fn cte_matches(def: &str, def_quoted: bool, name: &str, quoted: bool, cs: bool) -> bool {
+        if cs || def_quoted || quoted {
+            def == name
+        } else {
+            def.eq_ignore_ascii_case(name)
+        }
+    }
+
+    /// CTE 名 → 定义体作用域。同名取最近一次定义，且定义体的注册作用域必须
+    /// 在引用点的祖先链上——嵌套 WITH 的同名定义不会遮蔽外层引用
+    ///（二次评审 N9）。
+    fn cte_scope_of(&self, name: &str, quoted: bool, from_scope: usize) -> Option<usize> {
+        let cs = self.case_sensitive();
         let mut chain = std::collections::BTreeSet::new();
         let mut s = Some(from_scope);
         while let Some(i) = s {
@@ -394,22 +411,22 @@ impl<'a> ScopeBuilder<'a> {
         self.cte_defs
             .iter()
             .rev()
-            .find(|(n, idx)| {
-                n.to_lowercase() == folded
+            .find(|(n, q, idx)| {
+                Self::cte_matches(n, *q, name, quoted, cs)
                     && self.scopes[*idx]
                         .parent
                         .map(|p| chain.contains(&p))
                         .unwrap_or(false)
             })
-            .map(|(_, idx)| *idx)
+            .map(|(_, _, idx)| *idx)
     }
 
-    fn is_visible_cte(&self, name: &str) -> bool {
-        let folded = name.to_lowercase();
+    fn is_visible_cte(&self, name: &str, quoted: bool) -> bool {
+        let cs = self.case_sensitive();
         self.scopes[self.current]
             .visible_ctes
             .iter()
-            .any(|c| c.to_lowercase() == folded)
+            .any(|(c, q)| Self::cte_matches(c, *q, name, quoted, cs))
     }
 
     fn lookup_catalog(&self, schema: Option<&str>, table: Option<&str>) -> Option<CatalogTable> {
@@ -849,18 +866,20 @@ impl<'a> Visitor for ScopeBuilder<'a> {
         if self
             .pending_cte_bodies
             .first()
-            .map(|(p, _)| *p == ptr)
+            .map(|(p, _, _)| *p == ptr)
             .unwrap_or(false)
         {
-            let (_, name) = self.pending_cte_bodies.remove(0);
-            self.scopes[self.current].visible_ctes.push(name.clone());
+            let (_, name, quoted) = self.pending_cte_bodies.remove(0);
+            self.scopes[self.current]
+                .visible_ctes
+                .push((name.clone(), quoted));
             let alias = Ident {
                 text: name.clone(),
-                quoted: false,
+                quoted,
                 span: None,
             };
             let idx = self.push_scope(Some(alias), ScopeOrigin::Cte);
-            self.cte_defs.push((name, idx));
+            self.cte_defs.push((name, quoted, idx));
             self.active_cte_bodies.push((ptr, idx));
         }
         if let Some(with) = &query.with {
@@ -872,6 +891,7 @@ impl<'a> Visitor for ScopeBuilder<'a> {
                     (
                         cte.query.as_ref() as *const Query as usize,
                         cte.alias.name.value.clone(),
+                        cte.alias.name.quote_style.is_some(),
                     ),
                 );
             }
@@ -996,4 +1016,32 @@ fn adapt_span(span: sqlparser::tokenizer::Span) -> Option<(u64, u64, u64, u64)> 
         span.end.line,
         span.end.column,
     ))
+}
+
+#[cfg(test)]
+mod cte_matches_tests {
+    use super::ScopeBuilder;
+
+    /// 真引擎探针矩阵的回归钉（2026-12-16 四引擎实测）：
+    /// PG=未引号折叠/引号原文；ClickHouse、MySQL 8.4(lctn=0)=全精确；
+    /// SQLite/DuckDB 连引号也折叠——已知边缘，登记不追（见 cte_matches 文档）。
+    #[test]
+    fn cte_visibility_matches_engine_probes() {
+        let m = |d: &str, dq: bool, n: &str, q: bool, cs: bool| {
+            ScopeBuilder::cte_matches(d, dq, n, q, cs)
+        };
+        // 未引号定义 + 大小写不同引用：目录不区分大小写时命中（PG/SQLite 形态）
+        assert!(m("kate", false, "KATE", false, false));
+        // 引号定义 + 折叠引用：PG 报 relation 不存在——不得命中
+        assert!(!m("Kate", true, "kate", false, false));
+        // 未引号定义 + 引号引用：PG 报 relation 不存在——不得命中
+        assert!(!m("kate", false, "Kate", true, false));
+        // 大小写敏感目录：全精确（CH/MySQL 形态）
+        assert!(!m("kate", false, "KATE", false, true));
+        assert!(m("kate", false, "kate", false, true));
+        // 引号两侧全等永远命中
+        assert!(m("Kate", true, "Kate", true, false));
+        // KP-05：ASCII 口径——开尔文 K(U+212A) 定义不撞普通 k 引用
+        assert!(!m("\u{212A}ate", false, "kate", false, false));
+    }
 }

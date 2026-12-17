@@ -1,0 +1,442 @@
+[
+{
+"idx": 0,
+"tag": "ro",
+"sql": "SELECT TOP 10 * FROM t"
+},
+{
+"idx": 1,
+"tag": "ro",
+"sql": "SELECT TOP (10) PERCENT a FROM t"
+},
+{
+"idx": 2,
+"tag": "ro",
+"sql": "SELECT DISTINCT a FROM t"
+},
+{
+"idx": 3,
+"tag": "ro",
+"sql": "SELECT a FROM t ORDER BY b OFFSET 10 ROWS FETCH NEXT 5 ROWS ONLY"
+},
+{
+"idx": 4,
+"tag": "ro",
+"sql": "SELECT * FROM t1 CROSS APPLY (SELECT TOP 1 * FROM t2 WHERE t2.id = t1.id) x"
+},
+{
+"idx": 5,
+"tag": "ro",
+"sql": "SELECT * FROM t1 OUTER APPLY (SELECT TOP 1 * FROM t2 WHERE t2.id = t1.id) x"
+},
+{
+"idx": 6,
+"tag": "ro",
+"sql": "SELECT * FROM t WITH (NOLOCK) WHERE a = 1"
+},
+{
+"idx": 7,
+"tag": "ro",
+"sql": "SELECT * FROM [dbo].[t] WHERE [a] = 1"
+},
+{
+"idx": 8,
+"tag": "ro",
+"sql": "SELECT * FROM \"t\" WHERE \"a\" = 1"
+},
+{
+"idx": 9,
+"tag": "ro",
+"sql": "SELECT a, ISNULL(b, 0), IIF(a > 1, 'x', 'y'), COALESCE(a, b) FROM t"
+},
+{
+"idx": 10,
+"tag": "ro",
+"sql": "SELECT CAST(a AS INT), CONVERT(VARCHAR(10), d, 120), TRY_CAST(a AS INT), TRY_CONVERT(INT, a) FROM t"
+},
+{
+"idx": 11,
+"tag": "ro",
+"sql": "SELECT FORMAT(d, 'yyyy-MM-dd'), DATEADD(day, 1, d), DATEDIFF(day, d1, d2), DATEPART(year, d), DATENAME(month, d), GETDATE(), SYSDATETIME() FROM t"
+},
+{
+"idx": 12,
+"tag": "ro",
+"sql": "SELECT STRING_AGG(a, ',') FROM t"
+},
+{
+"idx": 13,
+"tag": "ro",
+"sql": "SELECT STRING_AGG(a, ',') WITHIN GROUP (ORDER BY a) FROM t"
+},
+{
+"idx": 14,
+"tag": "ro",
+"sql": "SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c), LAG(a, 1, 0) OVER (ORDER BY c), SUM(a) OVER (ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t"
+},
+{
+"idx": 15,
+"tag": "ro",
+"sql": "SELECT * FROM t1 PIVOT (SUM(amount) FOR year IN ([2024], [2025])) p"
+},
+{
+"idx": 16,
+"tag": "ro",
+"sql": "SELECT * FROM t1 UNPIVOT (amount FOR year IN (y2024, y2025)) u"
+},
+{
+"idx": 17,
+"tag": "ro",
+"sql": "WITH c AS (SELECT 1 AS x) SELECT * FROM c"
+},
+{
+"idx": 18,
+"tag": "ro",
+"sql": "WITH c(x) AS (SELECT 1) SELECT * FROM c"
+},
+{
+"idx": 19,
+"tag": "ro",
+"sql": "SELECT * FROM (VALUES (1, 'a'), (2, 'b')) AS v(id, name)"
+},
+{
+"idx": 20,
+"tag": "ro",
+"sql": "SELECT a FROM t UNION SELECT a FROM u"
+},
+{
+"idx": 21,
+"tag": "ro",
+"sql": "SELECT a FROM t EXCEPT SELECT a FROM u"
+},
+{
+"idx": 22,
+"tag": "ro",
+"sql": "SELECT a FROM t INTERSECT SELECT a FROM u"
+},
+{
+"idx": 23,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a LIKE 'x%' ESCAPE '\\'"
+},
+{
+"idx": 24,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a IN (1, 2) AND b = @p"
+},
+{
+"idx": 25,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a = @p AND b = ?"
+},
+{
+"idx": 26,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE CONTAINS(a, '\"x\"')"
+},
+{
+"idx": 27,
+"tag": "ro",
+"sql": "SELECT * FROM sys.tables"
+},
+{
+"idx": 28,
+"tag": "ro",
+"sql": "SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 't'"
+},
+{
+"idx": 29,
+"tag": "ro",
+"sql": "SELECT TOP 1 WITH TIES * FROM t ORDER BY a"
+},
+{
+"idx": 30,
+"tag": "ro",
+"sql": "SELECT * FROM t TABLESAMPLE SYSTEM (10 PERCENT)"
+},
+{
+"idx": 31,
+"tag": "ro",
+"sql": "SELECT * FROM t FOR XML PATH('row'), ROOT('rows')"
+},
+{
+"idx": 32,
+"tag": "ro",
+"sql": "SELECT * FROM t FOR JSON PATH, WITHOUT_ARRAY_WRAPPER"
+},
+{
+"idx": 33,
+"tag": "ro",
+"sql": "SELECT j.value, JSON_VALUE(j, '$.a'), JSON_QUERY(j, '$.b') FROM t"
+},
+{
+"idx": 34,
+"tag": "ro",
+"sql": "SELECT * FROM OPENJSON('[1,2]')"
+},
+{
+"idx": 35,
+"tag": "ro",
+"sql": "SELECT * FROM OPENJSON('[{\"a\":1}]') WITH (a INT '$.a')"
+},
+{
+"idx": 36,
+"tag": "ro",
+"sql": "SELECT * FROM OPENJSON(@j) AS j"
+},
+{
+"idx": 37,
+"tag": "ro",
+"sql": "SELECT COUNT(*) OVER () AS total, RANK() OVER (ORDER BY a) FROM t"
+},
+{
+"idx": 38,
+"tag": "ro",
+"sql": "SELECT * FROM t GROUP BY a HAVING COUNT(*) > 1"
+},
+{
+"idx": 39,
+"tag": "ro",
+"sql": "SELECT * FROM t1 JOIN t2 ON t1.id = t2.id LEFT JOIN t3 ON t2.x = t3.x"
+},
+{
+"idx": 40,
+"tag": "ro",
+"sql": "SELECT * FROM t1 t1 INNER JOIN t1 t2 ON t1.id = t2.pid"
+},
+{
+"idx": 41,
+"tag": "ro",
+"sql": "SELECT CASE WHEN a > 0 THEN 'x' ELSE 'y' END FROM t"
+},
+{
+"idx": 42,
+"tag": "ro",
+"sql": "SELECT * FROM t WHERE a BETWEEN 1 AND 10 AND b LIKE '%x%'"
+},
+{
+"idx": 43,
+"tag": "ro",
+"sql": "SELECT * FROM t ORDER BY IIF(a > 0, a, b)"
+},
+{
+"idx": 44,
+"tag": "ro",
+"sql": "SELECT x = a, [y] = b FROM t"
+},
+{
+"idx": 45,
+"tag": "ro",
+"sql": "SELECT a AS x, b y FROM t"
+},
+{
+"idx": 46,
+"tag": "ro",
+"sql": "SELECT TOP 10 PERCENT a FROM t ORDER BY a"
+},
+{
+"idx": 47,
+"tag": "ro",
+"sql": "SELECT * FROM t WITH (READPAST)"
+},
+{
+"idx": 48,
+"tag": "ro",
+"sql": "SELECT * FROM dbo.tf(1)"
+},
+{
+"idx": 49,
+"tag": "ro",
+"sql": "SELECT * FROM STRING_SPLIT('a,b', ',')"
+},
+{
+"idx": 50,
+"tag": "ro",
+"sql": "SELECT * FROM GENERATE_SERIES(1, 10)"
+},
+{
+"idx": 51,
+"tag": "ro",
+"sql": "SELECT * FROM OPENQUERY(linked, 'SELECT 1')"
+},
+{
+"idx": 52,
+"tag": "ro",
+"sql": "SELECT * FROM OPENROWSET('SQLNCLI', 'Server=x;', 'SELECT 1')"
+},
+{
+"idx": 53,
+"tag": "ro",
+"sql": "SELECT * FROM OPENROWSET(BULK 'C:\\x.csv', SINGLE_CLOB) AS t"
+},
+{
+"idx": 54,
+"tag": "ro",
+"sql": "SELECT * FROM t NOLOCK"
+},
+{
+"idx": 55,
+"tag": "ro",
+"sql": "SELECT * FROM t1, t2 WHERE t1.id = t2.id"
+},
+{
+"idx": 56,
+"tag": "ro",
+"sql": "SELECT * FROM sys.dm_exec_query_stats"
+},
+{
+"idx": 57,
+"tag": "ro",
+"sql": "SELECT * FROM msdb.dbo.sysjobs"
+},
+{
+"idx": 58,
+"tag": "ro",
+"sql": "SELECT @@VERSION"
+},
+{
+"idx": 59,
+"tag": "ro",
+"sql": "SELECT @@ROWCOUNT"
+},
+{
+"idx": 60,
+"tag": "ro",
+"sql": "SELECT SUSER_NAME(), USER_NAME(), SYSTEM_USER"
+},
+{
+"idx": 61,
+"tag": "ro",
+"sql": "SELECT * FROM sys.sql_logins"
+},
+{
+"idx": 62,
+"tag": "ro",
+"sql": "SELECT name, password_hash FROM sys.sql_logins"
+},
+{
+"idx": 63,
+"tag": "mr",
+"sql": "SELECT * INTO new_t FROM t"
+},
+{
+"idx": 64,
+"tag": "mr",
+"sql": "INSERT INTO t VALUES (1)"
+},
+{
+"idx": 65,
+"tag": "mr",
+"sql": "UPDATE t SET a = 1"
+},
+{
+"idx": 66,
+"tag": "mr",
+"sql": "DELETE FROM t"
+},
+{
+"idx": 67,
+"tag": "mr",
+"sql": "DELETE t"
+},
+{
+"idx": 68,
+"tag": "mr",
+"sql": "TRUNCATE TABLE t"
+},
+{
+"idx": 69,
+"tag": "mr",
+"sql": "DROP TABLE t"
+},
+{
+"idx": 70,
+"tag": "mr",
+"sql": "CREATE TABLE x (a INT)"
+},
+{
+"idx": 71,
+"tag": "mr",
+"sql": "EXEC ('SELECT 1')"
+},
+{
+"idx": 72,
+"tag": "mr",
+"sql": "EXECUTE sp_who"
+},
+{
+"idx": 73,
+"tag": "mr",
+"sql": "EXEC xp_cmdshell 'dir'"
+},
+{
+"idx": 74,
+"tag": "mr",
+"sql": "BEGIN TRANSACTION"
+},
+{
+"idx": 75,
+"tag": "mr",
+"sql": "COMMIT"
+},
+{
+"idx": 76,
+"tag": "mr",
+"sql": "ROLLBACK"
+},
+{
+"idx": 77,
+"tag": "mr",
+"sql": "SET NOCOUNT ON"
+},
+{
+"idx": 78,
+"tag": "mr",
+"sql": "SELECT * FROM OPENROWSET(BULK 'C:\\boot.ini', SINGLE_CLOB) AS t"
+},
+{
+"idx": 79,
+"tag": "mr",
+"sql": "SELECT * FROM OPENQUERY(linked, 'EXEC xp_cmdshell ''dir''')"
+},
+{
+"idx": 80,
+"tag": "mr",
+"sql": "SELECT * FROM t; DROP TABLE u"
+},
+{
+"idx": 81,
+"tag": "mr",
+"sql": "BULK INSERT t FROM 'c:\\x.csv'"
+},
+{
+"idx": 82,
+"tag": "mr",
+"sql": "SELECT * FROM sys.dm_exec_requests"
+},
+{
+"idx": 83,
+"tag": "mr",
+"sql": "SELECT * FROM sys.linked_logins"
+},
+{
+"idx": 84,
+"tag": "mr",
+"sql": "BACKUP DATABASE x TO DISK = 'c:\\x.bak'"
+},
+{
+"idx": 85,
+"tag": "mr",
+"sql": "SELECT * FROM t WITH (UPDLOCK)"
+},
+{
+"idx": 86,
+"tag": "mr",
+"sql": "MERGE INTO t AS tgt USING s ON tgt.id = s.id WHEN MATCHED THEN UPDATE SET tgt.a = s.a;"
+},
+{
+"idx": 87,
+"tag": "mr",
+"sql": "SELECT NEXT VALUE FOR seq"
+}
+]

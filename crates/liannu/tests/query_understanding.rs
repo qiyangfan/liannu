@@ -445,8 +445,9 @@ fn explain_no_hedging_words() {
     let e = engine(Dialect::Postgres);
     let p = policy(Dialect::Postgres);
     let analysis = e.analyze("SELECT ghost_col FROM orders", &p, Some(&catalog()));
-    let explain = liannu::explain::explain(&analysis);
-    let text = liannu::explain::render_text(&explain);
+    // 018 迁移：语义解释经 interpret（契约 interpretation/1）。
+    let explain = liannu::interpret::interpret(&analysis);
+    let text = liannu::interpret::render_text(&explain);
     // 含糊词门禁：不出现「可能」「大概」「maybe」「possibly」
     for word in ["可能", "大概", "maybe", "possibly", "perhaps"] {
         assert!(!text.contains(word), "含糊词 {word} 出现在解释里");
@@ -460,7 +461,7 @@ fn explain_json_semantic_never_changes_verdict() {
     let e = engine(Dialect::Postgres);
     let p = policy(Dialect::Postgres);
     let analysis = e.analyze("SELECT ghost_col FROM orders", &p, Some(&catalog()));
-    let explain = liannu::explain::explain(&analysis);
+    let explain = liannu::interpret::interpret(&analysis);
     assert_eq!(explain.verdict, Verdict::Pass);
     assert_eq!(explain.code, None);
     assert!(!explain.semantic.is_empty());

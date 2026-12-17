@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PlanInput",
+  "description": "计划分析输入（显式、版本化的信封）。`payload` 为原始 JSON/XML/行 JSON/\n计划文本；`sql` 只供调用方关联与显示指纹，不执行、不回显。",
+  "type": "object",
+  "properties": {
+    "dialect": {
+      "description": "已登记方言名（14 种之一；大小写不敏感）。",
+      "type": "string"
+    },
+    "format_id": {
+      "description": "静态注册的格式轮廓 ID（如 `postgres-json`、`mysql-tree`）。",
+      "type": "string"
+    },
+    "payload": {
+      "description": "原始计划载荷（UTF-8 文本）。",
+      "type": "string"
+    },
+    "product_version": {
+      "description": "产品/格式版本；只有稳定格式轮廓可证明无需版本时才允许省略。",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_kind": {
+      "description": "来源类别；适配器能从格式确定时由适配器覆盖。",
+      "$ref": "#/$defs/PlanSourceKind",
+      "default": "estimated"
+    },
+    "sql": {
+      "description": "可选 SQL：仅供关联与显示指纹；不执行、不保证与计划同源、不回显原文。",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "dialect",
+    "format_id",
+    "payload"
+  ],
+  "$defs": {
+    "PlanSourceKind": {
+      "description": "计划来源类别。`Dynamic`（动态计划）不是本变更的静态轮廓：输入声明为\ndynamic 时返回稳定错误，不冒充静态估算计划（018 research）。",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "actual",
+            "dynamic"
+          ]
+        },
+        {
+          "description": "未声明时按估算处理（静态 EXPLAIN 的常态）。",
+          "type": "string",
+          "const": "estimated"
+        }
+      ]
+    }
+  }
+}

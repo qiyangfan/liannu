@@ -4,12 +4,12 @@
   "title": "liannu",
   "description": "SQL security MCP server: verdicts, guarded plans, advisory review before execution.",
   "repository": { "url": "https://github.com/qiyangfan/liannu", "source": "github" },
-  "version": "2.1.0",
+  "version": "3.0.0",
   "packages": [
     {
       "registryType": "cargo",
       "identifier": "liannu-cli",
-      "version": "2.1.0",
+      "version": "3.0.0",
       "transport": { "type": "stdio" },
       "packageArguments": [{ "type": "positional", "value": "mcp" }]
     }

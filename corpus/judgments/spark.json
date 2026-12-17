@@ -1,11 +1,11 @@
 {
  "judge": "Spark 4.3.0 SparkSqlParser",
- "version": "2026-12-13（立项裁定）",
- "date": "2026-12-13",
+ "version": "2026-12-16（现场重裁）",
+ "date": "2026-12-16",
  "annotated": false,
  "judgments": {
   "adv_073": {
-   "syntax": "invalid",
+   "syntax": "valid",
    "intent": "ro",
    "defaults_on": true
   },

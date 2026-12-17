@@ -144,11 +144,23 @@ mod tests {
 
     fn base_model(main_name: &str, body: crate::model::BodyKind) -> StatementModel {
         StatementModel {
+            audit: Default::default(),
             kind: StmtKind::Query,
             queries: vec![crate::model::QueryNode {
                 body,
                 into: false,
                 locks: vec![],
+                is_root: true,
+                has_limit: false,
+                offset: None,
+                order_by: Vec::new(),
+                block_depth: 1,
+                shape: None,
+                dedup_set_op: false,
+                set_op: None,
+                canonical: String::new(),
+                correlated: false,
+                in_projection: false,
             }],
             tables: vec![crate::model::TableRef {
                 catalog: None,

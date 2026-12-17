@@ -81,26 +81,28 @@ enum FuncMatcher {
 }
 
 impl FuncMatcher {
+    /// 成员侧折叠必须与 allow_key 同法（ASCII，KP-05）：两侧不同法，Unicode
+    /// 折叠出的成员（如开尔文 K 折成 k）永远匹配不上查键侧，条目变死条目。
     fn parse(member: &str) -> Self {
         if let Some(stem) = member.strip_suffix('*') {
             if stem.contains('.') {
-                FuncMatcher::QualifiedPrefix(stem.to_lowercase())
+                FuncMatcher::QualifiedPrefix(stem.to_ascii_lowercase())
             } else {
-                FuncMatcher::Prefix(stem.to_lowercase())
+                FuncMatcher::Prefix(stem.to_ascii_lowercase())
             }
         } else if member.contains('.') {
-            FuncMatcher::Qualified(member.to_lowercase())
+            FuncMatcher::Qualified(member.to_ascii_lowercase())
         } else {
-            FuncMatcher::Bare(member.to_lowercase())
+            FuncMatcher::Bare(member.to_ascii_lowercase())
         }
     }
 
     fn matches(&self, path: &[crate::model::Ident]) -> bool {
-        let joined: Vec<String> = path.iter().map(|i| i.text.to_lowercase()).collect();
+        let joined: Vec<String> = path.iter().map(|i| i.text.to_ascii_lowercase()).collect();
         match self {
             FuncMatcher::Bare(bare) => path
                 .last()
-                .map(|i| i.text.to_lowercase() == *bare)
+                .map(|i| i.text.to_ascii_lowercase() == *bare)
                 .unwrap_or(false),
             FuncMatcher::Qualified(full) => {
                 let parts: Vec<&str> = full.split('.').collect();
@@ -108,7 +110,7 @@ impl FuncMatcher {
             }
             FuncMatcher::Prefix(stem) => path
                 .last()
-                .map(|i| i.text.to_lowercase().starts_with(stem))
+                .map(|i| i.text.to_ascii_lowercase().starts_with(stem))
                 .unwrap_or(false),
             FuncMatcher::QualifiedPrefix(prefix) => {
                 let parts: Vec<&str> = prefix.split('.').collect();
@@ -122,7 +124,7 @@ impl FuncMatcher {
     /// 比对完整限定名，`package.fn` 不放行 `attacker_schema.package.fn`
     ///（二次评审 N6：后缀比对会静默放宽白名单）。
     fn matches_allow(&self, path: &[crate::model::Ident]) -> bool {
-        let joined: Vec<String> = path.iter().map(|i| i.text.to_lowercase()).collect();
+        let joined: Vec<String> = path.iter().map(|i| i.text.to_ascii_lowercase()).collect();
         match self {
             FuncMatcher::Qualified(full) => joined.len() >= 2 && joined.join(".") == *full,
             FuncMatcher::QualifiedPrefix(prefix) => {
@@ -255,12 +257,12 @@ impl Policy {
     /// 保留表检查：末段精确名、保留前缀、保留 schema。
     /// 返回命中的表名文本（params 用，保留原样大小写）。
     pub(crate) fn hit_reserved_table(&self, table: &ModelTableRef) -> Option<String> {
-        let folded_name = table.name.text.to_lowercase();
+        let folded_name = table.name.text.to_ascii_lowercase();
         if self
             .effective
             .reserved_table_names
             .iter()
-            .any(|n| n.to_lowercase() == folded_name)
+            .any(|n| n.to_ascii_lowercase() == folded_name)
         {
             return Some(table.name.text.clone());
         }
@@ -268,17 +270,17 @@ impl Policy {
             .effective
             .reserved_table_prefixes
             .iter()
-            .any(|p| folded_name.starts_with(&p.to_lowercase()))
+            .any(|p| folded_name.starts_with(&p.to_ascii_lowercase()))
         {
             return Some(table.name.text.clone());
         }
         if let Some(schema) = &table.schema {
-            let folded_schema = schema.text.to_lowercase();
+            let folded_schema = schema.text.to_ascii_lowercase();
             if self
                 .effective
                 .reserved_schemas
                 .iter()
-                .any(|s| s.to_lowercase() == folded_schema)
+                .any(|s| s.to_ascii_lowercase() == folded_schema)
             {
                 // 保留 schema 命中：params 用全限定名
                 return Some(match &table.schema {

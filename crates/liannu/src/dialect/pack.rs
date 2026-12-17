@@ -40,9 +40,12 @@ pub enum NameCase {
 }
 
 /// 允许清单用的键。策略清单本身永不折叠，所以大小写不同的策略成员天然只能匹配加引号的名。
+/// 折叠是 ASCII 折叠（KP-05）：Unicode 折叠会让 İ(U+0130，展开两字符)、
+/// K(U+212A 开尔文符号，折成 k) 等别名撞键；成员侧与查键侧必须同法折叠，
+/// 否则清单条目失配成死条目。
 pub fn allow_key(name_case: NameCase, text: &str, quoted: bool) -> String {
     match (name_case, quoted) {
-        (NameCase::FoldUnquoted, false) => text.to_lowercase(),
+        (NameCase::FoldUnquoted, false) => text.to_ascii_lowercase(),
         _ => text.to_string(),
     }
 }
@@ -84,5 +87,30 @@ pub struct DialectPack {
 impl DialectPack {
     pub fn is_certified(&self) -> bool {
         self.tier == Tier::Certified
+    }
+}
+
+#[cfg(test)]
+mod allow_key_tests {
+    use super::*;
+
+    /// KP-05 回归钉（2026-12-17）：折叠必须是 ASCII 折叠——Unicode 折叠会让
+    /// 开尔文 K(U+212A) 撞普通 k、İ(U+0130) 展开成两字符（形式化反例见
+    /// src/proofs.rs 与 /tmp/liannu-verify 证据对）。
+    #[test]
+    fn fold_unquoted_is_ascii_only() {
+        assert_ne!(
+            allow_key(NameCase::FoldUnquoted, "\u{212A}k", false),
+            allow_key(NameCase::FoldUnquoted, "kk", false),
+            "开尔文 K 不得与 k 撞键"
+        );
+        assert_ne!(
+            allow_key(NameCase::FoldUnquoted, "\u{0130}i", false),
+            allow_key(NameCase::FoldUnquoted, "ii", false),
+            "İ 不得展开成 i̇ 两字符撞键"
+        );
+        assert_eq!(allow_key(NameCase::FoldUnquoted, "KaTe", false), "kate");
+        assert_eq!(allow_key(NameCase::FoldUnquoted, "KaTe", true), "KaTe");
+        assert_eq!(allow_key(NameCase::Exact, "KaTe", false), "KaTe");
     }
 }

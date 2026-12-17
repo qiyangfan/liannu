@@ -64,9 +64,13 @@ fn load_expected() -> BTreeMap<String, String> {
 
 /// 已知宽松基线（方向二只增不减）：每个方言的「官方判语法错误而引擎放行」条数下限
 /// 由立项时的登记（docs/adr/ADR-0012 与 corpus-review）冻结；只允许持平或增加。
+/// 2026-12-16 mysql 基线 4→1：原基线把 3 条「语料 legal 标注兜底」的行数了进去（探针
+/// 未覆盖的新语料被 build_judgments 按 legal=False 兜成 invalid）；内置裁判（mysql:8.4
+/// 现场重裁，002 任务 3.4）实判这 3 条语法成立，不属于「官方判错引擎放行」。剩下的
+/// mysql_119（`a = ANY(ARRAY[1,2])`）有官方实裁来源，是真宽松。
 const KNOWN_LOOSE_BASELINE: &[(&str, usize)] = &[
     ("postgres", 0),
-    ("mysql", 4),
+    ("mysql", 1),
     ("sqlite", 0),
     ("duckdb", 0),
     ("clickhouse", 0),

@@ -1,18 +1,35 @@
 {
   "name": "vscode-liannu",
   "displayName": "liannu",
-  "description": "liannu SQL gate: diagnostics, formatting, hover for SQL in VS Code (thin client over liannu-lsp)",
-  "version": "0.1.0",
+  "description": "liannu SQL gate: diagnostics, formatting, interpretation, plan analysis for SQL in VS Code (thin client over liannu-lsp)",
+  "version": "0.2.0",
   "publisher": "liannu",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "https://github.com/qiyangfan/liannu" },
-  "engines": { "vscode": "^1.91.0" },
-  "categories": ["Programming Languages", "Linters"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qiyangfan/liannu"
+  },
+  "engines": {
+    "vscode": "^1.121.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
   "activationEvents": [],
   "main": "./out/extension.js",
   "contributes": {
     "languages": [
-      { "id": "sql", "aliases": ["SQL", "sql"], "extensions": [".sql"] }
+      {
+        "id": "sql",
+        "aliases": [
+          "SQL",
+          "sql"
+        ],
+        "extensions": [
+          ".sql"
+        ]
+      }
     ],
     "configuration": {
       "title": "liannu",
@@ -23,6 +40,62 @@
           "description": "Path to the liannu-lsp binary. Empty = bundled binary next to the extension."
         }
       }
+    },
+    "commands": [
+      {
+        "command": "liannu.explainSql",
+        "title": "liannu: 解释 SQL（interpret）",
+        "category": "liannu"
+      },
+      {
+        "command": "liannu.analyzePlan",
+        "title": "liannu: 分析查询计划（粘贴计划载荷）",
+        "category": "liannu"
+      },
+      {
+        "command": "liannu.analyzePlanRun",
+        "title": "liannu: 分析查询计划（运行，读取粘贴的计划）",
+        "category": "liannu"
+      },
+      {
+        "command": "liannu.showLineage",
+        "title": "liannu: 查看血缘",
+        "category": "liannu"
+      },
+      {
+        "command": "liannu.checkFile",
+        "title": "liannu: 检查文件",
+        "category": "liannu"
+      },
+      {
+        "command": "liannu.switchDialect",
+        "title": "liannu: 切换方言（写入首行声明）",
+        "category": "liannu"
+      },
+      {
+        "command": "liannu.copyMermaid",
+        "title": "liannu: 复制血缘图的源码（Mermaid）",
+        "category": "liannu"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "liannu.explainSql",
+          "when": "editorLangId == sql",
+          "group": "liannu@1"
+        },
+        {
+          "command": "liannu.analyzePlan",
+          "when": "editorLangId == sql",
+          "group": "liannu@2"
+        },
+        {
+          "command": "liannu.showLineage",
+          "when": "editorLangId == sql",
+          "group": "liannu@3"
+        }
+      ]
     }
   },
   "scripts": {
@@ -31,7 +104,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@types/vscode": "^1.91.0",
+    "@types/vscode": "^1.121.0",
     "typescript": "^5.6.0",
     "vscode-languageclient": "12.0.0",
     "@vscode/vsce": "^3.0.0"
