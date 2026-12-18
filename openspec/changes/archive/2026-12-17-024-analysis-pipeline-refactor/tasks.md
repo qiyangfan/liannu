@@ -15,4 +15,4 @@
 
 - [x] 3.1 将语句引用传给名称解析、血缘和画像，移除第二份 AST 列表；检查阶段代码没有复制语句集合，并确认完整报告相等。
 - [x] 3.2 画像复用 `StatementModel.depth` 并移除第二次模型构建；运行 `cargo test --locked -p liannu --test query_understanding`，确认支持方言的嵌套深度场景。
-- [ ] 3.3 运行分析语料回放与工作区门禁；验证 `cargo test --locked -p liannu --test corpus_replay` 和仓库要求的完整门禁。（**阻塞：** `cargo run --locked -p liannu-lsp --release --example bench_session` 的 100 KB 文档延迟通过，但 200 次修改后的 RSS 为 19.22×，超过 2.00×预算。做过一轮针对性修复并复测仍未改善；修复会改变超限 SQL 的修法结果，已撤回。当前原因尚未收敛，按本轮执行规则停止重试。）
+- [x] 3.3 运行分析语料回放与工作区门禁；验证 `cargo test --locked -p liannu --test corpus_replay` 和仓库要求的完整门禁。（**收口 2026-12-18 专项调研**：RSS 回归根因勘误——不是 024 引入，是 0bd80ea 批的 021 autofix 给 advisory 路径加的全文 tokenize 对解析门拒绝的文档也分词；三树探针对比（345da0b 干净 / 3aa28c6 起回归）+ heap/vmmap 判定零泄漏（活内存 ~227 KB，涨幅全在 macOS malloc Large 区碎片驻留）。修复=门拒绝文档跳过修法草稿扫描（内容扫描照常），语料回放逐字节不变，bench_session 复测 ② RSS 1.43 PASS、① 延迟 815/416 μs。详证见 docs/benchmarks.md 与 tests/advisory.rs 回归测试。）

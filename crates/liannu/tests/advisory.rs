@@ -170,3 +170,54 @@ fn migration_pack_disabled_by_default() {
         assert!(migration.rule_enabled(rule), "--profile migration 后启用");
     }
 }
+
+#[test]
+fn gate_rejected_documents_skip_draft_scan_but_keep_content_scan() {
+    let e = engine();
+    let p = policy();
+    // 长度门拒绝（默认 64 KiB）：修法草稿需要整份 token 流，门拒绝文档跳过
+    // 草稿扫描（专项调研 2026-12-18：LSP 会话对超限大文档逐编辑全文分词，
+    // macOS malloc Large 区逐迭代铺新区域，200 次修改后 RSS 饱和 ~400×）。
+    let mut big = String::from("-- liannu:dialect=postgres\n");
+    while big.len() <= 64 * 1024 {
+        big.push_str("SELECT COUNT(1) FROM t;\n");
+    }
+    let analysis = e.analyze(&big, &p, None);
+    assert_eq!(analysis.report.verdict, liannu::Verdict::Error);
+    assert!(
+        analysis
+            .report
+            .findings
+            .iter()
+            .any(|f| f.code.word() == "SQL_TOO_LARGE"),
+        "长度门拒绝在案"
+    );
+    assert!(
+        analysis.advisory.advisories.is_empty(),
+        "门拒绝文档无修法草稿"
+    );
+    // 门拒绝文档的内容扫描照常（规格场景）：隐藏字符仍被检出。
+    let mut hidden = String::from("-- liannu:dialect=postgres\nSELECT 'a\u{200B}b'");
+    while hidden.len() <= 64 * 1024 {
+        hidden.push_str("SELECT 1 FROM t;\n");
+    }
+    let analysis = e.analyze(&hidden, &p, None);
+    assert!(
+        analysis
+            .advisory
+            .advisories
+            .iter()
+            .any(|a| a.rule == "CNT.001"),
+        "内容扫描不受门拒绝影响"
+    );
+    // 对照：parse-ok 文档的草稿扫描照常（COUNT(1) 机械改写草稿）。
+    let analysis = e.analyze("SELECT COUNT(1) FROM t", &p, None);
+    assert!(
+        analysis
+            .advisory
+            .advisories
+            .iter()
+            .any(|a| a.suggestion.is_some() || a.fix.is_some()),
+        "parse-ok 文档草稿扫描不受影响"
+    );
+}

@@ -1,84 +1,75 @@
-# HANDOFF——会话交接（2026-12-18 · 023/025 归档收官批）
+# HANDOFF——会话交接（2026-12-18 · 024-3.3 RSS 专项调研收口 + 归档清零）
 
 > 用途：任何新会话/新实例从这里接手。读完后先看仓记忆（`~/.zcode/cli/memories/`）里的
 > project-state 与 pitfalls，避免重踩。**本文件每次收官重写，过期内容直接覆盖。**
-> 本快照写于 2026-12-18（owner 指令「归档，重写 handoff，提交，推送」的收官轮），
-> 覆盖 2026-12-17 晚版快照；写快照前树静默、session-lock 独占。
+> 本快照写于 2026-12-18 下午（owner 指令「针对这个事情进行充分调研」的专项调研轮），
+> 覆盖同日早间收官批快照；调研期间 session-lock 独占。
 
-## 当前工作集合（唯一 active change）
+## 专项调研结论：024-3.3 RSS 回归已收口（根因勘误 + 修复）
 
-### 024 analysis-pipeline-refactor：7/8，3.3 阻塞（不要重启、重试、另开修复方案）
+**回归归属勘误**：`docs/benchmarks.md` 原注记「024 引入分析管线重构后出现回归」
+**归因错误**。三树探针对比铁证：
 
-- 1.1–3.2 七项完成：`analyze_with_options` 单次解析门、阶段拆分、`Parsed` 唯一持有
-  AST/模型对、语句引用复用（第二份 AST 列表移除）、画像复用 `StatementModel.depth`。
-  实现随本批提交入库。
-- **3.3 唯一阻塞项**（阻塞原因已复核，与 `docs/benchmarks.md:45` 口径吻合）：
-  `cargo run --locked -p liannu-lsp --release --example bench_session` 的 009 四退出
-  条件②——200 次连续修改后 RSS ≤ 2× 基线（历史 PASS 1.11）——实测 **19.22×，超
-  2.00× 预算**；条件①（100 KB 文档延迟）通过。做过一轮针对性修复并复测未改善；
-  修复会改变超限 SQL 的修法结果，已撤回。**根因尚未收敛，按执行规则停止重试**，
-  留给后续专项（接手者不得擅自重启该修复）。
-- bench_session 产物时间 2026-12-17 16:20 与测量时点对应。
+| 树 | 批次 | bench 同口径探针 |
+|---|---|---|
+| `345da0b`（021 之前） | 无 advisory tokenize | **6.7 → 7.1 MB，平坦** |
+| `3aa28c6`（含 021） | 021 autofix 已落地 | 13 → 401 MB，~65 迭代饱和 |
+| HEAD | +024 +列级权限 | 与上一行相同 |
 
-## 本批提交内容（2026-12-18 收官批，随后推送）
+**根因 = 0bd80ea 批（2026-12-17）的 021 autofix**：其 advisory 路径新增的
+`tokenize_sql`（修法草稿扫描）对**解析门已拒绝的文档也全文分词**。bench 的 100 KB
+文档超长度门（64 KiB），200 次编辑每次都触发全文 tokenize 的交错大块分配序列
+（token 流 + CharMap + 中间体），macOS malloc Large 区逐迭代铺新区域（~65 次铺满
+102 区后开始复用 → 饱和 ~400 MB）。`heap`/`vmmap` 判定：**活内存仅 ~227 KB——零
+泄漏**；涨幅全部是大块区域的碎片化驻留（MADV_FREE 惰性回收，探针驻留窗口内
+383 MB → 15 秒后 13.7 MB → 内核回收）。上一轮（12-17）的修复撤回不是方向错，
+是没找到这个根因；其「会改变超限 SQL 的修法结果」提示了行为面在修法，但未收敛。
 
-1. **023 identifier-matching-semantics：实现 + 归档**。共享匹配（方言包事实
-   `identifier_matching` + 单一共享函数 `identifier_matches`，逐侧归一键模型）、
-   canonical 目录语义（登记名按原文参与比较）、D3 裁决三层一致（CTE/别名只吃方言
-   事实不读目录策略）、语料 `corpus/identifiers/` 43 案十入口回放全绿、ADR-0088、
-   CHANGELOG 3.0.0（find_table 签名破坏）。归档时三 delta 已合成主规格：
-   name-resolution（+「标识符匹配语义是方言事实」11 场景，改「名字比较」「表引用
-   五来源」两要求）、performance-risk-audit（PERF.008 共享匹配口径 + 1 场景）、
-   query-profile（读写集合 CTE 口径 3 场景）。
-2. **025 mapper-file-state-accounting：实现 + 归档**。逐文件状态记录替换
-   roots/namespaces/parsed 三套散装状态；问题项全局去重后只遍历一次；skip_specs
-   零 delta 归档。
-3. **列级权限两轮（规格-代码漂移裁决=实现，2026-12-18 owner 授权代理拍板）**：
-   三判定码进 Code 枚举（12→15）与 contracts（全生成器重跑同步绿）；
-   `Engine::guard_with_catalog`（旧 guard 不变，无目录含列级规则即 CATALOG_REQUIRED
-   fail-closed）+ `Engine::release_with_catalog` 独立入口（列级放行与行级注入两种
-   授权维度；CLI `guard --catalog` / `--filter` 可选）；策略 `column_rules`
-   （标签/通配/表+列名 × 拒绝/脱敏/不返回）与 `max_complexity`/`max_in_values`；
-   脱敏形态 13 方言全量登记（redshift 无纯函数→全模板 fail-closed 随 002-2.4 补）
-   + 静态纯度测试；profile joins 指标从模型 `QueryNode.joins` 落位（003-5.4 修复）
-   并进复杂度评分；MAIN_TABLE_NOT_FOUND 原因。场景测试全绿
-   （tests/column_permissions.rs）。
-4. **024 1.1–3.2 七项**（见上）。
-5. fuzz 冒烟语料增量（2026-12-17 晚五目标 nightly 冒烟产出）随批入库。
-6. **proposals-incoming 两隔离件处置（2026-12-18 owner 授权代理拍板=删）**：隔离件 1
-   （5 个 spec delta）与 D3 裁决冲突且丢场景、隔离件 2（六文件「未实施」叙事重写）
-   与已归档现实相反——两件内容均被 023 在档实现覆盖否定，整目录删除（未跟踪、不入
-   git 历史）；其中 GoF 评审文档与 `openspec/reviews/2026-12-17-layered-refactor-
-   patterns.md` 逐字节相同，评审文档（23 模式逐项判断，评的是在档实现）保留入库。
+**修复（本批入库）**：解析门拒绝的文档跳过修法草稿扫描（`advisory_stage` 里
+`parsed.statements` 为空即不 tokenize/fix_scan；提取为 `drafts_from_tokens`），
+**内容扫描照常**（规格「解析失败时内容扫描照常」只覆盖内容扫描；autofix 规格无
+「门拒绝文档必须产出草稿」的场景）。验证：
 
-## 已通过门禁（验证记录）
+- 复测 `bench_session`：② RSS 比 **1.43（4 432 → 6 320 KB）PASS**；① open 815 μs /
+  change 416 μs（回归期 3 163/2 445 μs，提速 ~4-6×）。
+- 冻结语料逐字节不变：corpus_replay（1979 主案）/ autofix_replay（8）/ workload
+  （10）全绿；全 workspace 测试零失败。
+- 回归测试 `gate_rejected_documents_skip_draft_scan_but_keep_content_scan`
+  （tests/advisory.rs）：门拒绝无草稿 + 内容扫描照常 + parse-ok 草稿不受影响。
+- 全量勘误与证据落 `docs/benchmarks.md`；024 任务 3.3 真勾收口。
 
-- 本收官轮复跑：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` /
-  `cargo test --locked` 全绿（零失败）；`openspec validate --specs --strict`
-  75 项全过、`--changes --strict` 1 项（024）过——023/025 归档后主规格合成即在此
-  口径下验证；顺带补正 performance-risk-audit 的 Purpose 过短既有警告。
-- 实施会话全绿在档（勾选与逐任务验证注记见归档后各 tasks.md）：十入口回放
-  （Rust/CLI/C/Python/Node/WASM/JVM/Go/MCP/HTTP）、coverage 下限 71（ADR-0070）、
-  deny、MSRV 1.98.1、WASM 双 check、mapper/autofix/workload 语料逐字节回放。
+## 工作集合状态：active change 清零
 
-## 历史任务审计结论（2026-12-17 晚三轮，维持有效）
+023/025 已于早间收官批归档；**024 已在本轮归档**（3.3 收口后按既定裁决归档，
+skip_specs 零 delta；`openspec validate --changes --strict` 零 active、specs 75 项
+全过）。仓内无未归档变更。
 
-- 「完成注记未勾」类已清零；真阻塞仅 024 3.3 一项（已登记 `docs/benchmarks.md`）。
-- 006-6.1 假勾已更正后，三判定码已随列级权限实现转真（见上第 3 条）。
-- 剩余 archive 持续项构成不变：部分完成 29、待确认 15、待执行工程（变异全量基线、
-  PR-06 对拍 harness、格式化接裁判复核、criterion 框架、容器镜像、.NET 说明等）。
-- 镜像/网络坑：docker.io 被网络 TLS 劫持，**拉镜像一律走
-  `public.ecr.aws/docker/library/*` 镜像源**（org 级镜像不在 ECR 范围）。
+## 本轮提交内容（随后推送）
+
+1. **RSS 修复**：engine.rs advisory_stage 草稿扫描门拒绝跳过 + 回归测试。
+2. **勘误与证据**：docs/benchmarks.md（归属勘误 + 调研全程 + 新基线数字）、
+   CHANGELOG 3.0.0「021 边界收口」节、024 tasks.md 3.3 真勾注记。
+3. **024 归档**（含 3.3 收口注记）+ HANDOFF 重写。
+4. 早间批已入库：023/025 实现归档、列级权限两轮、024 前七项、CI 首绿修复
+   （jvm-go-bindings）、隔离件处置（见 auth-log #28-#30）。
+
+## 已通过门禁（本轮验证记录）
+
+- 修复验证：fmt / clippy --all-targets -D warnings / workspace tests / machete /
+  WASM 双 check（liannu、liannu-lsp lib）/ liannu-lsp replay / mapper_replay、
+  bench_session ① PASS ② PASS（数字见上）。
+- 早间收官批复跑记录见 auth-log #28-#30 与同日 CI 五工作流全绿。
 
 ## 待 owner 裁决/处置（本轮不动，接手者也不得擅自处理）
 
-1. **024 3.3 RSS 阻塞的专项立项**（勿顺手修；根因未收敛）。
-2. **3.0.0 发布**（CHANGELOG 已备，发布动作按 ADR-0070 须 owner 授权）。
-3. 024 归档（须先处置 3.3）、015-7.3 人工验收、登记未修（RI_FKey_*、SEM.013）。
+1. **3.0.0 发布**（CHANGELOG 已备，发布动作按 ADR-0070 须 owner 授权）。
+2. 015-7.3 人工验收（真时钟 50ms×200 会话与真实编辑器逐条验收，`editors/vscode/`）。
+3. 登记未修（RI_FKey_*、SEM.013）；持续项（变异全量基线、PR-06 对拍 harness、
+   criterion 框架、002-4.2 现场「过裁判」、容器镜像、.NET 说明等）。
 
 ## 多实例纪律（增量，血泪换来的全在仓记忆 pitfalls）
 
 - **多实例同仓第一步**：确认对方停写（`find -newermt` ≥3 分钟静默，且排除本方后台
   命令自己的写入）→ 占 `~/.agents/session-lock.sh`；写手活跃期绝不对抗恢复。
-- 对方内容原样隔离到 proposals-incoming/，恢复只做快照范围；checkout 恢复只救 HEAD
-  已有文件，未提交新内容被覆盖即真丢失。
+- 对方内容原样隔离到 proposals-incoming/（已清空并删除，见 auth-log #30），恢复只做
+  快照范围；checkout 恢复只救 HEAD 已有文件，未提交新内容被覆盖即真丢失。

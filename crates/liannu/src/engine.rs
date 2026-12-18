@@ -616,37 +616,18 @@ impl Engine {
         char_map: &CharMap,
     ) -> crate::advisory::AdvisoryReport {
         let models = Self::statement_models(parsed);
-        let tokens = crate::parse::tokenize_sql(self.dialect, sql);
-        let drafts: Vec<crate::advisory::Advisory> = crate::parse::fix_scan::scan(&tokens, &models)
-            .into_iter()
-            .map(|mut draft| {
-                let fix = draft.fix.take().and_then(|fix| {
-                    let start = char_map.offset(fix.start.0 as usize, fix.start.1 as usize);
-                    let end = char_map.offset(fix.end.0 as usize, fix.end.1 as usize);
-                    match (start, end) {
-                        (Some(start), Some(end)) if start <= end => {
-                            Some(crate::advisory::FixDetail {
-                                start_byte: start as u64,
-                                end_byte: end as u64,
-                                replacement: fix.replacement,
-                                safety: fix.safety,
-                            })
-                        }
-                        _ => None,
-                    }
-                });
-                crate::advisory::Advisory {
-                    rule: draft.rule,
-                    level: crate::advisory::AdvisoryLevel::Hint,
-                    message: draft.message,
-                    statement: draft.statement,
-                    location: None,
-                    params: draft.params,
-                    suggestion: draft.suggestion,
-                    fix,
-                }
-            })
-            .collect();
+        // 修法草稿扫描需要整份 token 流；解析门已拒绝的文档跳过——草稿是纯增益
+        // 步骤（fix_scan 口径），门拒绝文档只有错误级问题项；内容扫描照常（规格
+        // 「解析失败时内容扫描照常」只覆盖内容扫描）。否则 LSP 会话对超过长度门
+        // 的大文档每次编辑都全文分词，交错的大块分配让 macOS malloc Large 区逐
+        // 迭代铺新区域（实测 ~65 次编辑后 RSS 饱和在 ~400× 文档大小；009 条件②
+        // 回归根因，专项调研 2026-12-18）。
+        let drafts: Vec<crate::advisory::Advisory> = if parsed.statements.is_empty() {
+            Vec::new()
+        } else {
+            let tokens = crate::parse::tokenize_sql(self.dialect, sql);
+            drafts_from_tokens(&tokens, &models, char_map)
+        };
         crate::advisory::run_advisories(
             sql,
             self.dialect,
@@ -975,6 +956,43 @@ impl CharMap {
         span.end.offset = e;
         true
     }
+}
+
+/// 修法草稿 → 审核项：token 行列经字符表换算为字节偏移；换算失败整条放弃
+/// 修正详情（保留其余字段——取不到就不给，绝不给错位置）。
+fn drafts_from_tokens(
+    tokens: &[sqlparser::tokenizer::TokenWithSpan],
+    models: &[&crate::model::StatementModel],
+    char_map: &CharMap,
+) -> Vec<crate::advisory::Advisory> {
+    crate::parse::fix_scan::scan(tokens, models)
+        .into_iter()
+        .map(|mut draft| {
+            let fix = draft.fix.take().and_then(|fix| {
+                let start = char_map.offset(fix.start.0 as usize, fix.start.1 as usize);
+                let end = char_map.offset(fix.end.0 as usize, fix.end.1 as usize);
+                match (start, end) {
+                    (Some(start), Some(end)) if start <= end => Some(crate::advisory::FixDetail {
+                        start_byte: start as u64,
+                        end_byte: end as u64,
+                        replacement: fix.replacement,
+                        safety: fix.safety,
+                    }),
+                    _ => None,
+                }
+            });
+            crate::advisory::Advisory {
+                rule: draft.rule,
+                level: crate::advisory::AdvisoryLevel::Hint,
+                message: draft.message,
+                statement: draft.statement,
+                location: None,
+                params: draft.params,
+                suggestion: draft.suggestion,
+                fix,
+            }
+        })
+        .collect()
 }
 
 /// 字节偏移回填：解析器给的行列按「字符」计（从 1 起），这里按字符表换算成
