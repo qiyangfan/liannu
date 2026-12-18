@@ -293,8 +293,8 @@ struct ModelBuilder<'a> {
     query_depth: usize,
     /// 外层投影位置出现的子查询节点指针（PERF.021 的 in_projection 标记）。
     projection_subquery_ptrs: Vec<usize>,
-    /// FROM 作用域别名栈（折叠小写；进入 Select 压栈、退出弹栈）。
-    scope_aliases: Vec<Vec<String>>,
+    /// FROM 作用域名称与引号形态栈（进入 Select 压栈、退出弹栈）。
+    scope_aliases: Vec<Vec<(String, bool)>>,
     /// 待挂 SELECT 形态的查询节点下标（LIFO：Select 在其 Query 进入后立刻被
     /// 访问，栈顶即宿主；WITH 的 CTE 体先于主 body 访问，FIFO 会错配——
     /// visitor 的访问顺序以解析器实现为准）。
@@ -334,15 +334,17 @@ impl<'a> ModelBuilder<'a> {
         self.depth = self.depth.saturating_sub(1);
     }
 
-    /// CTE 别名命中：原文相等，或两侧都未加引号时折叠相等。引号形态不同不做
-    /// 折叠——PG 语义里 `WITH "SYS_USER"` 与裸名 sys_user 是不同对象，误遮蔽
-    /// 就是放行方向（评审发现 A-P0-1 的引号折叠缺陷）。折叠是 ASCII 折叠
-    /// （KP-05 口径，与 resolve/policy 同法；Unicode 折叠会让开尔文 K、İ
-    /// 撞键误遮蔽）。
+    /// CTE 别名按方言包表类事实匹配；目录策略不参与局部 CTE 可见性。
     fn is_cte_name(&self, name: &Ident) -> bool {
-        self.ctes.iter().any(|c| {
-            c.text == name.text
-                || (!c.quoted && !name.quoted && c.text.eq_ignore_ascii_case(&name.text))
+        let mode = self.pack.identifier_matching.table_mode();
+        self.ctes.iter().any(|cte| {
+            crate::dialect::pack::identifier_matches(
+                &cte.text,
+                cte.quoted,
+                &name.text,
+                name.quoted,
+                mode,
+            )
         })
     }
 
@@ -596,9 +598,20 @@ impl Visitor for ModelBuilder<'_> {
         // 的首段不是别名，不猜（设计 D2：归一不了的形态不触发）。
         if let Expr::CompoundIdentifier(parts) = expr {
             if parts.len() == 2 && self.scope_aliases.len() >= 2 {
-                let qualifier = parts[0].value.to_ascii_lowercase();
+                let qualifier = &parts[0];
+                let mode = self.pack.identifier_matching.table_mode();
                 let outer = &self.scope_aliases[..self.scope_aliases.len() - 1];
-                if outer.iter().any(|scope| scope.contains(&qualifier)) {
+                if outer.iter().any(|scope| {
+                    scope.iter().any(|(name, quoted)| {
+                        crate::dialect::pack::identifier_matches(
+                            name,
+                            *quoted,
+                            &qualifier.value,
+                            qualifier.quote_style.is_some(),
+                            mode,
+                        )
+                    })
+                }) {
                     if let Some(node) = self.queries.last_mut() {
                         node.correlated = true;
                     }
@@ -654,10 +667,13 @@ pub(crate) fn build_model(stmt: &Statement, pack: &crate::dialect::DialectPack) 
                 if args.is_none() {
                     let is_root_cte = r.schema.is_none()
                         && builder.root_cte_names.iter().any(|c| {
-                            c.text == r.name.text
-                                || (!c.quoted
-                                    && !r.name.quoted
-                                    && c.text.eq_ignore_ascii_case(&r.name.text))
+                            crate::dialect::pack::identifier_matches(
+                                &c.text,
+                                c.quoted,
+                                &r.name.text,
+                                r.name.quoted,
+                                pack.identifier_matching.table_mode(),
+                            )
                         });
                     if is_root_cte {
                         r.kind = TableKind::Cte;
@@ -871,15 +887,15 @@ fn canonical_text(query: &Query) -> String {
 }
 
 impl crate::model::SelectShape {
-    /// FROM 作用域别名（别名优先、无别名的表名兜底；折叠小写、保序去重）。
-    fn scope_alias_keys(&self) -> Vec<String> {
+    /// FROM 作用域别名（别名优先、无别名的表名兜底；保留引号形态并去重）。
+    fn scope_alias_keys(&self) -> Vec<(String, bool)> {
         let mut out = Vec::new();
         for item in &self.from_items {
             let name = item
                 .alias
                 .as_ref()
-                .or(item.table.as_ref())
-                .map(|n| n.to_ascii_lowercase());
+                .map(|n| (n.clone(), item.alias_quoted))
+                .or_else(|| item.table.as_ref().map(|n| (n.clone(), item.table_quoted)));
             if let Some(name) = name {
                 if !out.contains(&name) {
                     out.push(name);
@@ -1085,11 +1101,19 @@ fn push_from_item(factor: &TableFactor, shape: &mut crate::model::SelectShape, i
         ..
     } = factor
     {
-        let table = object_name_parts(name).last().map(|i| i.text.clone());
-        let alias = alias.as_ref().map(|a| a.name.value.clone());
+        let table_parts = object_name_parts(name);
+        let table_ident = table_parts.last();
+        let table = table_ident.as_ref().map(|i| i.text.clone());
+        let table_quoted = table_ident.as_ref().is_some_and(|i| i.quoted);
+        let alias_name = alias.as_ref().map(|a| a.name.value.clone());
+        let alias_quoted = alias
+            .as_ref()
+            .is_some_and(|alias| alias.name.quote_style.is_some());
         shape.from_items.push(crate::model::FromItem {
             table,
-            alias,
+            table_quoted,
+            alias: alias_name,
+            alias_quoted,
             joined: !is_main,
         });
     }
@@ -1102,11 +1126,13 @@ fn projection_kind(expr: &Expr) -> crate::model::ProjectionKind {
         Expr::Identifier(id) => crate::model::ProjectionKind::Column {
             table: None,
             name: id.value.clone(),
+            name_quoted: id.quote_style.is_some(),
         },
         Expr::CompoundIdentifier(parts) if parts.len() == 2 => {
             crate::model::ProjectionKind::Column {
                 table: Some(parts[0].value.clone()),
                 name: parts.last().expect("non-empty").value.clone(),
+                name_quoted: parts.last().expect("non-empty").quote_style.is_some(),
             }
         }
         Expr::Function(f) => {
@@ -1828,6 +1854,77 @@ mod tests {
         match &model.main_table {
             Some(t) => assert_eq!(t.kind, TableKind::Cte, "{t:?}"),
             None => panic!("CTE 主表分类丢失"),
+        }
+    }
+
+    #[test]
+    fn cte_classification_uses_dialect_identifier_matching() {
+        let cases = [
+            (
+                Dialect::Postgres,
+                r#"WITH FOO AS (SELECT 1) SELECT * FROM "foo""#,
+                true,
+            ),
+            (
+                Dialect::Postgres,
+                r#"WITH "FOO" AS (SELECT 1) SELECT * FROM FOO"#,
+                false,
+            ),
+            (
+                Dialect::Sqlite,
+                r#"WITH foo AS (SELECT 1) SELECT * FROM "FOO""#,
+                true,
+            ),
+        ];
+        for (dialect, sql, expect_cte) in cases {
+            let stmt = Parser::parse_sql(crate::parse::parser_for(dialect), sql)
+                .expect("parses")
+                .into_iter()
+                .next()
+                .expect("one statement");
+            let model = build_model(&stmt, dialect.pack());
+            let main = model.main_table.as_ref().expect("main table");
+            assert_eq!(main.kind == TableKind::Cte, expect_cte, "{sql}: {main:?}");
+            let table = model
+                .tables
+                .iter()
+                .find(|table| table.name.text.eq_ignore_ascii_case(&main.name.text))
+                .expect("table reference");
+            assert_eq!(table.kind == TableKind::Cte, expect_cte, "{sql}: {table:?}");
+        }
+    }
+
+    #[test]
+    fn correlated_projection_detection_uses_dialect_identifier_matching() {
+        let cases = [
+            (
+                Dialect::Postgres,
+                r#"SELECT (SELECT 1 FROM u AS inner_t WHERE "foo".id = inner_t.id) FROM t AS "Foo""#,
+                false,
+            ),
+            (
+                Dialect::Postgres,
+                r#"SELECT (SELECT 1 FROM u AS inner_t WHERE "Foo".id = inner_t.id) FROM t AS "Foo""#,
+                true,
+            ),
+            (
+                Dialect::Sqlite,
+                r#"SELECT (SELECT 1 FROM u AS inner_t WHERE "foo".id = inner_t.id) FROM t AS "Foo""#,
+                true,
+            ),
+        ];
+        for (dialect, sql, expect_correlated) in cases {
+            let stmt = Parser::parse_sql(crate::parse::parser_for(dialect), sql)
+                .expect("parses")
+                .into_iter()
+                .next()
+                .expect("one statement");
+            let model = build_model(&stmt, dialect.pack());
+            let correlated = model
+                .queries
+                .iter()
+                .any(|query| query.in_projection && query.correlated);
+            assert_eq!(correlated, expect_correlated, "{sql}");
         }
     }
 }

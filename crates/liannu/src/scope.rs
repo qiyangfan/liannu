@@ -9,7 +9,9 @@ use crate::report::{Params, RowFilter};
 /// 不可注入的原因（params.reason 的取值）。规格定的四个原因之外，
 /// CTE 主表按 DERIVED_TABLE 拒绝（CTE 可投影常量列、可遮蔽真表名——行级过滤
 /// 谓词无法证明列来源，语义上是派生表，对抗评审缺陷 2）；括号包裹的 TABLE
-/// 简写用 UNSUPPORTED_BODY（fail-closed：没有可注入的 WHERE 位）。
+/// 简写用 UNSUPPORTED_BODY（fail-closed：没有可注入的 WHERE 位）；
+/// 语句通过可注入性检查但定位不到主表（无 FROM、别名不可用）用
+/// MAIN_TABLE_NOT_FOUND（006 任务 6.3）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ScopeReason {
     MultiStatement,
@@ -17,6 +19,7 @@ pub(crate) enum ScopeReason {
     DerivedTable,
     TableFunction,
     UnsupportedBody,
+    MainTableNotFound,
 }
 
 impl ScopeReason {
@@ -27,6 +30,7 @@ impl ScopeReason {
             ScopeReason::DerivedTable => "DERIVED_TABLE",
             ScopeReason::TableFunction => "TABLE_FUNCTION",
             ScopeReason::UnsupportedBody => "UNSUPPORTED_BODY",
+            ScopeReason::MainTableNotFound => "MAIN_TABLE_NOT_FOUND",
         }
     }
 }
@@ -53,7 +57,7 @@ pub(crate) struct Qualifier {
 
 /// 说注入不了的原因（code-design 3.4 的 ③）。
 /// 前提：判定的结论是 PASS（不是 PASS 时 guard 已在 ② 返回 Blocked）。
-pub(crate) fn why_not(models: &[StatementModel]) -> Option<ScopeReason> {
+pub(crate) fn why_not(models: &[&StatementModel]) -> Option<ScopeReason> {
     if models.len() > 1 {
         return Some(ScopeReason::MultiStatement);
     }
@@ -73,9 +77,16 @@ pub(crate) fn why_not(models: &[StatementModel]) -> Option<ScopeReason> {
         _ => return Some(ScopeReason::UnsupportedBody),
     }
     // 最外层 FROM 首项：基表才可注入；CTE 与派生表同样拒绝（无法证明过滤列
-    // 的来源——可投影常量列让谓词空转），表函数单独有原因
+    // 的来源——可投影常量列让谓词空转），表函数单独有原因；语句根本没有
+    // 可定位的主表（无 FROM）按 MAIN_TABLE_NOT_FOUND（006 任务 6.3）。
     let Some(main) = model.main_table.as_ref() else {
-        return Some(ScopeReason::DerivedTable);
+        // 主表不可归属：语句里还有表引用（派生表等不可归属的来源）按派生表拒绝；
+        // 连任何表引用都没有（如 SELECT 1）才是「定位不到主表」（006 任务 6.3）。
+        return if model.tables.is_empty() {
+            Some(ScopeReason::MainTableNotFound)
+        } else {
+            Some(ScopeReason::DerivedTable)
+        };
     };
     match main.kind {
         crate::model::TableKind::Base => {}
@@ -187,20 +198,20 @@ mod tests {
     #[test]
     fn injectable_select_with_base_main_table() {
         let m = base_model("goods", crate::model::BodyKind::Select);
-        assert_eq!(why_not(&[m]), None);
+        assert_eq!(why_not(&[&m]), None);
     }
 
     #[test]
     fn multi_statement_rejected() {
         let m = base_model("goods", crate::model::BodyKind::Select);
-        assert_eq!(why_not(&[m.clone(), m]), Some(ScopeReason::MultiStatement));
+        assert_eq!(why_not(&[&m, &m]), Some(ScopeReason::MultiStatement));
     }
 
     #[test]
     fn set_operation_rejected() {
         let mut m = base_model("goods", crate::model::BodyKind::SetOperation);
         m.kind = StmtKind::SetOperation;
-        assert_eq!(why_not(&[m]), Some(ScopeReason::SetOperation));
+        assert_eq!(why_not(&[&m]), Some(ScopeReason::SetOperation));
     }
 
     #[test]
@@ -209,14 +220,14 @@ mod tests {
         if let Some(t) = m.main_table.as_mut() {
             t.kind = crate::model::TableKind::Function;
         }
-        assert_eq!(why_not(&[m]), Some(ScopeReason::TableFunction));
+        assert_eq!(why_not(&[&m]), Some(ScopeReason::TableFunction));
     }
 
     #[test]
     fn no_main_table_rejected() {
         let mut m = base_model("goods", crate::model::BodyKind::Select);
         m.main_table = None;
-        assert!(why_not(&[m]).is_some());
+        assert!(why_not(&[&m]).is_some());
     }
 
     #[test]

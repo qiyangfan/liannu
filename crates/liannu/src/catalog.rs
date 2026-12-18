@@ -162,11 +162,17 @@ impl Catalog {
             return Err(InputError::new("catalog.schemas must not be empty"));
         }
         let mut seen = std::collections::BTreeSet::new();
+        let table_mode = self.identity_mode();
+        let column_mode = self.column_identity_mode();
         for schema in &self.schemas {
             if schema.name.trim().is_empty() {
                 return Err(InputError::new("catalog.schemas[] contains an empty name"));
             }
-            if !seen.insert(schema.name.to_ascii_lowercase()) {
+            if !seen.insert(crate::dialect::pack::identifier_key(
+                &schema.name,
+                true,
+                table_mode,
+            )) {
                 return Err(InputError::new(format!(
                     "catalog.schemas contains duplicate name \"{}\"",
                     schema.name
@@ -182,7 +188,11 @@ impl Catalog {
                         schema.name
                     )));
                 }
-                if !tables_seen.insert(table.name.to_ascii_lowercase()) {
+                if !tables_seen.insert(crate::dialect::pack::identifier_key(
+                    &table.name,
+                    true,
+                    table_mode,
+                )) {
                     return Err(InputError::new(format!(
                         "catalog.schemas[{}].tables contains duplicate name \"{}\"",
                         schema.name, table.name
@@ -196,7 +206,11 @@ impl Catalog {
                             schema.name, table.name
                         )));
                     }
-                    if !columns_seen.insert(column.name.to_ascii_lowercase()) {
+                    if !columns_seen.insert(crate::dialect::pack::identifier_key(
+                        &column.name,
+                        true,
+                        column_mode,
+                    )) {
                         return Err(InputError::new(format!(
                             "catalog.schemas[{}].tables[{}] contains duplicate column \"{}\"",
                             schema.name, table.name, column.name
@@ -213,7 +227,11 @@ impl Catalog {
                             schema.name, table.name
                         )));
                     }
-                    if !indexes_seen.insert(index.name.to_ascii_lowercase()) {
+                    if !indexes_seen.insert(crate::dialect::pack::identifier_key(
+                        &index.name,
+                        true,
+                        table_mode,
+                    )) {
                         return Err(InputError::new(format!(
                             "catalog.schemas[{}].tables[{}] contains duplicate index name \"{}\"",
                             schema.name, table.name, index.name
@@ -255,21 +273,30 @@ impl Catalog {
         if merged.search_path.is_empty() {
             merged.search_path = other.search_path.clone();
         }
+        let table_mode = merged.identity_mode();
         for oschema in other.schemas {
             // 同名判定与 find_table 同口径：折叠键（评审发现 C-P3-1）
-            match merged
-                .schemas
-                .iter_mut()
-                .find(|s| Self::schema_key(&s.name) == Self::schema_key(&oschema.name))
-            {
+            match merged.schemas.iter_mut().find(|s| {
+                crate::dialect::pack::identifier_matches(
+                    &s.name,
+                    true,
+                    &oschema.name,
+                    true,
+                    table_mode,
+                )
+            }) {
                 Some(schema) => {
                     schema.complete = schema.complete && oschema.complete;
                     for otable in oschema.tables {
-                        match schema
-                            .tables
-                            .iter_mut()
-                            .find(|t| t.name.eq_ignore_ascii_case(&otable.name))
-                        {
+                        match schema.tables.iter_mut().find(|t| {
+                            crate::dialect::pack::identifier_matches(
+                                &t.name,
+                                true,
+                                &otable.name,
+                                true,
+                                table_mode,
+                            )
+                        }) {
                             Some(table) => {
                                 // 后加入的覆盖：整表替换，但完整标记取与
                                 table.complete = table.complete && otable.complete;
@@ -292,11 +319,15 @@ impl Catalog {
                                 table.indexes_complete =
                                     table.indexes_complete && otable.indexes_complete;
                                 for oindex in otable.indexes {
-                                    match table
-                                        .indexes
-                                        .iter_mut()
-                                        .find(|i| i.name.eq_ignore_ascii_case(&oindex.name))
-                                    {
+                                    match table.indexes.iter_mut().find(|i| {
+                                        crate::dialect::pack::identifier_matches(
+                                            &i.name,
+                                            true,
+                                            &oindex.name,
+                                            true,
+                                            table_mode,
+                                        )
+                                    }) {
                                         Some(index) => *index = oindex,
                                         None => table.indexes.push(oindex),
                                     }
@@ -318,21 +349,63 @@ impl Catalog {
         format!("blake3:{}", blake3::hash(text.as_bytes()).to_hex())
     }
 
-    /// 归一化的 schema 名键（折叠小写；调用方按方言语义决定是否已折）。
-    fn schema_key(name: &str) -> String {
-        name.to_ascii_lowercase()
+    /// 目录内部对象身份的表类口径；未知方言沿用既有 ASCII 小写兜底。
+    fn identity_mode(&self) -> crate::dialect::pack::MatchMode {
+        match self
+            .dialect
+            .as_deref()
+            .and_then(crate::dialect::Dialect::from_name)
+        {
+            Some(dialect) => dialect
+                .pack()
+                .identifier_matching
+                .with_policy_stricter(self.case_sensitive)
+                .table_mode(),
+            None => crate::dialect::pack::FOLD_LOWER_FOLD,
+        }
+    }
+
+    /// 目录列身份的列类口径；BigQuery 等列类语义与表类不同。
+    fn column_identity_mode(&self) -> crate::dialect::pack::MatchMode {
+        match self
+            .dialect
+            .as_deref()
+            .and_then(crate::dialect::Dialect::from_name)
+        {
+            Some(dialect) => dialect
+                .pack()
+                .identifier_matching
+                .with_policy_stricter(self.case_sensitive)
+                .column_mode(),
+            None => crate::dialect::pack::FOLD_LOWER_FOLD,
+        }
     }
 
     /// 找表：带 schema 限定名在指定 schema 找；未限定名按搜索路径（缺省 default_schema）。
+    /// 引用侧（schema/table）各带引号标记，匹配走方言包共享入口
+    /// `identifier_matches`（023 D3）；`mode` 只用于目录对象，并已合成
+    /// `case_sensitive` 策略。目录登记名是数据库 canonical 名，定义侧按原文参与比较。
+    /// **Rust API 签名破坏**（023/ADR-0088，并入未发布 3.0.0）：旧签名
+    /// `find_table(schema: Option<&str>, table: &str)` 无引号感知，一行式迁移——
+    /// `find_table(schema.map(|s| (s, false)), (table, quoted), mode)`。
     /// 返回 None 表示「所在 schema 完整且没有该表」；Some(schema_not_complete) 表示
     /// 「schema 不完整，不能判不存在」——两者由调用方区分。
-    pub fn find_table(&self, schema: Option<&str>, table: &str) -> TableLookup {
-        let table_folded = table.to_ascii_lowercase();
+    pub fn find_table(
+        &self,
+        schema: Option<(&str, bool)>,
+        table: (&str, bool),
+        mode: crate::dialect::pack::MatchMode,
+    ) -> TableLookup {
+        let (table_name, table_quoted) = table;
         let candidates: Vec<&Schema> = match schema {
-            Some(s) => self
+            Some((s, s_quoted)) => self
                 .schemas
                 .iter()
-                .filter(|sc| Self::schema_key(&sc.name) == Self::schema_key(s))
+                .filter(|sc| {
+                    // 登记名（schema/表）是数据库 canonical 名，定义侧按原文参与
+                    // 比较；引用侧按其自身引号形态归一（023 逐侧归一）
+                    crate::dialect::pack::identifier_matches(&sc.name, true, s, s_quoted, mode)
+                })
                 .collect(),
             None => {
                 let mut path: Vec<String> = self.search_path.clone();
@@ -344,8 +417,15 @@ impl Catalog {
                 self.schemas
                     .iter()
                     .filter(|sc| {
-                        path.iter()
-                            .any(|p| Self::schema_key(p) == Self::schema_key(&sc.name))
+                        path.iter().any(|path_schema| {
+                            crate::dialect::pack::identifier_matches(
+                                &sc.name,
+                                false,
+                                path_schema,
+                                false,
+                                mode,
+                            )
+                        })
                     })
                     .collect()
             }
@@ -358,11 +438,16 @@ impl Catalog {
             if !sc.complete {
                 return TableLookup::Incomplete;
             }
-            if let Some(t) = sc
-                .tables
-                .iter()
-                .find(|t| t.name.to_ascii_lowercase() == table_folded)
-            {
+            if let Some(t) = sc.tables.iter().find(|t| {
+                // 目录登记名按原文（canonical）参与比较，见上（023 逐侧归一）
+                crate::dialect::pack::identifier_matches(
+                    &t.name,
+                    true,
+                    table_name,
+                    table_quoted,
+                    mode,
+                )
+            }) {
                 return TableLookup::Found(sc.name.clone(), t.clone());
             }
         }
@@ -392,22 +477,27 @@ pub fn to_canonical_json(catalog: &Catalog) -> String {
 /// 随 004 的规则框架扩展（表选项与索引可见性方言差异大）。
 pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
     use sqlparser::ast::{CharacterLength, ColumnOption, DataType, Statement, TableConstraint};
-    let parsed = sqlparser::parser::Parser::parse_sql(
-        crate::parse::parser_for(crate::dialect::Dialect::from_name(dialect)?),
-        sql,
-    )
-    .ok()?;
+    let dialect = crate::dialect::Dialect::from_name(dialect)?;
+    let identifier_matching = dialect.pack().identifier_matching;
+    let table_mode = identifier_matching.table_mode();
+    let column_mode = identifier_matching.column_mode();
+    let parsed =
+        sqlparser::parser::Parser::parse_sql(crate::parse::parser_for(dialect), sql).ok()?;
     let mut tables: Vec<Table> = Vec::new();
     for stmt in &parsed {
         if let Statement::CreateTable(create) = stmt {
             let name = crate::adapt::object_name_parts(&create.name)
                 .last()
-                .map(|i| i.text.clone())
+                .map(|i| crate::dialect::pack::identifier_key(&i.text, i.quoted, table_mode))
                 .unwrap_or_default();
             let mut columns: Vec<Column> = Vec::new();
             let mut primary_key: Option<Vec<String>> = None;
             for column_def in &create.columns {
-                let col_name = column_def.name.value.clone();
+                let col_name = crate::dialect::pack::identifier_key(
+                    &column_def.name.value,
+                    column_def.name.quote_style.is_some(),
+                    column_mode,
+                );
                 let mut nullable = true;
                 let mut is_pk = false;
                 let mut comment = None;
@@ -452,7 +542,7 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
             }
             for constraint in &create.constraints {
                 if let TableConstraint::PrimaryKey(pk) = constraint {
-                    let cols = index_column_names(&pk.columns);
+                    let cols = index_column_names(&pk.columns, column_mode);
                     if !cols.is_empty() {
                         primary_key = Some(cols);
                     }
@@ -468,11 +558,13 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
                     TableConstraint::Unique(u) => (
                         u.name.as_ref().or(u.index_name.as_ref()),
                         true,
-                        index_key_parts(&u.columns),
+                        index_key_parts(&u.columns, column_mode),
                     ),
-                    TableConstraint::Index(i) => {
-                        (i.name.as_ref(), false, index_key_parts(&i.columns))
-                    }
+                    TableConstraint::Index(i) => (
+                        i.name.as_ref(),
+                        false,
+                        index_key_parts(&i.columns, column_mode),
+                    ),
                     _ => (None, false, Vec::new()),
                 };
                 if cols.is_empty() {
@@ -483,7 +575,11 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
                     .iter()
                     .any(|p| matches!(p, IndexKeyPart::Expression { .. }));
                 let name = match index_name {
-                    Some(n) => n.value.clone(),
+                    Some(n) => crate::dialect::pack::identifier_key(
+                        &n.value,
+                        n.quote_style.is_some(),
+                        table_mode,
+                    ),
                     None => cols
                         .iter()
                         .map(|p| p.column_name().unwrap_or("expr").to_string())
@@ -520,13 +616,13 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
             Statement::CreateIndex(create) => Some(
                 crate::adapt::object_name_parts(&create.table_name)
                     .last()
-                    .map(|i| i.text.clone())
+                    .map(|i| crate::dialect::pack::identifier_key(&i.text, i.quoted, table_mode))
                     .unwrap_or_default(),
             ),
             Statement::AlterTable(alter) => Some(
                 crate::adapt::object_name_parts(&alter.name)
                     .last()
-                    .map(|i| i.text.clone())
+                    .map(|i| crate::dialect::pack::identifier_key(&i.text, i.quoted, table_mode))
                     .unwrap_or_default(),
             ),
             Statement::Drop { names, .. } => names.first().map(|n| {
@@ -538,10 +634,9 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
             _ => None,
         };
         if let Some(target) = affected {
-            if let Some(table) = tables
-                .iter_mut()
-                .find(|t| t.name.eq_ignore_ascii_case(&target))
-            {
+            if let Some(table) = tables.iter_mut().find(|t| {
+                crate::dialect::pack::identifier_matches(&t.name, true, &target, true, table_mode)
+            }) {
                 table.indexes_complete = false;
             }
         }
@@ -564,12 +659,19 @@ pub fn build_from_ddl(sql: &str, dialect: &str) -> Option<Catalog> {
 }
 
 /// 索引列清单 → key parts：普通列记名与前缀；表达式记原文（完整性由调用方降级）。
-fn index_key_parts(columns: &[sqlparser::ast::IndexColumn]) -> Vec<IndexKeyPart> {
+fn index_key_parts(
+    columns: &[sqlparser::ast::IndexColumn],
+    column_mode: crate::dialect::pack::MatchMode,
+) -> Vec<IndexKeyPart> {
     columns
         .iter()
         .map(|c| match &c.column.expr {
             sqlparser::ast::Expr::Identifier(id) => IndexKeyPart::Column {
-                name: id.value.clone(),
+                name: crate::dialect::pack::identifier_key(
+                    &id.value,
+                    id.quote_style.is_some(),
+                    column_mode,
+                ),
                 prefix: None,
             },
             other => IndexKeyPart::Expression {
@@ -580,11 +682,18 @@ fn index_key_parts(columns: &[sqlparser::ast::IndexColumn]) -> Vec<IndexKeyPart>
 }
 
 /// 主键列名（表达式主键记空串，由调用方判空丢弃）。
-fn index_column_names(columns: &[sqlparser::ast::IndexColumn]) -> Vec<String> {
+fn index_column_names(
+    columns: &[sqlparser::ast::IndexColumn],
+    column_mode: crate::dialect::pack::MatchMode,
+) -> Vec<String> {
     columns
         .iter()
         .map(|c| match &c.column.expr {
-            sqlparser::ast::Expr::Identifier(id) => id.value.clone(),
+            sqlparser::ast::Expr::Identifier(id) => crate::dialect::pack::identifier_key(
+                &id.value,
+                id.quote_style.is_some(),
+                column_mode,
+            ),
             _ => String::new(),
         })
         .collect()
@@ -821,5 +930,66 @@ mod tests {
         .expect("catalog built");
         let table = &catalog.schemas[0].tables[0];
         assert!(!table.indexes_complete);
+    }
+
+    /// 023：DDL 登记名按方言规则先落成数据库 canonical 名；引号形态保留原文。
+    #[test]
+    fn ddl_registration_uses_dialect_canonical_names() {
+        let postgres =
+            build_from_ddl("CREATE TABLE Foo (Bar INT)", "postgres").expect("postgres catalog");
+        assert_eq!(postgres.schemas[0].tables[0].name, "foo");
+        assert_eq!(postgres.schemas[0].tables[0].columns[0].name, "bar");
+
+        let oracle =
+            build_from_ddl("CREATE TABLE Foo (Bar INT)", "oracle").expect("oracle catalog");
+        assert_eq!(oracle.schemas[0].tables[0].name, "FOO");
+        assert_eq!(oracle.schemas[0].tables[0].columns[0].name, "BAR");
+
+        let clickhouse = build_from_ddl("CREATE TABLE Foo (Bar String)", "clickhouse")
+            .expect("clickhouse catalog");
+        assert_eq!(clickhouse.schemas[0].tables[0].name, "Foo");
+        assert_eq!(clickhouse.schemas[0].tables[0].columns[0].name, "Bar");
+    }
+
+    /// 023：精确方言允许 canonical 拼写不同但同折叠拼写的对象共存；合并不得
+    /// 再按 ASCII 小写把两个合法身份压成一个。
+    #[test]
+    fn postgres_canonical_identity_survives_validation_and_merge() {
+        let json = r#"{
+            "version": 1,
+            "dialect": "postgres",
+            "default_schema": "public",
+            "schemas": [{
+                "name": "public",
+                "complete": true,
+                "tables": [{
+                    "name": "Foo",
+                    "complete": true,
+                    "columns": [{"name": "id", "type": "integer"}]
+                }, {
+                    "name": "foo",
+                    "complete": true,
+                    "columns": [{"name": "id", "type": "text"}]
+                }]
+            }]
+        }"#;
+        let catalog = Catalog::from_json(json).expect("canonical names are distinct");
+        let mode = crate::dialect::Dialect::Postgres
+            .pack()
+            .identifier_matching
+            .with_policy_stricter(catalog.case_sensitive)
+            .table_mode();
+        assert!(matches!(
+            catalog.find_table(Some(("public", false)), ("Foo", true), mode),
+            TableLookup::Found(_, _)
+        ));
+        assert!(matches!(
+            catalog.find_table(Some(("public", false)), ("foo", true), mode),
+            TableLookup::Found(_, _)
+        ));
+
+        let other = Catalog::from_json(json).expect("shard");
+        let merged = catalog.merge(other);
+        assert_eq!(merged.schemas[0].tables.len(), 2);
     }
 }

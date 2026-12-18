@@ -24,6 +24,139 @@
     "policy"
   ],
   "$defs": {
+    "ColumnActionDoc": {
+      "description": "列级规则的动作（006）：拒绝、脱敏（五种模板）、不返回。",
+      "oneOf": [
+        {
+          "description": "拒绝：该列出现在语句任何位置都拦截。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "deny"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "脱敏：输出表达式里的引用替换成模板生成的脱敏表达式；\n出现在输出之外（谓词、分组、排序等）即拦截（MASKED_IN_PREDICATE）。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mask"
+            },
+            "template": {
+              "$ref": "#/$defs/MaskTemplateDoc"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "template"
+          ]
+        },
+        {
+          "description": "不返回：星号展开里剔除；显式引用即拦截。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "omit"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "ColumnRuleDoc": {
+      "description": "列级规则（006）：选列方式 × 动作。动作是自带 \"kind\" tag 的嵌套对象\n（不用 flatten：flatten 与 deny_unknown_fields、内嵌 tag 组合是 serde 的\n已知坑，嵌套一层换确定行为）。",
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "动作：拒绝 / 脱敏 / 不返回。",
+          "$ref": "#/$defs/ColumnActionDoc"
+        },
+        "select": {
+          "description": "选列：目录标签 / 列名通配 / 表 + 列名。",
+          "$ref": "#/$defs/ColumnSelectorDoc"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "select",
+        "action"
+      ]
+    },
+    "ColumnSelectorDoc": {
+      "description": "列级规则的选列方式（006）：按目录标签、列名通配（`*` 恰一个）或「表 + 列名」。",
+      "oneOf": [
+        {
+          "description": "目录里带该标签的列（标签按 ASCII 折叠比较）。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "tag"
+            },
+            "tag": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "description": "列名通配：`*` 为通配符（恰一个，如 `*_phone`）；不含 `*` 时按列名精确匹配。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "column_pattern"
+            },
+            "pattern": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "pattern"
+          ]
+        },
+        {
+          "description": "「表 + 列名」：表按目录口径（含策略 case_sensitive）匹配，列按目录列名。",
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "table_column"
+            },
+            "table": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "table",
+            "column"
+          ]
+        }
+      ]
+    },
     "FunctionMode": {
       "description": "函数判定模式（策略选项 `function_mode`；默认拒绝模式，沿用 001 语义）。",
       "oneOf": [
@@ -36,6 +169,97 @@
           "description": "严格模式（白名单）：只放行 `pure` 函数；`nondeterministic` 由策略开关决定\n（默认不放行）；调用方在策略里明确允许的函数放行（按名、按前缀）。",
           "type": "string",
           "const": "strict"
+        }
+      ]
+    },
+    "MaskTemplateDoc": {
+      "description": "脱敏模板五种（006）：产物只允许使用方言登记为纯粹的函数。",
+      "oneOf": [
+        {
+          "description": "全部遮盖：定长星号文本。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "redact_all"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "保留首尾：保留前 prefix 与后 suffix 个字符，中间遮盖。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "keep_edges"
+            },
+            "prefix": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "suffix": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "prefix",
+            "suffix"
+          ]
+        },
+        {
+          "description": "固定值：替换为给定文本字面量。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "fixed_value"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "哈希：方言登记为纯粹的摘要函数。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "hash"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "邮箱：本地段遮盖、域名保留。",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "email"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
         }
       ]
     },
@@ -67,6 +291,14 @@
             "type": "string"
           }
         },
+        "column_rules": {
+          "description": "列级规则（006）：按目录标签、列名通配或「表 + 列名」选列，\n动作为拒绝 / 脱敏 / 不返回。缺省为空＝无列级规则（判定入口不受影响）。",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ColumnRuleDoc"
+          }
+        },
         "forbidden_functions": {
           "type": "array",
           "default": [],
@@ -78,6 +310,22 @@
           "description": "函数判定模式（002 D3）：缺省 deny（001 语义）；strict 为白名单。",
           "$ref": "#/$defs/FunctionMode",
           "default": "deny"
+        },
+        "max_complexity": {
+          "description": "复杂度评分上限（006 任务 4.4）：003 的评分超过上限即拦截，不改写查询。\n缺省 None＝不限。",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_in_values": {
+          "description": "单条语句 IN 列表长度上限（006 任务 4.4，取 003 指标的 max_in_list_length）。\n缺省 None＝不限。",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
         },
         "reserved_schemas": {
           "type": "array",

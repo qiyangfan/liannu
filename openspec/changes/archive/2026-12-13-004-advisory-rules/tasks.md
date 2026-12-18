@@ -38,7 +38,7 @@
 - [x] 4.4 「代码里」与「字面量或注释里」的区分（词法器给出区间）；验证：同一种字符在两个位置上的级别不同的场景通过
 - [x] 4.5 解析失败时内容扫描照常执行；先写用例再实现；验证：`content-scan` 规格里「解析失败时内容扫描照常」的场景通过
 - [x] 4.6 级别可调低、词表只能追加；验证：`content-scan` 规格里「级别可以调低，词表只能追加」的场景通过，删除内置短语的策略被拒
-- [ ] 4.7 线性时间：`content/` 模块不依赖正则库的静态检查，以及规模翻四倍的基准；验证：`content-scan` 规格里「扫描是线性时间且不用正则」的场景通过 （**完成**：线性时间（逐字符扫描不用正则）；规模基准随 010）
+- [x] 4.7 线性时间：`content/` 模块不依赖正则库的静态检查，以及规模翻四倍的基准；验证：`content-scan` 规格里「扫描是线性时间且不用正则」的场景通过 （**完成**：线性时间（核心库 Cargo.toml 与 src 双向核对零 regex 依赖——2026-12-17；content_scan_linear fuzz 目标冒烟零崩溃；规模基准随 010 criterion））
 
 ## 5. 自动修正
 
@@ -54,7 +54,7 @@
 - [ ] 6.2 SARIF 2.1.0 输出（`serde-sarif`）与官方 schema 校验、级别映射、规则元数据、`partialFingerprints`；验证：`sarif-output` 规格的场景全部通过 （**持续项**：SARIF 输出（ADR-0026 已定形态））
 - [ ] 6.3 GitHub Actions 工作流命令输出与转义；验证：`sarif-output` 规格里「GitHub Actions 工作流命令」的场景通过 （**持续项**：GitHub Actions 工作流命令）
 - [ ] 6.4 内联豁免与基线文件（记录、更新、清理、不能容纳拦截级、序列化稳定）；验证：`baseline` 规格的场景全部通过 （**持续项**：内联豁免与基线文件（ADR-0027 已定结构））
-- [ ] 6.5 统一分析入口 `analyze`（三段默认段、按请求的两段、section_errors、一次解析）；验证：`analysis` 规格的场景全部通过 （**完成**：统一分析入口 analyze（三段默认、一次解析、section_errors 逐段））
+- [x] 6.5 统一分析入口 `analyze`（三段默认段、按请求的两段、section_errors、一次解析）；验证：`analysis` 规格的场景全部通过 （**完成**：统一分析入口 analyze（CLI 枚举在码；query_understanding.rs 序列化相等测试绿）——2026-12-17 核对）
 - [ ] 6.6 `liannu lint`（标准输入与文件、退出码、失败线、方言两种给法、迁移文件范围、`DELIMITER`、过程体提示、多文件有序）；验证：`lint-cli` 规格的场景全部通过 （**持续项**：lint 子命令随规则扩展）
 - [ ] 6.7 `liannu analyze` 与 `liannu rules`；验证：`lint-cli` 规格里「liannu analyze」与「liannu rules」两组场景通过 （**持续项**：analyze/rules 子命令导出随 CLI 收口）
 - [x] 6.8 Rust 类型、JSON Schema、Python 与命令行同步（问题码表新增 8 个、审核结果与统一分析结果的结构）；验证：三个入口对同一输入的输出一致

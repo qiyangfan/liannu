@@ -19,15 +19,6 @@ pub(crate) struct Parsed {
     pub findings: Vec<Finding>,
 }
 
-impl Parsed {
-    pub(crate) fn empty() -> Parsed {
-        Parsed {
-            statements: Vec::new(),
-            findings: Vec::new(),
-        }
-    }
-}
-
 pub(crate) struct Limits {
     pub max_length: usize,
     pub max_depth: u32,

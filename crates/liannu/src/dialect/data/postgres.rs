@@ -2,7 +2,9 @@
 //!
 //! 认证档默认清单逐条对照官方文档核实，复核记录见 docs/dialect-defaults-review.md。
 
-use crate::dialect::pack::{Defaults, DialectPack, LexProfile, NameCase};
+use crate::dialect::pack::{
+    Defaults, DialectPack, IdentifierMatching, LexProfile, NameCase, FOLD_LOWER_EXACT,
+};
 use crate::dialect::{Dialect, Tier};
 
 pub static PACK: DialectPack = DialectPack {
@@ -20,6 +22,11 @@ pub static PACK: DialectPack = DialectPack {
         oracle_q_quote: false,
     },
     name_case: NameCase::FoldUnquoted,
+    // 标识符匹配语义（023 D1）：PostgreSQL：未引号折小写、引号精确（官方 Lexical Structure，023 research.md）
+    identifier_matching: IdentifierMatching {
+        table: FOLD_LOWER_EXACT,
+        column: FOLD_LOWER_EXACT,
+    },
     ident_quote: '"',
     placeholders: &[":name", "$1"],
     defaults: Defaults {

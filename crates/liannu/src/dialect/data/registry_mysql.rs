@@ -155,6 +155,21 @@ pub static REGISTRY: Registry = Registry {
             source: "docs:dev.mysql.com/doc/refman/8.0/en/builtins.html",
         },
         FunctionEntry {
+            name: "locate",
+            category: FunctionCategory::Pure,
+            source: "docs:dev.mysql.com/doc/refman/8.0/en/string-functions.html",
+        },
+        FunctionEntry {
+            name: "instr",
+            category: FunctionCategory::Pure,
+            source: "docs:dev.mysql.com/doc/refman/8.0/en/string-functions.html",
+        },
+        FunctionEntry {
+            name: "substring_index",
+            category: FunctionCategory::Pure,
+            source: "docs:dev.mysql.com/doc/refman/8.0/en/string-functions.html",
+        },
+        FunctionEntry {
             name: "trim",
             category: FunctionCategory::Pure,
             source: "docs:dev.mysql.com/doc/refman/8.0/en/builtins.html",

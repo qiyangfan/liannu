@@ -18,9 +18,13 @@ use crate::model::{
 /// 规则求值上下文：同一次分析里已备好的输入，规则不再各自解析。
 pub(crate) struct PerfContext<'a> {
     pub dialect: Dialect,
-    pub statements: &'a [StatementModel],
+    pub statements: &'a [&'a StatementModel],
     /// 目录（依赖目录的规则在 run_advisories 入口已把 None 筛成 skipped）。
     pub catalog: Option<&'a Catalog>,
+    /// 表类匹配口径（023 D2：方言事实 + 目录策略合成；目录取表与语义校验同口径）。
+    pub table_mode: crate::dialect::pack::MatchMode,
+    /// 列类匹配口径（023 D1：BigQuery 等方言列语义与表类分离）。
+    pub column_mode: crate::dialect::pack::MatchMode,
     pub options: &'a AdvisoryOptions,
     pub profile: &'a crate::profile::Profile,
 }
@@ -131,7 +135,7 @@ fn skip_once(skipped: &mut Vec<SkippedRule>, rule: &'static str, missing: &'stat
 }
 
 /// WHERE / HAVING / ON / 写语句 WHERE 的统一谓词遍历。
-fn each_predicate(statements: &[StatementModel], mut f: impl FnMut(usize, &Predicate)) {
+fn each_predicate(statements: &[&StatementModel], mut f: impl FnMut(usize, &Predicate)) {
     for (i, stmt) in statements.iter().enumerate() {
         for node in &stmt.queries {
             if let Some(shape) = &node.shape {
@@ -152,34 +156,52 @@ fn each_predicate(statements: &[StatementModel], mut f: impl FnMut(usize, &Predi
 
 /// 限定词（别名/表名）→ 目录表名。None 限定词只在单表块里归属；
 /// 归属不了的形态不猜（设计 D2/D5）。
-fn resolve_table<'a>(shape: &'a SelectShape, qualifier: Option<&str>) -> Option<&'a str> {
+fn resolve_table<'a>(
+    shape: &'a SelectShape,
+    qualifier: Option<&str>,
+    mode: crate::dialect::pack::MatchMode,
+) -> Option<(&'a str, bool)> {
     match qualifier {
-        Some(q) => {
-            let folded = q.to_lowercase();
-            shape
-                .from_items
-                .iter()
-                .find(|item| {
-                    item.alias
+        Some(q) => shape
+            .from_items
+            .iter()
+            .find(|item| {
+                item.alias
+                    .as_ref()
+                    .zip(Some(item.alias_quoted))
+                    .is_some_and(|(alias, quoted)| {
+                        crate::dialect::pack::identifier_matches(alias, quoted, q, false, mode)
+                    })
+                    || item
+                        .table
                         .as_ref()
-                        .map(|a| a.to_lowercase() == folded)
-                        .unwrap_or(false)
-                        || item
-                            .table
-                            .as_ref()
-                            .map(|t| t.to_lowercase() == folded)
-                            .unwrap_or(false)
-                })
-                .and_then(|item| item.table.as_deref())
-        }
-        None if shape.from_items.len() == 1 => shape.from_items[0].table.as_deref(),
+                        .zip(Some(item.table_quoted))
+                        .is_some_and(|(table, quoted)| {
+                            crate::dialect::pack::identifier_matches(table, quoted, q, false, mode)
+                        })
+            })
+            .and_then(|item| {
+                item.table
+                    .as_deref()
+                    .map(|table| (table, item.table_quoted))
+            }),
+        None if shape.from_items.len() == 1 => shape.from_items[0]
+            .table
+            .as_deref()
+            .map(|table| (table, shape.from_items[0].table_quoted)),
         None => None,
     }
 }
 
 /// 目录取表；schema 段不参与（模型未保留 schema 归属，搜索路径接管）。
-fn lookup_table(catalog: &Catalog, name: &str) -> TableLookup {
-    catalog.find_table(None, name)
+/// 引用侧引号信息模型未保留，按未引号参与匹配（023 口径）。
+fn lookup_table(
+    catalog: &Catalog,
+    name: &str,
+    name_quoted: bool,
+    mode: crate::dialect::pack::MatchMode,
+) -> TableLookup {
+    catalog.find_table(None, (name, name_quoted), mode)
 }
 
 /// 列类型 → 类型族（未知 None；json 等没有核实比较语义的家族不猜）。
@@ -219,20 +241,20 @@ fn literal_family(value: &LiteralValue) -> Option<&'static str> {
 /// 都算列信息不完整——把未知当未知，不当作没有（017 D5）。
 fn complete_column_type(
     catalog: &Catalog,
+    table_mode: crate::dialect::pack::MatchMode,
+    column_mode: crate::dialect::pack::MatchMode,
     table_name: &str,
+    table_quoted: bool,
     column: &str,
 ) -> Result<String, &'static str> {
-    match lookup_table(catalog, table_name) {
+    match lookup_table(catalog, table_name, table_quoted, table_mode) {
         TableLookup::Found(_, table) => {
             if !table.complete {
                 return Err(MISSING_COLUMNS);
             }
-            let folded = column.to_lowercase();
-            match table
-                .columns
-                .iter()
-                .find(|c| c.name.to_lowercase() == folded)
-            {
+            match table.columns.iter().find(|c| {
+                crate::dialect::pack::identifier_matches(&c.name, true, column, false, column_mode)
+            }) {
                 Some(col) => col.r#type.clone().ok_or(MISSING_COLUMNS),
                 None => Err(MISSING_COLUMNS),
             }
@@ -243,17 +265,20 @@ fn complete_column_type(
 
 /// 完整索引清单里有没有「前导列」命中的索引（折叠比较；表达式 key part
 /// 不参与匹配——方法与形态未知时不当作可用证据）。
-fn leading_index_on(table: &crate::catalog::Table, column: &str) -> bool {
+fn leading_index_on(
+    table: &crate::catalog::Table,
+    column: &str,
+    column_mode: crate::dialect::pack::MatchMode,
+) -> bool {
     if !table.indexes_complete {
         return true; // 完整性没声明：不当作缺失（调用方先检查 indexes_complete）
     }
-    let folded = column.to_lowercase();
     table.indexes.iter().any(|index| {
         index
             .key_parts
             .first()
             .and_then(|p| p.column_name())
-            .map(|n| n.to_lowercase() == folded)
+            .map(|n| crate::dialect::pack::identifier_matches(n, true, column, false, column_mode))
             .unwrap_or(false)
     })
 }
@@ -489,17 +514,24 @@ fn rule_008(
         // 归属：限定词 → FROM 项；无限定词只在单表块归属
         let shape = find_shape(statements, i);
         let Some(shape) = shape else { return };
-        let Some(table_name) = resolve_table(shape, column) else {
+        let Some(table_name) = resolve_table(shape, column, ctx.table_mode) else {
             return;
         };
-        match complete_column_type(catalog, table_name, literal.0) {
+        match complete_column_type(
+            catalog,
+            ctx.table_mode,
+            ctx.column_mode,
+            table_name.0,
+            table_name.1,
+            literal.0,
+        ) {
             Ok(type_text) => {
                 if let Some(column_family) = type_family(&type_text) {
                     if column_family != family {
                         let mut params = crate::report::Params::new();
                         params.insert(
                             "column".to_string(),
-                            format!("{table_name}.{}", literal.0).into(),
+                            format!("{}.{}", table_name.0, literal.0).into(),
                         );
                         params.insert("column_type".to_string(), type_text.into());
                         params.insert("column_family".to_string(), column_family.into());
@@ -511,7 +543,8 @@ fn rule_008(
                             i,
                             p.span,
                             format!(
-                                "Column \"{table_name}.{}\" has type family {column_family}; the comparison uses a {family} literal and the database may apply an implicit conversion.",
+                                "Column \"{}.{}\" has type family {column_family}; the comparison uses a {family} literal and the database may apply an implicit conversion.",
+                                table_name.0,
                                 literal.0
                             ),
                             params,
@@ -530,7 +563,7 @@ fn rule_008(
 
 /// 找到谓词所在语句的根 SELECT 形态（列归属用根块；嵌套块的谓词按各自块
 /// 逐块尝试）。
-fn find_shape(statements: &[StatementModel], index: usize) -> Option<&SelectShape> {
+fn find_shape<'a>(statements: &[&'a StatementModel], index: usize) -> Option<&'a SelectShape> {
     statements
         .get(index)?
         .queries
@@ -773,10 +806,14 @@ fn rule_016(
         }) {
             continue;
         }
-        let Some(table_name) = shape.from_items[0].table.as_deref() else {
+        let Some((table_name, table_quoted)) = shape.from_items[0]
+            .table
+            .as_deref()
+            .map(|table| (table, shape.from_items[0].table_quoted))
+        else {
             continue;
         };
-        let found = match lookup_table(catalog, table_name) {
+        let found = match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
             TableLookup::Found(_, table) => table,
             _ => {
                 skip_once(skipped, "PERF.016", MISSING_COLUMNS);
@@ -792,27 +829,69 @@ fn rule_016(
             skip_once(skipped, "PERF.016", MISSING_COLUMNS);
             continue;
         };
-        // 投影列集合（折叠；限定词必须指向本表别名或省略）
-        let alias = shape.from_items[0].alias.as_ref().map(|a| a.to_lowercase());
-        let projected: Vec<String> = shape
+        // 投影列集合（按列类方言事实；限定词必须指向本表别名或表名）
+        let from_item = &shape.from_items[0];
+        let qualifier_matches_scope = |qualifier: &str| {
+            from_item
+                .alias
+                .as_ref()
+                .zip(Some(from_item.alias_quoted))
+                .is_some_and(|(alias, quoted)| {
+                    crate::dialect::pack::identifier_matches(
+                        alias,
+                        quoted,
+                        qualifier,
+                        false,
+                        ctx.table_mode,
+                    )
+                })
+                || from_item
+                    .table
+                    .as_ref()
+                    .zip(Some(from_item.table_quoted))
+                    .is_some_and(|(table, quoted)| {
+                        crate::dialect::pack::identifier_matches(
+                            table,
+                            quoted,
+                            qualifier,
+                            false,
+                            ctx.table_mode,
+                        )
+                    })
+        };
+        let projected: Vec<(&str, bool)> = shape
             .projection
             .iter()
             .filter_map(|item| match &item.kind {
-                ProjectionKind::Column { table, name } => {
+                ProjectionKind::Column {
+                    table,
+                    name,
+                    name_quoted,
+                } => {
                     let matches_scope = table
                         .as_ref()
-                        .map(|t| Some(t.to_lowercase()) == alias)
+                        .map(|qualifier| qualifier_matches_scope(qualifier))
                         .unwrap_or(true);
-                    matches_scope.then(|| name.to_lowercase())
+                    matches_scope.then_some((name.as_str(), *name_quoted))
                 }
-                ProjectionKind::Wildcard { .. } => Some("*".to_string()),
+                ProjectionKind::Wildcard { .. } => Some(("*", false)),
                 _ => None,
             })
             .collect();
-        if projected.contains(&"*".to_string()) {
+        if projected.contains(&("*", false)) {
             continue; // 星号投影看不出列集合：不猜
         }
-        let covers_pk = pk.iter().all(|c| projected.contains(&c.to_lowercase()));
+        let covers_pk = pk.iter().all(|pk_column| {
+            projected.iter().any(|(column, quoted)| {
+                crate::dialect::pack::identifier_matches(
+                    pk_column,
+                    true,
+                    column,
+                    *quoted,
+                    ctx.column_mode,
+                )
+            })
+        });
         if !covers_pk {
             continue;
         }
@@ -887,10 +966,12 @@ fn rule_018(
         let Some(shape) = find_shape(statements, i) else {
             return;
         };
-        let Some(table_name) = resolve_table(shape, qualifier.as_deref()) else {
+        let Some((table_name, table_quoted)) =
+            resolve_table(shape, qualifier.as_deref(), ctx.table_mode)
+        else {
             return;
         };
-        let table = match lookup_table(catalog, table_name) {
+        let table = match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
             TableLookup::Found(_, table) => table,
             _ => {
                 skip_once(skipped, "PERF.018", MISSING_COLUMNS);
@@ -905,7 +986,7 @@ fn rule_018(
             skip_once(skipped, "PERF.018", MISSING_INDEXES);
             return;
         }
-        if leading_index_on(&table, column) {
+        if leading_index_on(&table, column, ctx.column_mode) {
             return;
         }
         let mut params = crate::report::Params::new();
@@ -1078,7 +1159,7 @@ fn rule_023(
     for (i, stmt) in statements.iter().enumerate() {
         for node in &stmt.queries {
             let Some(shape) = &node.shape else { continue };
-            // 查询里作为连接列出现的列（折叠表名, 折叠列名）：
+            // 查询里作为连接列出现的列（目录身份口径）：
             // 外键检查只针对查询中实际作为连接键的列（规格场景：连接键有索引
             // 时不指称缺索引；未被查询触及的外键列不扩大报告面）
             let mut join_columns: Vec<(String, String)> = Vec::new();
@@ -1086,9 +1167,10 @@ fn rule_023(
                 for (left, right) in &join.equijoin {
                     for side in [left, right] {
                         if let Some(qualifier) = side.qualifier.as_deref() {
-                            if let Some(table_name) = resolve_table(shape, Some(qualifier)) {
-                                join_columns
-                                    .push((table_name.to_lowercase(), side.name.to_lowercase()));
+                            if let Some((table_name, _)) =
+                                resolve_table(shape, Some(qualifier), ctx.table_mode)
+                            {
+                                join_columns.push((table_name.to_string(), side.name.clone()));
                             }
                         }
                     }
@@ -1101,16 +1183,19 @@ fn rule_023(
                         let Some(qualifier) = side.qualifier.as_deref() else {
                             continue;
                         };
-                        let Some(table_name) = resolve_table(shape, Some(qualifier)) else {
+                        let Some((table_name, table_quoted)) =
+                            resolve_table(shape, Some(qualifier), ctx.table_mode)
+                        else {
                             continue;
                         };
-                        let table = match lookup_table(catalog, table_name) {
-                            TableLookup::Found(_, table) => table,
-                            _ => {
-                                skip_once(skipped, "PERF.023", MISSING_COLUMNS);
-                                continue;
-                            }
-                        };
+                        let table =
+                            match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
+                                TableLookup::Found(_, table) => table,
+                                _ => {
+                                    skip_once(skipped, "PERF.023", MISSING_COLUMNS);
+                                    continue;
+                                }
+                            };
                         if !table.complete {
                             skip_once(skipped, "PERF.023", MISSING_COLUMNS);
                             continue;
@@ -1119,12 +1204,26 @@ fn rule_023(
                             skip_once(skipped, "PERF.023", MISSING_INDEXES);
                             continue;
                         }
-                        if leading_index_on(&table, &side.name) {
+                        if leading_index_on(&table, &side.name, ctx.column_mode) {
                             continue;
                         }
                         let table_display = table.name.clone();
-                        let key = (table_display.clone(), side.name.to_lowercase());
-                        if reported.contains(&key) {
+                        let key = (table_display.clone(), side.name.clone());
+                        if reported.iter().any(|(reported_table, reported_column)| {
+                            crate::dialect::pack::identifier_matches(
+                                reported_table,
+                                true,
+                                &key.0,
+                                true,
+                                ctx.table_mode,
+                            ) && crate::dialect::pack::identifier_matches(
+                                reported_column,
+                                true,
+                                &key.1,
+                                false,
+                                ctx.column_mode,
+                            )
+                        }) {
                             continue;
                         }
                         reported.push(key);
@@ -1152,10 +1251,14 @@ fn rule_023(
             }
             // 外键列：目录声明的外键列没有前导索引时提示（仅涉及查询中的表）
             for item in &shape.from_items {
-                let Some(table_name) = item.table.as_deref() else {
+                let Some((table_name, table_quoted)) = item
+                    .table
+                    .as_deref()
+                    .map(|table| (table, item.table_quoted))
+                else {
                     continue;
                 };
-                let table = match lookup_table(catalog, table_name) {
+                let table = match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
                     TableLookup::Found(_, table) => table,
                     _ => continue,
                 };
@@ -1164,17 +1267,43 @@ fn rule_023(
                 }
                 for fk in &table.foreign_keys {
                     for column in &fk.columns {
-                        if leading_index_on(&table, column) {
+                        if leading_index_on(&table, column, ctx.column_mode) {
                             continue;
                         }
                         // 只报查询中作为连接列出现的外键列
-                        if !join_columns.iter().any(|(t, c)| {
-                            *t == table_name.to_lowercase() && *c == column.to_lowercase()
+                        if !join_columns.iter().any(|(table, joined_column)| {
+                            crate::dialect::pack::identifier_matches(
+                                table,
+                                true,
+                                table_name,
+                                true,
+                                ctx.table_mode,
+                            ) && crate::dialect::pack::identifier_matches(
+                                joined_column,
+                                true,
+                                column,
+                                false,
+                                ctx.column_mode,
+                            )
                         }) {
                             continue;
                         }
-                        let key = (table.name.clone(), column.to_lowercase());
-                        if reported.contains(&key) {
+                        let key = (table.name.clone(), column.clone());
+                        if reported.iter().any(|(reported_table, reported_column)| {
+                            crate::dialect::pack::identifier_matches(
+                                reported_table,
+                                true,
+                                &key.0,
+                                true,
+                                ctx.table_mode,
+                            ) && crate::dialect::pack::identifier_matches(
+                                reported_column,
+                                true,
+                                &key.1,
+                                false,
+                                ctx.column_mode,
+                            )
+                        }) {
                             continue;
                         }
                         reported.push(key.clone());
@@ -1468,13 +1597,27 @@ fn rule_031(
                         continue;
                     };
                     let (Some(lt), Some(rt)) = (
-                        resolve_table(shape, Some(lq)),
-                        resolve_table(shape, Some(rq)),
+                        resolve_table(shape, Some(lq), ctx.table_mode),
+                        resolve_table(shape, Some(rq), ctx.table_mode),
                     ) else {
                         continue;
                     };
-                    let ltype = complete_column_type(catalog, lt, &left.name);
-                    let rtype = complete_column_type(catalog, rt, &right.name);
+                    let ltype = complete_column_type(
+                        catalog,
+                        ctx.table_mode,
+                        ctx.column_mode,
+                        lt.0,
+                        lt.1,
+                        &left.name,
+                    );
+                    let rtype = complete_column_type(
+                        catalog,
+                        ctx.table_mode,
+                        ctx.column_mode,
+                        rt.0,
+                        rt.1,
+                        &right.name,
+                    );
                     let (Ok(ltype), Ok(rtype)) = (ltype, rtype) else {
                         skip_once(skipped, "PERF.031", MISSING_COLUMNS);
                         continue;
@@ -1487,9 +1630,12 @@ fn rule_031(
                         continue;
                     }
                     let mut params = crate::report::Params::new();
-                    params.insert("left".to_string(), format!("{lt}.{}", left.name).into());
+                    params.insert("left".to_string(), format!("{}.{}", lt.0, left.name).into());
                     params.insert("left_family".to_string(), lfam.into());
-                    params.insert("right".to_string(), format!("{rt}.{}", right.name).into());
+                    params.insert(
+                        "right".to_string(),
+                        format!("{}.{}", rt.0, right.name).into(),
+                    );
                     params.insert("right_family".to_string(), rfam.into());
                     push(
                         out,
@@ -1498,8 +1644,11 @@ fn rule_031(
                         i,
                         join.span,
                         format!(
-                            "Join sides \"{lt}.{}\" ({lfam}) and \"{rt}.{}\" ({rfam}) have different type families.",
-                            left.name, right.name
+                            "Join sides \"{}.{}\" ({lfam}) and \"{}.{}\" ({rfam}) have different type families.",
+                            lt.0,
+                            left.name,
+                            rt.0,
+                            right.name
                         ),
                         params,
                         Some(
@@ -1555,10 +1704,14 @@ fn rule_033(
         if shape.from_items.len() != 1 {
             continue;
         }
-        let Some(table_name) = shape.from_items[0].table.as_deref() else {
+        let Some((table_name, table_quoted)) = shape.from_items[0]
+            .table
+            .as_deref()
+            .map(|table| (table, shape.from_items[0].table_quoted))
+        else {
             continue;
         };
-        let table = match lookup_table(catalog, table_name) {
+        let table = match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
             TableLookup::Found(_, table) => table,
             _ => {
                 skip_once(skipped, "PERF.033", MISSING_COLUMNS);
@@ -1577,7 +1730,7 @@ fn rule_033(
                 None => return,
             }
         }
-        let unique_proof = proven_unique(&table, &keys);
+        let unique_proof = proven_unique(&table, &keys, ctx.column_mode);
         match unique_proof {
             Ok(true) => continue,
             Ok(false) => {}
@@ -1610,10 +1763,17 @@ fn rule_033(
 
 /// 目录能否证明排序键集合唯一：主键覆盖，或（索引清单完整时）全非空唯一
 /// 索引覆盖。证明不了时区分「缺列信息」与「缺索引清单」。
-fn proven_unique(table: &crate::catalog::Table, keys: &[String]) -> Result<bool, &'static str> {
+fn proven_unique(
+    table: &crate::catalog::Table,
+    keys: &[String],
+    column_mode: crate::dialect::pack::MatchMode,
+) -> Result<bool, &'static str> {
     if let Some(pk) = &table.primary_key {
-        let pk_folded: Vec<String> = pk.iter().map(|c| c.to_lowercase()).collect();
-        if keys.iter().all(|k| pk_folded.contains(k)) {
+        if keys.iter().all(|key| {
+            pk.iter().any(|column| {
+                crate::dialect::pack::identifier_matches(column, true, key, false, column_mode)
+            })
+        }) {
             return Ok(true);
         }
     }
@@ -1630,12 +1790,16 @@ fn proven_unique(table: &crate::catalog::Table, keys: &[String]) -> Result<bool,
         for part in &index.key_parts {
             match part {
                 crate::catalog::IndexKeyPart::Column { name, .. } => {
-                    parts.push(name.to_lowercase());
-                    match table
-                        .columns
-                        .iter()
-                        .find(|c| c.name.to_lowercase() == name.to_lowercase())
-                    {
+                    parts.push(name.clone());
+                    match table.columns.iter().find(|c| {
+                        crate::dialect::pack::identifier_matches(
+                            &c.name,
+                            true,
+                            name,
+                            true,
+                            column_mode,
+                        )
+                    }) {
                         Some(col) if col.nullable => all_non_null = false,
                         Some(_) => {}
                         None => all_non_null = false, // 列缺失：不能证明非空
@@ -1646,7 +1810,13 @@ fn proven_unique(table: &crate::catalog::Table, keys: &[String]) -> Result<bool,
                 }
             }
         }
-        if all_non_null && keys.iter().all(|k| parts.contains(k)) {
+        if all_non_null
+            && keys.iter().all(|key| {
+                parts.iter().any(|column| {
+                    crate::dialect::pack::identifier_matches(column, true, key, false, column_mode)
+                })
+            })
+        {
             return Ok(true);
         }
     }
@@ -2204,6 +2374,25 @@ mod tests {
             .any(|s| s.rule == "PERF.008" && s.missing == "catalog"));
     }
 
+    /// 023：性能规则不得在语义解析判「列不存在」后，仍用私有折叠匹配读列类型。
+    #[test]
+    fn perf_008_column_lookup_uses_dialect_identifier_matching() {
+        let catalog = crate::catalog::build_from_ddl("CREATE TABLE Foo (ID String)", "clickhouse")
+            .expect("catalog built");
+        let report = analyze_opts(
+            Dialect::Clickhouse,
+            "SELECT * FROM Foo WHERE id = 1",
+            Some(&catalog),
+            &AdvisoryOptions::default(),
+        );
+        assert_eq!(count_rule(&report.advisory, "PERF.008"), 0);
+        assert!(report
+            .advisory
+            .skipped_rules
+            .iter()
+            .any(|skip| skip.rule == "PERF.008" && skip.missing == MISSING_COLUMNS));
+    }
+
     #[test]
     fn perf_009_random_ordering() {
         hits(
@@ -2542,6 +2731,7 @@ mod tests {
                 "SELECT (SELECT count(*) FROM u WHERE u.t = o.t) FROM o",
                 "SELECT (SELECT 1 FROM v WHERE v.a = t.b) FROM t",
                 "SELECT (SELECT max(x) FROM m WHERE m.k = w.k) FROM w",
+                r#"SELECT (SELECT 1 FROM u AS inner_t WHERE "Foo".id = inner_t.id) FROM t AS "Foo""#,
             ],
             "PERF.021",
         );
@@ -2549,9 +2739,15 @@ mod tests {
             &[
                 "SELECT (SELECT 1 FROM v) FROM t",
                 "SELECT 1 FROM t WHERE EXISTS (SELECT 1 FROM v WHERE v.a = t.b)",
+                r#"SELECT (SELECT 1 FROM u AS inner_t WHERE "foo".id = inner_t.id) FROM t AS "Foo""#,
             ],
             "PERF.021",
         );
+        let sqlite = analyze_sql(
+            Dialect::Sqlite,
+            r#"SELECT (SELECT 1 FROM u AS inner_t WHERE "foo".id = inner_t.id) FROM t AS "Foo""#,
+        );
+        assert_eq!(count_rule(&sqlite, "PERF.021"), 1);
     }
 
     #[test]

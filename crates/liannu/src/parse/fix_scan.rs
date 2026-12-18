@@ -9,7 +9,7 @@ use crate::report::Params;
 use sqlparser::tokenizer::{Token, TokenWithSpan};
 
 /// 全量扫描：STY.013 词法模式 + SEM.005 草稿配对。输出按语句序号稳定。
-pub(crate) fn scan(tokens: &[TokenWithSpan], models: &[StatementModel]) -> Vec<FixDraft> {
+pub(crate) fn scan(tokens: &[TokenWithSpan], models: &[&StatementModel]) -> Vec<FixDraft> {
     let mut out = Vec::new();
     let slices = statement_slices(tokens);
     scan_sty013(tokens, &slices, &mut out);
@@ -125,7 +125,7 @@ fn is_literal_one(tok: &Token) -> bool {
 fn scan_sem005(
     tokens: &[TokenWithSpan],
     slices: &[(usize, usize)],
-    models: &[StatementModel],
+    models: &[&StatementModel],
     out: &mut Vec<FixDraft>,
 ) {
     for (statement, model) in models.iter().enumerate() {

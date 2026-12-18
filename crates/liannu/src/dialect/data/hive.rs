@@ -2,7 +2,9 @@
 //!
 //! 002 起全方言 certified（ADR-0010：两档已被证据等级取代）。清单按 002 research 1.5 核实稿（初版 + 对抗评审漏项）；逐条来源与核实日期的登记持续补全。
 
-use crate::dialect::pack::{Defaults, DialectPack, LexProfile, NameCase};
+use crate::dialect::pack::{
+    Defaults, DialectPack, IdentifierMatching, LexProfile, NameCase, FOLD_LOWER_FOLD,
+};
 use crate::dialect::{Dialect, Tier};
 
 pub static PACK: DialectPack = DialectPack {
@@ -20,6 +22,11 @@ pub static PACK: DialectPack = DialectPack {
         oracle_q_quote: false,
     },
     name_case: NameCase::Exact,
+    // 标识符匹配语义（023 D1）：Hive：表名与列名不区分大小写（官方 LanguageManual DDL，023 research.md）
+    identifier_matching: IdentifierMatching {
+        table: FOLD_LOWER_FOLD,
+        column: FOLD_LOWER_FOLD,
+    },
     ident_quote: '`',
     placeholders: &[":name", "?"],
     defaults: Defaults {

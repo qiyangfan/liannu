@@ -28,6 +28,9 @@ fn policy_doc_strategy() -> impl Strategy<Value = PolicyDoc> {
             function_mode: liannu::FunctionMode::Deny,
             allow_nondeterministic: false,
             allowed_functions: vec![],
+            column_rules: vec![],
+            max_complexity: None,
+            max_in_values: None,
         })
 }
 

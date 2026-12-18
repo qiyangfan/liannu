@@ -98,15 +98,24 @@ fn params_of(pairs: &[(&str, &str)]) -> Params {
 }
 
 /// 语义规则的完整版检查（依赖目录与归属表；目录不在的规则按完整性前提跳过）。
+/// 表/列不存在的判定与目录匹配同口径（023）：方言事实 + 目录策略合成匹配模式，
+/// 引用侧带引号标记——不再私设折叠。
 pub(crate) fn check(
-    statements: &[StatementModel],
+    statements: &[&StatementModel],
     section: &crate::resolve::ResolvedSection,
+    dialect: crate::dialect::Dialect,
     catalog: Option<&Catalog>,
     out: &mut Vec<SemanticFinding>,
 ) {
     let Some(catalog) = catalog else {
         return;
     };
+    // 表类口径一次合成（023 D2）；列类口径由 resolve 的归属结果承载
+    let table_mode = dialect
+        .pack()
+        .identifier_matching
+        .with_policy_stricter(catalog.case_sensitive)
+        .table_mode();
     for (stmt_index, model) in statements.iter().enumerate() {
         for table_ref in &model.tables {
             // SEM.001 表不在目录里（完整性前提：所在 schema 完整才判）
@@ -114,15 +123,19 @@ pub(crate) fn check(
                 continue;
             }
             {
-                // 未限定名按目录的默认 schema / 搜索路径解析（003 任务 2.x 的口径）
-                let schema_name = table_ref
+                // 未限定名按目录的默认 schema / 搜索路径解析（003 任务 2.x 的口径）。
+                // default_schema 是目录自身的内部名，按 canonical 参与比较（不走
+                // 引用侧折叠——否则折大写方言上 schema 过滤失配，SEM.001 被静默跳过）
+                let schema_ref = table_ref
                     .schema
                     .as_ref()
-                    .map(|s| s.text.as_str())
-                    .or(catalog.default_schema.as_deref());
-                if let crate::catalog::TableLookup::NotFound =
-                    catalog.find_table(schema_name, &table_ref.name.text)
-                {
+                    .map(|s| (s.text.as_str(), s.quoted))
+                    .or(catalog.default_schema.as_deref().map(|s| (s, true)));
+                if let crate::catalog::TableLookup::NotFound = catalog.find_table(
+                    schema_ref,
+                    (&table_ref.name.text, table_ref.name.quoted),
+                    table_mode,
+                ) {
                     // 未限定名省略点号：".ghost_table" 是非法形态（评审发现 D-7）
                     let full = match table_ref.schema.as_ref() {
                         Some(s) => format!("{}.{}", s.text, table_ref.name.text),

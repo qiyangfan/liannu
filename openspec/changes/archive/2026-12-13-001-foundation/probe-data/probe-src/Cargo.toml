@@ -3,6 +3,10 @@ name = "liannu-parser-probe"
 version = "0.0.0"
 edition = "2021"
 
+[[bin]]
+name = "liannu-parser-probe"
+path = "main.rs"
+
 [dependencies]
 sqlparser = { version = "=0.64.0", features = ["visitor"] }
 

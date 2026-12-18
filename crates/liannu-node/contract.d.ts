@@ -37,7 +37,7 @@ export interface Catalog {
   version: number;
 }
 
-export type Code = 'PARSE_ERROR' | 'DEPTH_EXCEEDED' | 'SQL_TOO_LARGE' | 'EMPTY_STATEMENT' | 'BLOCKED_ROOT' | 'BLOCKED_INTO' | 'BLOCKED_NODE' | 'BLOCKED_LOCK' | 'FORBIDDEN_FUNC' | 'CROSS_SCHEMA' | 'RESERVED_TABLE' | 'SCOPE_NOT_APPLIED' | 'DYNAMIC_NAME';
+export type Code = 'PARSE_ERROR' | 'DEPTH_EXCEEDED' | 'SQL_TOO_LARGE' | 'EMPTY_STATEMENT' | 'BLOCKED_ROOT' | 'BLOCKED_INTO' | 'BLOCKED_NODE' | 'BLOCKED_LOCK' | 'FORBIDDEN_FUNC' | 'CROSS_SCHEMA' | 'RESERVED_TABLE' | 'SCOPE_NOT_APPLIED' | 'DYNAMIC_NAME' | 'COLUMN_DENIED' | 'LIMIT_NOT_ENFORCED' | 'CATALOG_REQUIRED';
 
 export interface Column {
   comment?: unknown;
@@ -46,6 +46,32 @@ export interface Column {
   tags?: string[];
   type?: unknown;
 }
+
+export type ColumnActionDoc = {
+  kind: 'deny';
+} | {
+  kind: 'mask';
+  template: MaskTemplateDoc;
+} | {
+  kind: 'omit';
+};
+
+export interface ColumnRuleDoc {
+  action: ColumnActionDoc;
+  select: ColumnSelectorDoc;
+}
+
+export type ColumnSelectorDoc = {
+  kind: 'tag';
+  tag: string;
+} | {
+  kind: 'column_pattern';
+  pattern: string;
+} | {
+  column: string;
+  kind: 'table_column';
+  table: string;
+};
 
 export type CommaPosition = 'trailing' | 'leading';
 
@@ -197,6 +223,21 @@ export interface LineageOutput {
   openlineage?: unknown;
 }
 
+export type MaskTemplateDoc = {
+  kind: 'redact_all';
+} | {
+  kind: 'keep_edges';
+  prefix: number;
+  suffix: number;
+} | {
+  kind: 'fixed_value';
+  value: string;
+} | {
+  kind: 'hash';
+} | {
+  kind: 'email';
+};
+
 export interface Metrics {
   aggregate_functions: number;
   case_count: number;
@@ -304,8 +345,11 @@ export interface PolicyDoc {
   allow_nondeterministic?: boolean;
   allowed_functions?: string[];
   allowed_schemas?: unknown;
+  column_rules?: ColumnRuleDoc[];
   forbidden_functions?: string[];
   function_mode?: FunctionMode;
+  max_complexity?: unknown;
+  max_in_values?: unknown;
   reserved_schemas?: string[];
   reserved_table_names?: string[];
   reserved_table_prefixes?: string[];

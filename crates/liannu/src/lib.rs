@@ -15,6 +15,8 @@ pub mod advisory;
 pub mod authorization;
 pub mod autofix;
 pub mod catalog;
+/// 列级权限（006）：检查面与改写目标构建；mod 私有，能力经 guard 通道对外。
+mod columns;
 pub mod dialect;
 mod engine;
 mod error;
@@ -53,7 +55,10 @@ pub use mapper_report::{
     MapperStatementKind, SkeletonFinding, SkeletonResult,
 };
 pub use parse::parser_for;
-pub use policy::{default_policy_json, DefaultPolicyDoc, Policy, PolicyDoc};
+pub use policy::{
+    default_policy_json, ColumnActionDoc, ColumnRuleDoc, ColumnSelectorDoc, DefaultPolicyDoc,
+    MaskTemplateDoc, Policy, PolicyDoc,
+};
 pub use registry::{FunctionCategory, FunctionEntry, FunctionMode, Registry};
 pub use report::{
     parse_filter, Code, ExecutePlan, Finding, Guarded, ParamValue, Params, Position, Report,

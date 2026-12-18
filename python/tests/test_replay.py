@@ -216,3 +216,41 @@ def test_workload_corpus_replay(case):
     engine = liannu.Engine(case["dialect"])
     actual = engine.workload(json.loads(case["input"]))
     assert canonical(actual) == WORKLOAD_EXPECTED[case["id"]]
+
+
+# ── 标识符匹配对抗语料回放（023 任务 3.3：十入口的 Python 侧）──
+# 经 cli_main 走与命令行同一条路（analyze --catalog 文件），全量 Analysis
+# 规范 JSON 与冻结期望逐字节一致。
+
+IDENT_CASES = [
+    json.loads(line)
+    for line in (ROOT / "corpus/identifiers/cases.jsonl").read_text(encoding="utf-8").splitlines()
+    if line.strip()
+]
+IDENT_EXPECTED = {
+    json.loads(line)["id"]: json.loads(line)["expected"]
+    for line in (ROOT / "corpus/identifiers/expected.jsonl").read_text(encoding="utf-8").splitlines()
+    if line.strip()
+}
+
+
+@pytest.mark.parametrize("case", IDENT_CASES, ids=[c["id"] for c in IDENT_CASES])
+def test_identifiers_corpus_replay(case):
+    import tempfile
+
+    catalog_file = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+    catalog_file.write(json.dumps(case["catalog"], separators=(",", ":")))
+    catalog_file.close()
+    args = [
+        "analyze",
+        "--dialect",
+        case["dialect"],
+        "--catalog",
+        catalog_file.name,
+        "--format",
+        "json",
+        case["sql"],
+    ]
+    code, stdout, _err = liannu._liannu.cli_main(args, "")
+    assert code == 0, f"{case['id']}: analyze exit {code}"
+    assert stdout.strip() == IDENT_EXPECTED[case["id"]], f"{case['id']} 不一致"

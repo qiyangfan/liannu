@@ -1,9 +1,11 @@
 //! 画像（ADR-0017）：指纹、指标、复杂度评分、连接图与读写集合。
-//! 画像不依赖目录与策略：只由语句与方言决定（慢查询归并要的是
-//! 「不看目录也能算出同一个指纹」）。
+//! 指纹只由语句与方言决定（慢查询归并要的是「不看目录也能算出同一个指纹」）；
+//! CTE 归类使用引擎传入的表类匹配口径。
 
 use serde::{Deserialize, Serialize};
 use sqlparser::ast::{Expr, Query, Select, SetExpr, Statement, TableFactor, Value, Visit, Visitor};
+
+use crate::dialect::pack::MatchMode;
 
 /// 指纹（BLAKE3，算法版本号在输出里）。语法树规范渲染：字面量换 `?`、注释丢掉、
 /// 关键字小写、标识符按方言语义归一；MySQL 可执行注释在语法树里本来就是代码，
@@ -103,17 +105,20 @@ pub(crate) const AGGREGATES: &[&str] = &[
     "quantile",
 ];
 
-/// 计算画像。`sql` 是原输入（指纹参与的是语法树，不是原文）。
-pub(crate) fn profile(statements: &[Statement], _sql: &str) -> Profile {
-    let mut counter = MetricsCounter::default();
-    for stmt in statements {
+/// 计算画像。`table_mode` 是方言表类事实；CTE 判定走共享入口
+/// `identifier_matches`，与名称解析同口径且不读取目录策略。
+pub(crate) fn profile(
+    statements: &[(Statement, crate::model::StatementModel)],
+    table_mode: MatchMode,
+) -> Profile {
+    let mut counter = MetricsCounter::new(table_mode);
+    for (stmt, _) in statements {
         let _ = stmt.visit(&mut counter);
     }
     // 深度：查询块嵌套层数（最外层为 0；adapt 的节点深度 ÷ 3 近似每层块 3 个节点，
     // 精确口径：scope 树层数。这里用节点深度减去根块自身的节点数再除 3）
     let mut max_depth = 0i64;
-    for stmt in statements {
-        let model = crate::adapt::build_model(stmt, crate::dialect::Dialect::Postgres.pack());
+    for (_, model) in statements {
         // model.depth 计 Query/Select/TableFactor/Expr 四类节点；根查询块固定 3 层
         // （query + select + table_factor），嵌套块每层再 +3（query + select + tf）。
         max_depth = max_depth.max((model.depth as i64).saturating_sub(3) / 3);
@@ -122,7 +127,7 @@ pub(crate) fn profile(statements: &[Statement], _sql: &str) -> Profile {
 
     // 指纹：规范渲染（字面量换 ?，关键字小写，空白折叠；注释在语法树外）
     let mut canonical = String::new();
-    for stmt in statements {
+    for (stmt, _) in statements {
         let mut clone = stmt.clone();
         let _ = <Statement as sqlparser::ast::VisitMut>::visit(&mut clone, &mut LiteralNeutralizer);
         canonical.push_str(&clone.to_string().to_lowercase());
@@ -136,7 +141,11 @@ pub(crate) fn profile(statements: &[Statement], _sql: &str) -> Profile {
         hash,
     };
 
-    let (m, join_edges, read_tables, write_tables) = counter.finish();
+    let (mut m, counter_edges, read_tables, write_tables) = counter.finish();
+    // 连接边以模型为准（AST 计数器不产边）；joins 指标同步落位
+    let join_edges = join_edges_from_models(statements);
+    m.joins = join_edges.len() as i64;
+    let _ = counter_edges;
     let score = 1
         + m.joins
         + 2 * m.subqueries
@@ -166,6 +175,42 @@ pub(crate) fn profile(statements: &[Statement], _sql: &str) -> Profile {
     }
 }
 
+/// 从语句模型的 JOIN 形态构建连接边（003 任务 5.4 的数据落位：
+/// `QueryNode.joins` 带 kind / 等值列对 / 右侧因子；左侧沿 JOIN 链回溯）。
+fn join_edges_from_models(
+    statements: &[(Statement, crate::model::StatementModel)],
+) -> Vec<JoinEdge> {
+    let mut edges = Vec::new();
+    for (_, model) in statements {
+        for q in &model.queries {
+            // JOIN 清单挂在 SELECT 块形态上（body=Select 时非 None）
+            let Some(shape) = &q.shape else {
+                continue;
+            };
+            let mut prev = shape
+                .from_items
+                .first()
+                .and_then(|f| f.alias.clone().or_else(|| f.table.clone()));
+            for j in &shape.joins {
+                let right = j.right_alias.clone().or_else(|| j.right_table.clone());
+                edges.push(JoinEdge {
+                    left: prev.clone().unwrap_or_default(),
+                    right: right.clone().unwrap_or_default(),
+                    kind: j.kind.clone(),
+                    equijoin_pairs: j
+                        .equijoin
+                        .iter()
+                        .map(|(a, b)| (a.name.clone(), b.name.clone()))
+                        .collect(),
+                    cartesian: !j.has_condition,
+                });
+                prev = right.or(prev);
+            }
+        }
+    }
+    edges
+}
+
 /// 字面量归一：规范渲染把字面量换成 `?`（design.md D5）。
 struct LiteralNeutralizer;
 
@@ -180,7 +225,6 @@ impl sqlparser::ast::VisitorMut for LiteralNeutralizer {
     }
 }
 
-#[derive(Default)]
 struct MetricsCounter {
     metrics: Metrics,
     join_edges: Vec<JoinEdge>,
@@ -188,16 +232,32 @@ struct MetricsCounter {
     write_tables: Vec<String>,
     seen_functions: std::collections::BTreeSet<String>,
     /// CTE 作用域栈：与 adapt 同构（进入 query 记长度、退出截断），
-    /// 使 CTE 引用不计入 read_tables（评审发现 C-P3-3）。
-    cte_names: Vec<String>,
+    /// 使 CTE 引用不计入 read_tables（评审发现 C-P3-3）。定义名带引号标记：
+    /// 判定口径与 resolve 同源（023 D3）。
+    cte_names: Vec<(String, bool)>,
     cte_marks: Vec<usize>,
+    /// 表类匹配口径（方言事实 + 目录策略合成后的结果，引擎传入）。
+    table_mode: MatchMode,
 }
 
 impl MetricsCounter {
-    fn is_cte(&self, name: &str) -> bool {
-        // ASCII 折叠（KP-05 口径）。引号不区分是已知边缘（登记项）：与
-        // resolve 的引号感知口径在「引号定义+折叠引用」上分歧，语料零踩踏。
-        self.cte_names.iter().any(|c| c.eq_ignore_ascii_case(name))
+    fn new(table_mode: MatchMode) -> Self {
+        Self {
+            metrics: Metrics::default(),
+            join_edges: Vec::new(),
+            read_tables: Vec::new(),
+            write_tables: Vec::new(),
+            seen_functions: std::collections::BTreeSet::new(),
+            cte_names: Vec::new(),
+            cte_marks: Vec::new(),
+            table_mode,
+        }
+    }
+
+    fn is_cte(&self, name: &str, quoted: bool) -> bool {
+        self.cte_names.iter().any(|(c, q)| {
+            crate::dialect::pack::identifier_matches(c, *q, name, quoted, self.table_mode)
+        })
     }
 }
 
@@ -209,7 +269,10 @@ impl Visitor for MetricsCounter {
             self.metrics.ctes += with.cte_tables.len() as i64;
             self.cte_marks.push(self.cte_names.len());
             for cte in &with.cte_tables {
-                self.cte_names.push(cte.alias.name.value.clone());
+                self.cte_names.push((
+                    cte.alias.name.value.clone(),
+                    cte.alias.name.quote_style.is_some(),
+                ));
             }
         } else {
             self.cte_marks.push(self.cte_names.len());
@@ -247,12 +310,13 @@ impl Visitor for MetricsCounter {
             TableFactor::Table {
                 name, args: None, ..
             } => {
-                let t = crate::adapt::object_name_parts(name)
-                    .last()
-                    .map(|i| i.text.clone())
-                    .unwrap_or_default();
-                // CTE 引用不是表；同名引用去重保序
-                if !self.is_cte(&t) {
+                let parts = crate::adapt::object_name_parts(name);
+                let Some(ident) = parts.last() else {
+                    return std::ops::ControlFlow::Continue(());
+                };
+                let t = ident.text.clone();
+                // CTE 引用不是表；判定与血缘同口径（引号感知，023）；同名引用去重保序
+                if !self.is_cte(&t, ident.quoted) {
                     self.metrics.tables += 1;
                     if !self.read_tables.contains(&t) {
                         self.read_tables.push(t);
@@ -391,4 +455,34 @@ impl std::fmt::Display for ComplexityBand {
             ComplexityBand::High => f.write_str("high"),
         }
     }
+}
+
+/// 仅指标与评分（006 任务 4.4 的限额检查用）：不算指纹与连接图——
+/// guard 预算是判定的 3 倍，不把 BLAKE3 与血缘开销带进放行通道。
+pub(crate) fn complexity_metrics(
+    statements: &[(Statement, crate::model::StatementModel)],
+    table_mode: MatchMode,
+) -> (i64, i64) {
+    let mut counter = MetricsCounter::new(table_mode);
+    for (stmt, _) in statements {
+        let _ = stmt.visit(&mut counter);
+    }
+    let mut max_depth = 0i64;
+    for (_, model) in statements {
+        max_depth = max_depth.max((model.depth as i64).saturating_sub(3) / 3);
+    }
+    counter.metrics.nesting_depth = max_depth;
+    let (mut m, _, _, _) = counter.finish();
+    let edges = join_edges_from_models(statements);
+    m.joins = edges.len() as i64;
+    let score = 1
+        + m.joins
+        + 2 * m.subqueries
+        + m.ctes
+        + m.derived_tables
+        + m.set_operation_branches
+        + m.window_functions
+        + m.nesting_depth / 2
+        + m.max_in_list_length / 100;
+    (score, m.max_in_list_length)
 }

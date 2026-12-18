@@ -43,7 +43,20 @@ fn core_dependency_tree_stays_clean() {
     assert_absent(
         &tree,
         "liannu",
-        &["sqlx", "postgres", "mysql_async", "rusqlite", "duckdb"],
+        &[
+            "sqlx",
+            "postgres",
+            "mysql_async",
+            "rusqlite",
+            "duckdb",
+            "reqwest",
+            "ureq",
+            "isahc",
+            "awc",
+            "surf",
+            "attohttpc",
+            "curl",
+        ],
     );
 }
 

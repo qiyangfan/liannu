@@ -2477,7 +2477,7 @@ pub(crate) fn content_scan(sql: &str, statement: usize, out: &mut Vec<Advisory>)
 pub(crate) fn run_advisories(
     sql: &str,
     dialect: crate::dialect::Dialect,
-    statements: &[crate::model::StatementModel],
+    statements: &[&crate::model::StatementModel],
     semantic: &[crate::semantic::SemanticFinding],
     catalog: Option<&Catalog>,
     options: &AdvisoryOptions,
@@ -2543,6 +2543,18 @@ pub(crate) fn run_advisories(
                     dialect,
                     statements,
                     catalog,
+                    // 表类口径与语义校验同源（023 D2）：方言事实 + 目录策略取更严格者
+                    table_mode: dialect
+                        .pack()
+                        .identifier_matching
+                        .with_policy_stricter(catalog.map(|c| c.case_sensitive).unwrap_or(false))
+                        .table_mode(),
+                    // 列类口径与目录 canonical 名比较同源（023 D1）
+                    column_mode: dialect
+                        .pack()
+                        .identifier_matching
+                        .with_policy_stricter(catalog.map(|c| c.case_sensitive).unwrap_or(false))
+                        .column_mode(),
                     options,
                     profile,
                 };

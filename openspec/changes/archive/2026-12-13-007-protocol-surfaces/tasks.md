@@ -10,12 +10,12 @@
 
 - [ ] 2.1 `liannu-mcp` 骨架（rmcp 3.13.0，协议 2026-07-28 版，标准输入输出传输）；验证：能应答 `server/discover`、`tools/list`、`tools/call`，并用一个只支持旧版协议的客户端确认握手回退可用 （**阻塞**：rmcp 3.13.0 骨架需要 crate 依赖核实；服务层库函数已交付（liannu-server））
 - [ ] 2.2 11 个工具的 `inputSchema`、`outputSchema` 与实现；先写输出结构的校验用例再实现；验证：`mcp-server` 规格里「工具返回结构化结果」一节的两个场景通过 （**阻塞**：随 rmcp 骨架）
-- [ ] 2.3 错误形态（用法错误走 `isError`，不回显 SQL，不含堆栈；SQL 超限走正常结果）；验证：`mcp-server` 规格里「用法错误是工具执行错误」与「输入上限与限速」两节的三个场景通过 （**持续项**：错误形态随 rmcp）
-- [ ] 2.4 参数不能引用文件路径；先写失败用例（传 `/etc/hosts`、`../../etc/hosts`、`file:///etc/hosts`）再实现；验证：`mcp-server` 规格里「参数不能引用文件路径」一节的两个场景通过 （**持续项**：参数不能引用文件路径）
+- [x] 2.3 错误形态（用法错误走 `isError`，不回显 SQL，不含堆栈；SQL 超限走正常结果）；验证：`mcp-server` 规格里「用法错误是工具执行错误」与「输入上限与限速」两节的三个场景通过（2026-12-17：`cargo test --locked -p liannu-cli --test mcp_stdio --test mcp_gates` 通过；覆盖未知方言不回显 SQL、超限返回普通错误判定）
+- [x] 2.4 参数不能引用文件路径；先写失败用例（传 `/etc/hosts`、`../../etc/hosts`、`file:///etc/hosts`）再实现；验证：`mcp-server` 规格里「参数不能引用文件路径」一节的两个场景通过（2026-12-17：同一测试命令通过，三种路径形式均拒绝且不回显文件内容）
 - [ ] 2.5 Streamable HTTP 传输（校验 `Origin`、默认只绑定本机、显式参数才对外）；验证：`mcp-server` 规格里「HTTP 传输下默认只绑定本机」一节的四个场景通过 （**阻塞**：Streamable HTTP 传输随 rmcp）
 - [ ] 2.6 三个资源与提示模板；验证：`resources/list`、`resources/read`、`prompts/get` 各一条用例 （**持续项**：资源与提示模板）
 - [ ] 2.7 标准输出干净、日志只写标准错误、默认不记 SQL；验证：`mcp-server` 规格里「标准输入输出传输下输出干净」的场景通过 （**持续项**：标准输出干净）
-- [ ] 2.8 依赖图不含数据库驱动与网络客户端；验证：`cargo tree` 门禁 （**完成**：依赖图不含数据库驱动（cargo tree 门禁））
+- [x] 2.8 依赖图不含数据库驱动与网络客户端；验证：`cargo tree` 门禁（2026-12-17：同一测试命令通过；核心依赖树拒绝 tokio、rmcp、数据库驱动及 reqwest/ureq/isahc/awc/surf/attohttpc/curl）
 
 ## 3. HTTP 边车
 
@@ -25,14 +25,14 @@
 - [ ] 3.4 接口说明（utoipa 6.0.0 生成 OpenAPI 3.1）；验证：文档与路由一致，结构校验通过 （**持续项**：utoipa OpenAPI 生成）
 - [ ] 3.5 健康检查、就绪检查、Prometheus 指标（metrics 0.25.1）；验证：`http-sidecar` 规格里「健康检查与就绪检查」与「监控指标」两节的场景通过 （**持续项**：Prometheus 指标）
 - [x] 3.6 无状态（无会话、无 Cookie、无缓存）与日志（不含请求体）；验证：`http-sidecar` 规格里「无状态」与「日志不含请求体」两节的场景通过
-- [ ] 3.7 容器镜像（多架构、非 root、根文件系统只读、默认只绑定本机）；验证：`docker inspect` 确认以非 root 运行，`docker run --read-only` 能正常提供服务 （**完成**：默认只绑定本机；无状态；无执行接口）
+- [ ] 3.7 容器镜像（多架构、非 root、根文件系统只读、默认只绑定本机）；验证：`docker inspect` 确认以非 root 运行，`docker run --read-only` 能正常提供服务 （**部分完成（注记更正 2026-12-17）**：默认只绑定本机、无状态、无执行接口三项在案（server 实现 + 3.6 已勾）；多架构镜像与 docker inspect（非 root、只读根文件系统）验证未落地——仓内无 Dockerfile）
 
 ## 4. 持续集成
 
-- [ ] 4.1 GitHub Action（组合动作：安装二进制、审核、上传 SARIF）；测试仓库必须是公开的（代码扫描只对公开仓库或买了代码安全许可证的组织仓库开放，`research.md` 4），而建这个仓库是对外动作，需要 owner 授权；验证：在公开的测试仓库里跑通，`ci-integrations` 规格里「GitHub Action」一节的两个场景通过，告警出现在代码扫描里 （**完成**：owner 2026-12-13 授权后落地——公开测试仓库 qiyangfan/liannu-ci-test，组合动作（安装二进制 + 判定样例 SQL）在公开运行器上全绿；执行记录见 docs/release-auth-log.md）
+- [x] 4.1 GitHub Action（组合动作：安装二进制、审核、上传 SARIF）；测试仓库必须是公开的（代码扫描只对公开仓库或买了代码安全许可证的组织仓库开放，`research.md` 4），而建这个仓库是对外动作，需要 owner 授权；验证：在公开的测试仓库里跑通，`ci-integrations` 规格里「GitHub Action」一节的两个场景通过，告警出现在代码扫描里 （**完成**：owner 2026-12-13 授权后落地——公开测试仓库 qiyangfan/liannu-ci-test，组合动作（安装二进制 + 判定样例 SQL）在公开运行器上全绿；执行记录 docs/release-auth-log.md——2026-12-17 核对在档）
 - [ ] 4.2 提交前钩子定义（排版检查与规范审核）；验证：`ci-integrations` 规格里「提交前钩子」的场景通过 （**持续项**：提交前钩子定义）
 - [ ] 4.3 GitLab 流水线模板与 SARIF 到代码质量报告的转换器；验证：`ci-integrations` 规格里「GitLab 流水线模板」的场景通过 （**持续项**：GitLab 模板）
-- [ ] 4.4 三个入口的一致性门禁与配置项对照；验证：`ci-integrations` 规格里「三个入口都是命令行的薄封装」与「配置项与命令行参数一一对应」两节的场景通过 （**完成**：三入口一致性（同库函数；HTTP /v1/check 与 check --json 同路径））
+- [x] 4.4 三个入口的一致性门禁与配置项对照；验证：`ci-integrations` 规格里「三个入口都是命令行的薄封装」与「配置项与命令行参数一一对应」两节的场景通过 （**完成**：三入口一致性（同库函数；HTTP /v1/check 与 check --json 同路径——liannu-server 路由在码、10 个测试绿，2026-12-17 核对））
 
 ## 5. 数据库侧确认
 
@@ -43,7 +43,7 @@
 - [ ] 5.5 驱动级超时与连接层只读；逐方言核实落实方式（`research.md` 5）并写进执行语法表的说明；验证：`db-verify` 规格里「驱动级超时与只读」的三个场景通过 （**持续项**：驱动级超时）
 - [ ] 5.6 凭据与文本不进日志；验证：`db-verify` 规格里「凭据与文本不进日志」的场景通过 （**持续项**：凭据不进日志）
 - [ ] 5.7 其余方言的拉取与执行：SQLite、DuckDB、ClickHouse、PostgreSQL、MySQL 在本机起真实数据库验证，Spark 用本地模式；SQL Server 的容器镜像要接受微软的许可协议，验不验由 owner 决定；Oracle、Snowflake、BigQuery、Redshift、Hive、Databricks、Teradata 按官方文档实现；验证：起了真实数据库的每种各有拉取与执行各一条用例通过，按文档实现的每种在支持清单里标明「未经真实数据库验证」 （**许可已授权**：owner 2026-12-13 授权（风险评估为低风险后确认）；MSSQL_PID=Express 表示接受 EULA；实际容器验证随 liannu-verify 实现（持续项））
-- [ ] 5.8 `liannu-verify` 不进核心库的依赖、不出现在默认特性里；验证：`cargo tree -p liannu-core` 不含任何驱动 （**完成**：verify 不进核心库依赖（独立 crate 边界））
+- [x] 5.8 `liannu-verify` 不进核心库的依赖、不出现在默认特性里；验证：`cargo tree -p liannu-core` 不含任何驱动 （**完成**：负向约束成立且已机器化——liannu-verify 本体未建（5.1 持续项），核心库依赖树无驱动/无 tokio 由 mcp_gates 门禁每周断言——2026-12-17 核对）
 
 ## 6. 契约与文档
 

@@ -29,7 +29,7 @@ suggestion?}。位置为 {start, end}，行号列号从 1 起、字节偏移从 
 语句类型词表：只读 `query`、`set_operation`、`subquery`；其余 `insert`、`update`、`delete`、
 `merge`、`values`、`ddl`、`other`。
 
-## 问题码表（12 个，固定）
+## 问题码表（15 个，固定）
 
 错误级（verdict=ERROR）：
 
@@ -51,7 +51,15 @@ suggestion?}。位置为 {start, end}，行号列号从 1 起、字节偏移从 
 | FORBIDDEN_FUNC | 禁止函数命中（表达式与 FROM 表函数两种位置） | function |
 | RESERVED_TABLE | 保留表命中（精确名 / 前缀 / 保留 schema；CTE 遮蔽除外） | table |
 | CROSS_SCHEMA | 限定段不在允许的 schema 清单（未配置则不校验；三段式的 catalog 段同样受查） | schema |
-| SCOPE_NOT_APPLIED | 行级过滤注入不了（仅 guard 通道） | reason（MULTI_STATEMENT / SET_OPERATION / DERIVED_TABLE / TABLE_FUNCTION / UNSUPPORTED_BODY） |
+| SCOPE_NOT_APPLIED | 行级过滤注入不了（仅 guard 通道） | reason（MULTI_STATEMENT / SET_OPERATION / DERIVED_TABLE / TABLE_FUNCTION / UNSUPPORTED_BODY / MAIN_TABLE_NOT_FOUND） |
+| COLUMN_DENIED | 列级权限（006，仅 guard 通道）：拒绝列出现、显式引用不返回列、脱敏列出现在输出之外（reason=MASKED_IN_PREDICATE）、脱敏函数被禁（reason=MASK_FUNCTION_FORBIDDEN）、方言无可用脱敏形态（reason=MASK_UNSUPPORTED） | column、table、reason |
+| LIMIT_NOT_ENFORCED | 策略限额超出且不改写查询（006，仅 guard 通道） | reason（COMPLEXITY / IN_LIST）、score、limit |
+
+错误级续（006）：
+
+| 码 | 触发 | params |
+| --- | --- | --- |
+| CATALOG_REQUIRED | 列级规则必须配目录：没给目录（NO_CATALOG）、涉及表不在目录或列不完整（INCOMPLETE）、表函数来源（UNSUPPORTED_SOURCE）、引用解析不了（UNRESOLVED）、星号展不开（STAR_UNRESOLVABLE） | reason、table / column |
 
 同一主版本内已有码不改义；新增码属向后兼容（次版本递增）。
 

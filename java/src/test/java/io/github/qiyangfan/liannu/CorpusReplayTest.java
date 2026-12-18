@@ -121,4 +121,23 @@ class CorpusReplayTest {
                     "workload case " + c.get("id").asText() + " 不一致");
         }
     }
+
+    /** 标识符匹配对抗语料（023 任务 3.3：统一分析十入口的 JVM 侧，经 C ABI）。 */
+    @Test
+    void identifiersCorpusReplaysByteIdentical() throws Exception {
+        requireNativeLib();
+        List<JsonNode> cases = readJsonl(Path.of("..", "corpus", "identifiers", "cases.jsonl"));
+        Map<String, String> expected = readExpected(Path.of("..", "corpus", "identifiers", "expected.jsonl"));
+        assertTrue(cases.size() >= 28, "每方言至少 2 案的矩阵下限");
+        for (JsonNode c : cases) {
+            String dialect = c.get("dialect").asText();
+            try (Engine engine = new Engine(dialect);
+                    Policy policy = new Policy(dialect, "{}");
+                    Catalog catalog = new Catalog(dialect, c.get("catalog").toString())) {
+                String actual = engine.analyze(c.get("sql").asText(), policy, catalog);
+                assertEquals(expected.get(c.get("id").asText()), actual,
+                        "identifiers case " + c.get("id").asText() + " 不一致");
+            }
+        }
+    }
 }

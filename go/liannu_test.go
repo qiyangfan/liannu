@@ -267,3 +267,40 @@ func TestWorkloadCorpusReplayByteIdentical(t *testing.T) {
 		}
 	}
 }
+
+// 标识符匹配对抗语料逐字节回放（023 任务 3.3：统一分析十入口的 Go/cgo 侧）。
+func TestIdentifiersCorpusReplayByteIdentical(t *testing.T) {
+	expected := readExpected(t, corpusPath(t, "identifiers", "expected.jsonl"))
+	rows := readJSONL(t, corpusPath(t, "identifiers", "cases.jsonl"))
+	if len(rows) < 28 {
+		t.Fatalf("每方言至少 2 案的矩阵下限：%d", len(rows))
+	}
+	for _, c := range rows {
+		dialect, _ := c["dialect"].(string)
+		sql, _ := c["sql"].(string)
+		catalogJSON, _ := c["catalog"].(map[string]any)
+		raw, _ := json.Marshal(catalogJSON)
+		engine, err := NewEngine(dialect)
+		if err != nil {
+			t.Fatalf("identifiers %v: %v", c["id"], err)
+		}
+		policy, err := NewPolicy(dialect, "{}")
+		if err != nil {
+			t.Fatalf("identifiers %v: %v", c["id"], err)
+		}
+		catalog, err := NewCatalog(dialect, string(raw))
+		if err != nil {
+			t.Fatalf("identifiers %v: %v", c["id"], err)
+		}
+		result, err := engine.Analyze(sql, policy, catalog)
+		policy.Close()
+		catalog.Close()
+		engine.Close()
+		if err != nil {
+			t.Fatalf("identifiers %v: %v", c["id"], err)
+		}
+		if result.Raw() != expected[c["id"].(string)] {
+			t.Errorf("identifiers case %v 与冻结期望不一致", c["id"])
+		}
+	}
+}

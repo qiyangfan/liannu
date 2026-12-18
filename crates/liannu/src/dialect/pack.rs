@@ -39,6 +39,119 @@ pub enum NameCase {
     Exact,
 }
 
+/// 未引号标识符的匹配方向（023 D1）。方向是官方证据的一部分（Oracle/Snowflake
+/// 折**大写**，其余折叠方言折小写）；两类折叠在「相等性判定」上等价，方向为
+/// 证据保真与将来按方向归一名留位。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnquotedMode {
+    /// 折小写比较（PostgreSQL、SQLite 族、MySQL 列类）。
+    FoldLower,
+    /// 折大写比较（Oracle、Snowflake）。
+    FoldUpper,
+    /// 精确比较（ClickHouse、BigQuery 表类）。
+    Exact,
+}
+
+/// 带引号标识符的匹配（023 D1）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuotedMode {
+    /// 引号也折叠（SQLite 族；BigQuery/MySQL 列类）。
+    Fold,
+    /// 引号精确（PostgreSQL/Oracle/Snowflake；ClickHouse；BigQuery 表类）。
+    Exact,
+}
+
+/// 一类对象的匹配模式：未引号轴与引号轴独立声明（023 D1）。非法状态不可
+/// 表示——两轴各自是封闭枚举，不存在需要拒绝的组合。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MatchMode {
+    pub unquoted: UnquotedMode,
+    pub quoted: QuotedMode,
+}
+
+/// 按对象类声明的标识符匹配语义（023 D1）：表类含表/CTE/别名，列类单独——
+/// 官方证据里类内分裂明摆着（BigQuery 表精确而列折叠；MySQL 列永远折叠、
+/// 表随部署）。逐方言登记与官方依据见各 data 文件与 023 变更 research.md。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdentifierMatching {
+    pub table: MatchMode,
+    pub column: MatchMode,
+}
+
+impl IdentifierMatching {
+    /// 目录策略覆盖（023 D2）：调用方声明 `case_sensitive` 时两轴取精确（更严格者）。
+    /// 引擎拿不到部署真相（MySQL lctn、SQL Server 排序规则、Snowflake 会话开关），
+    /// 向精确收是保守方向——宁可判「找不到」，不误判存在；策略关闭时方言事实原样生效。
+    pub fn with_policy_stricter(self, case_sensitive: bool) -> IdentifierMatching {
+        if case_sensitive {
+            IdentifierMatching {
+                table: EXACT_EXACT,
+                column: EXACT_EXACT,
+            }
+        } else {
+            self
+        }
+    }
+
+    /// 表类口径（CTE 与别名跟随表类）。
+    pub fn table_mode(self) -> MatchMode {
+        self.table
+    }
+
+    /// 列类口径。
+    pub fn column_mode(self) -> MatchMode {
+        self.column
+    }
+}
+
+/// 按定义与引用各自的词法形式归一，再作精确比较。
+pub(crate) fn identifier_matches(
+    definition: &str,
+    definition_quoted: bool,
+    reference: &str,
+    reference_quoted: bool,
+    mode: MatchMode,
+) -> bool {
+    identifier_key(definition, definition_quoted, mode)
+        == identifier_key(reference, reference_quoted, mode)
+}
+
+pub(crate) fn identifier_key(text: &str, quoted: bool, mode: MatchMode) -> String {
+    if quoted {
+        match mode.quoted {
+            QuotedMode::Exact => text.to_string(),
+            QuotedMode::Fold => text.to_ascii_lowercase(),
+        }
+    } else {
+        match mode.unquoted {
+            UnquotedMode::Exact => text.to_string(),
+            UnquotedMode::FoldLower => text.to_ascii_lowercase(),
+            UnquotedMode::FoldUpper => text.to_ascii_uppercase(),
+        }
+    }
+}
+
+/// 登记处简写：未引号折小写、引号也折叠（SQLite 族七方言）。
+pub(crate) const FOLD_LOWER_FOLD: MatchMode = MatchMode {
+    unquoted: UnquotedMode::FoldLower,
+    quoted: QuotedMode::Fold,
+};
+/// 登记处简写：未引号折小写、引号精确（PostgreSQL）。
+pub(crate) const FOLD_LOWER_EXACT: MatchMode = MatchMode {
+    unquoted: UnquotedMode::FoldLower,
+    quoted: QuotedMode::Exact,
+};
+/// 登记处简写：未引号折大写、引号精确（Oracle、Snowflake）。
+pub(crate) const FOLD_UPPER_EXACT: MatchMode = MatchMode {
+    unquoted: UnquotedMode::FoldUpper,
+    quoted: QuotedMode::Exact,
+};
+/// 登记处简写：全精确（ClickHouse；BigQuery 表类）。
+pub(crate) const EXACT_EXACT: MatchMode = MatchMode {
+    unquoted: UnquotedMode::Exact,
+    quoted: QuotedMode::Exact,
+};
+
 /// 允许清单用的键。策略清单本身永不折叠，所以大小写不同的策略成员天然只能匹配加引号的名。
 /// 折叠是 ASCII 折叠（KP-05）：Unicode 折叠会让 İ(U+0130，展开两字符)、
 /// K(U+212A 开尔文符号，折成 k) 等别名撞键；成员侧与查键侧必须同法折叠，
@@ -69,6 +182,9 @@ pub struct DialectPack {
     pub tier: Tier,
     pub lex: LexProfile,
     pub name_case: NameCase,
+    /// 标识符匹配语义（023 D1）：表类/列类两口径，名称解析、目录表匹配、画像
+    /// CTE 判定共用此事实；目录的 case_sensitive 策略按更严格者覆盖（D2）。
+    pub identifier_matching: IdentifierMatching,
     /// 该方言的标识符引用符（双引号 / 反引号）。
     pub ident_quote: char,
     /// 认得的占位符形态，只用于文档与语料；引擎不做事前替换（design.md D5）。
@@ -87,6 +203,94 @@ pub struct DialectPack {
 impl DialectPack {
     pub fn is_certified(&self) -> bool {
         self.tier == Tier::Certified
+    }
+}
+
+#[cfg(test)]
+mod identifier_matching_tests {
+    use super::*;
+
+    #[test]
+    fn postgres_normalizes_each_identifier_form_independently() {
+        assert!(identifier_matches(
+            "foo",
+            false,
+            "FOO",
+            false,
+            FOLD_LOWER_EXACT
+        ));
+        assert!(identifier_matches(
+            "foo",
+            false,
+            "foo",
+            true,
+            FOLD_LOWER_EXACT
+        ));
+        assert!(!identifier_matches(
+            "foo",
+            false,
+            "FOO",
+            true,
+            FOLD_LOWER_EXACT
+        ));
+        assert!(!identifier_matches(
+            "FOO",
+            true,
+            "FOO",
+            false,
+            FOLD_LOWER_EXACT
+        ));
+        assert!(identifier_matches(
+            "FOO",
+            false,
+            "foo",
+            true,
+            FOLD_LOWER_EXACT
+        ));
+    }
+
+    /// 023 D2：策略覆盖单向收紧——声明 case_sensitive 时两轴变精确，
+    /// 未声明时方言事实原样生效（四类登记简写全量断言）。
+    #[test]
+    fn policy_composition_is_strictening_only() {
+        let facts = [
+            FOLD_LOWER_FOLD,
+            FOLD_LOWER_EXACT,
+            FOLD_UPPER_EXACT,
+            EXACT_EXACT,
+        ];
+        for fact in facts {
+            let im = IdentifierMatching {
+                table: fact,
+                column: fact,
+            };
+            assert_eq!(im.with_policy_stricter(false), im, "策略关闭不动事实");
+            let strict = im.with_policy_stricter(true);
+            assert_eq!(
+                strict,
+                IdentifierMatching {
+                    table: EXACT_EXACT,
+                    column: EXACT_EXACT,
+                },
+                "策略 CS 两轴取精确"
+            );
+        }
+    }
+
+    /// 023 D1：方向是证据保真——两类折叠在相等性判定上等价（ASCII），
+    /// exact 与折叠在大小写不同的输入上分离。
+    #[test]
+    fn fold_directions_agree_on_equality() {
+        let same = ("emp", "EMP");
+        let lower_fold = matches!(FOLD_LOWER_FOLD.unquoted, UnquotedMode::FoldLower);
+        let upper_fold = matches!(FOLD_UPPER_EXACT.unquoted, UnquotedMode::FoldUpper);
+        assert!(lower_fold && upper_fold);
+        // 折小写：eq_ignore_ascii_case；折大写：双方折大写——同一对输入同判
+        assert!(same.0.eq_ignore_ascii_case(same.1));
+        assert_eq!(same.0.to_ascii_uppercase(), same.1.to_ascii_uppercase());
+        // exact 不折：非全等不命中
+        assert_ne!(EXACT_EXACT.unquoted, UnquotedMode::FoldLower);
+        assert!(same.0 != same.1);
     }
 }
 

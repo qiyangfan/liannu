@@ -1,5 +1,7 @@
 //! 解析门与深度防护（认识解析器类型的两个模块之一；另一个是 adapt.rs）。
 
+/// 列级权限改写（006）：脱敏替换与星号展开（树消费边界）。
+pub(crate) mod columns;
 pub(crate) mod depth;
 pub(crate) mod fix_scan;
 pub(crate) mod gate;

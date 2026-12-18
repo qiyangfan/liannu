@@ -133,6 +133,11 @@ public final class LiannuTypes {
         java.util.Map<String, Object> type
     ) {}
 
+    public record ColumnRuleDoc(
+        java.util.Map<String, Object> action,
+        java.util.Map<String, Object> select
+    ) {}
+
     public enum CommaPosition {
         trailing,
         leading,
@@ -357,8 +362,11 @@ public final class LiannuTypes {
         Boolean allow_nondeterministic,
         java.util.List<String> allowed_functions,
         java.util.Map<String, Object> allowed_schemas,
+        java.util.List<ColumnRuleDoc> column_rules,
         java.util.List<String> forbidden_functions,
         java.util.Map<String, Object> function_mode,
+        java.util.Map<String, Object> max_complexity,
+        java.util.Map<String, Object> max_in_values,
         java.util.List<String> reserved_schemas,
         java.util.List<String> reserved_table_names,
         java.util.List<String> reserved_table_prefixes,

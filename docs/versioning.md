@@ -76,3 +76,51 @@ reason 以 PARSE_ERROR/DEPTH_EXCEEDED 开头 → ERROR。`dialect_tier` 字段�
 - 宿主采集开关默认关闭，属宿主面不属核心契约：开关默认值、适配器交接方式的
   变化不改变报告契约版本。
 
+
+## 023：标识符匹配语义方言化（Rust API 破坏 + 结论变化清单）
+
+- **Rust API 破坏（`find_table` 签名，ADR-0088）**：
+  旧 `find_table(schema: Option<&str>, table: &str)` → 新
+  `find_table(schema: Option<(&str, bool)>, table: (&str, bool), mode: MatchMode)`。
+  引用侧（含 schema 段）携带引号标记；`mode` 取 `方言.pack().identifier_matching
+  .with_policy_stricter(目录.case_sensitive).table_mode()`（或列类 `column_mode()`）。
+  一行式迁移：`find_table(schema.map(|s| (s, false)), (table, quoted), mode)`。
+  不留旧签名并存变体（未发布 3.0.0 主版本线内收敛）。
+- **匹配口径来源**：匹配语义由方言包事实 `identifier_matching` 决定（表类/列类两
+  `MatchMode`；CTE 与别名跟随表类）。目录 `case_sensitive` 策略只在查询名与目录
+  canonical 名比较时按轴取更严格者；CTE 与别名只用方言事实，画像不读取目录策略。
+  折叠仍为 ASCII（KP-05）。名称解析、目录表匹配、画像 CTE 判定三处共用同一共享
+  匹配函数，算法一致、模式按匹配对象选择。
+- **结论变化清单（「带引号 × 大小写不同」与「目录策略 × 限定名」两类组合；无引号
+  非限定路径逐字节不变——既有冻结语料的机器证明）**：
+  1. SQLite/DuckDB/Redshift/Hive/Spark/Databricks/Teradata/MSSQL/MySQL 的带引号
+     CTE 引用：从「不匹配」（引号即精确的旧口径）变「按方言折叠匹配」——归属表的
+     CTE 归类与画像读集合随之修正；
+  2. PostgreSQL/Oracle/Snowflake/ClickHouse/BigQuery（表类）的带引号表引用：从
+     「误匹配目录」（旧口径一律折叠）变「精确比对不命中」——语义校验如实给出
+     SEM.001「表不在目录里」（与真实引擎报错对齐），不再误判存在；
+  3. 同一条查询上血缘与画像对带引号 CTE 的判定不再打架（画像改走共享匹配函数）；
+  4. 折叠方向按方言事实表达：Oracle/Snowflake 未引号折大写（登记为 FoldUpper，
+     相等性判定与 FoldLower 等价，方向为官方证据保真）；
+  5. 列类定义侧引号：CTE/派生表输出列带引号定义（`AS "X"`）按引号轴精确——
+     引号精确方言（PG 等）上未引号引用不再折叠命中带引号定义列（与真实引擎
+     「column 不存在」对齐）；
+  6. schema 限定段同口径：旧实现 schema 段无条件折叠（不看目录策略与引号）；现在
+     按同一匹配模式执行——`case_sensitive=true` 目录、或带引号 schema 段落在引号
+     精确方言上，大小写不同的限定段从「命中」变 SchemaMissing（与表轴同向收紧）。
+  7. DDL 目录 canonical 化：`build_from_ddl` 把未引号表/列/主键/索引列按方言登记
+     为数据库 canonical 名（PG 折小写、Oracle 折大写、精确方言保原文）；此前 PG
+     `CREATE TABLE Foo` 会保留 `Foo`，导致后续未引号 `foo` 查不到。
+  8. 目录身份与性能审核：目录校验/合并按方言身份键处理（精确方言可保留 canonical
+     拼写不同的同名折叠对象）；PERF.008/.016/.018/.023/.031/.033 的列、索引列与
+     唯一性证明改走列类共享匹配，不再与语义解析的「列不存在」结论打架。
+  契约 `case_sensitive=false` 的既有调用方若曾依赖「带引号引用折叠匹配目录」的旧
+  行为，在上述方言上的结论会从「匹配」变「不匹配」（变严、fail-closed 方向）；
+  `case_sensitive=true` 目录的表/列匹配行为不变（全精确），仅 schema 限定段如第 6 条
+  收紧为精确。
+- **对抗语料矩阵**：`corpus/identifiers/` 43 案（14 方言 ≥2 案；覆盖三个分歧方向、
+  两类折叠方向、策略合成、BigQuery 对象类分裂与列引号轴），十契约入口逐字节回放
+  与冻结期望一致；既有冻结语料（1979 主案、plans、autofix、workload）逐字节不变。
+- **迁移要点**：自己构造目录的调用方应继续提供数据库 canonical 名；由 DDL 生成的
+  目录会自动 canonical 化。性能审核消费目录时无需额外折叠；如果旧流程曾把 DDL 原文
+  直接写入目录，PG/Oracle 等方言上的未引号查询需要重建目录。

@@ -149,11 +149,12 @@ fn guard_filter_parsing_and_exit_codes() {
         let command = Command::Guard {
             sql: Some("SELECT * FROM goods".to_string()),
             dialect: DialectArg::Postgres,
-            filter: bad.to_string(),
+            filter: Some(bad.to_string()),
             policy_file: None,
             format: FormatArg::Json,
             max_depth: None,
             max_length: None,
+            catalog: None,
         };
         let (code, _, err) = run_cmd(command, "");
         assert_eq!(code, 2, "{bad}");
@@ -166,11 +167,12 @@ fn guard_filter_parsing_and_exit_codes() {
     let command = Command::Guard {
         sql: Some("SELECT * FROM goods".to_string()),
         dialect: DialectArg::Postgres,
-        filter: "dept_id:in:3".to_string(),
+        filter: Some("dept_id:in:3".to_string()),
         policy_file: None,
         format: FormatArg::Json,
         max_depth: None,
         max_length: None,
+        catalog: None,
     };
     let (code, out, _) = run_cmd(command, "");
     assert_eq!(code, 0);
@@ -181,11 +183,12 @@ fn guard_filter_parsing_and_exit_codes() {
     let command = Command::Guard {
         sql: Some("SELECT * FROM goods UNION SELECT * FROM goods".to_string()),
         dialect: DialectArg::Postgres,
-        filter: "create_by:eq".to_string(),
+        filter: Some("create_by:eq".to_string()),
         policy_file: None,
         format: FormatArg::Json,
         max_depth: None,
         max_length: None,
+        catalog: None,
     };
     let (code, out, _) = run_cmd(command, "");
     assert_eq!(code, 1);
@@ -382,12 +385,14 @@ fn version_line_matches_core_contract() {
     let mut lines = liannu_cli::VERSION_LINE.lines();
     let engine_line = lines.next().expect("engine line");
     let contract_line = lines.next().expect("contract line");
+    let c_abi_line = lines.next().expect("C ABI line");
     assert_eq!(engine_line, format!("engine {}", liannu::ENGINE_VERSION));
     assert_eq!(
         contract_line,
         format!("contract {}", liannu::CONTRACT_VERSION)
     );
-    assert_eq!(lines.count(), 0, "版本输出恰好两行");
+    assert_eq!(c_abi_line, "c_abi 2");
+    assert_eq!(lines.count(), 0, "版本输出恰好三行");
 }
 
 #[test]

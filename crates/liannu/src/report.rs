@@ -43,7 +43,7 @@ impl Verdict {
     }
 }
 
-/// 问题码表（固定 12 个；同一主版本内已有码不改义，新增码属兼容变更）。
+/// 问题码表（固定 15 个；同一主版本内已有码不改义，新增码属兼容变更）。
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
 )]
@@ -65,6 +65,15 @@ pub enum Code {
     ScopeNotApplied,
     /// 动态对象名（Snowflake 的 IDENTIFIER）：运行时才确定，静态策略无法证明归属。
     DynamicName,
+    /// 列级权限（006）：拒绝动作命中的列、显式引用的不返回列、出现在输出之外
+    /// 的脱敏列、脱敏函数被禁——都拦截，结果不含 SQL 文本。
+    ColumnDenied,
+    /// 执行限额（006）：策略限额（复杂度 / IN 列表长度）超出且不改写查询。
+    LimitNotEnforced,
+    // 错误级续：引擎拒绝继续。
+    /// 列级规则必须配目录（006）：没给目录，或目录对涉及的表不完整——
+    /// 看不见列就判断不了权限，不知道不等于没违规。
+    CatalogRequired,
 }
 
 impl std::fmt::Display for Code {
@@ -83,6 +92,7 @@ impl Code {
     pub fn severity(self) -> Severity {
         match self {
             Code::ParseError | Code::DepthExceeded | Code::SqlTooLarge => Severity::Error,
+            Code::CatalogRequired => Severity::Error,
             Code::EmptyStatement
             | Code::BlockedRoot
             | Code::BlockedInto
@@ -92,15 +102,21 @@ impl Code {
             | Code::CrossSchema
             | Code::ReservedTable
             | Code::ScopeNotApplied
-            | Code::DynamicName => Severity::Block,
+            | Code::DynamicName
+            | Code::ColumnDenied
+            | Code::LimitNotEnforced => Severity::Block,
         }
     }
 
     /// 规则族序号，决定同一语句内问题项的先后：非只读根、SELECT INTO、嵌套写节点、
-    /// 行锁子句、禁止函数、保留表、schema 作用域、行级过滤未注入。
+    /// 行锁子句、禁止函数、保留表、schema 作用域、行级过滤未注入、列级权限、执行限额。
     pub fn family(self) -> u8 {
         match self {
-            Code::ParseError | Code::DepthExceeded | Code::SqlTooLarge | Code::EmptyStatement => 0,
+            Code::ParseError
+            | Code::DepthExceeded
+            | Code::SqlTooLarge
+            | Code::EmptyStatement
+            | Code::CatalogRequired => 0,
             Code::BlockedRoot => 1,
             Code::BlockedInto => 2,
             Code::BlockedNode => 3,
@@ -110,6 +126,8 @@ impl Code {
             Code::CrossSchema => 7,
             Code::ScopeNotApplied => 8,
             Code::DynamicName => 9,
+            Code::ColumnDenied => 10,
+            Code::LimitNotEnforced => 11,
         }
     }
 
@@ -137,6 +155,22 @@ impl Code {
                 }
                 None
             }
+            Code::ColumnDenied => {
+                for key in ["column", "reason"] {
+                    if let Some(ParamValue::Str(s)) = params.get(key) {
+                        return Some(s.clone());
+                    }
+                }
+                None
+            }
+            Code::LimitNotEnforced => params
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .map(String::from),
+            Code::CatalogRequired => params
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .map(String::from),
         }
     }
 
@@ -279,6 +313,72 @@ impl Code {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
                 (format!("The row filter cannot be applied: {reason}."), None)
+            }
+            Code::ColumnDenied => {
+                let column = params
+                    .get("column")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let reason = params.get("reason").and_then(|v| v.as_str());
+                match reason {
+                    Some("MASKED_IN_PREDICATE") => (
+                        format!(
+                            "Masked column \"{column}\" appears outside the output expression list."
+                        ),
+                        Some(
+                            "Use the masked column only in the output list, or project it through a CTE first."
+                                .to_string(),
+                        ),
+                    ),
+                    Some("MASK_FUNCTION_FORBIDDEN") => (
+                        format!(
+                            "The masking function required for column \"{column}\" is forbidden by the policy; the column cannot be released unmasked."
+                        ),
+                        Some(
+                            "Allow the masking functions in the policy or change the masking template."
+                                .to_string(),
+                        ),
+                    ),
+                    _ => (
+                        format!("Column \"{column}\" is denied by the column-level policy."),
+                        Some(
+                            "Remove the reference to this column or adjust the column policy."
+                                .to_string(),
+                        ),
+                    ),
+                }
+            }
+            Code::LimitNotEnforced => {
+                let reason = params
+                    .get("reason")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let score = params
+                    .get("score")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or_default();
+                let limit = params
+                    .get("limit")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or_default();
+                (
+                    format!("Policy limit exceeded ({reason}): {score} > {limit}."),
+                    Some(
+                        "Reduce the statement complexity or adjust the policy limits.".to_string(),
+                    ),
+                )
+            }
+            Code::CatalogRequired => {
+                let reason = params
+                    .get("reason")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                (
+                    format!(
+                        "Column-level rules require a catalog: {reason}. Without it the engine cannot decide column permissions."
+                    ),
+                    Some("Provide a catalog that covers the referenced tables with complete columns.".to_string()),
+                )
             }
         }
     }
@@ -549,6 +649,9 @@ fn code_word(code: Code) -> &'static str {
         Code::ReservedTable => "RESERVED_TABLE",
         Code::ScopeNotApplied => "SCOPE_NOT_APPLIED",
         Code::DynamicName => "DYNAMIC_NAME",
+        Code::ColumnDenied => "COLUMN_DENIED",
+        Code::LimitNotEnforced => "LIMIT_NOT_ENFORCED",
+        Code::CatalogRequired => "CATALOG_REQUIRED",
     }
 }
 

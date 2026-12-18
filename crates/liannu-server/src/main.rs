@@ -298,8 +298,9 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
-    async fn post_json(uri: &str, body: &str) -> (StatusCode, String) {
-        let response = app(std::sync::Arc::new(Service::new()))
+    async fn post_json_on(router: &Router, uri: &str, body: &str) -> (StatusCode, String) {
+        let response = router
+            .clone()
             .oneshot(
                 axum::http::Request::builder()
                     .method("POST")
@@ -318,6 +319,11 @@ mod tests {
             .expect("body")
             .to_bytes();
         (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    async fn post_json(uri: &str, body: &str) -> (StatusCode, String) {
+        let router = app(std::sync::Arc::new(Service::new()));
+        post_json_on(&router, uri, body).await
     }
 
     #[tokio::test]
@@ -346,6 +352,31 @@ mod tests {
             "\"profile\":",
         ] {
             assert!(body.contains(key), "{key} 缺失: {body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn identifier_corpus_replays_byte_identical_over_http() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/identifiers");
+        let cases: Vec<Value> = std::fs::read_to_string(root.join("cases.jsonl"))
+            .expect("identifier cases")
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| serde_json::from_str(line).expect("case json"))
+            .collect();
+        let service = std::sync::Arc::new(Service::new());
+        let router = app(service.clone());
+
+        for case in cases {
+            let id = case["id"].as_str().expect("case id");
+            let dialect = case["dialect"].as_str().expect("dialect");
+            let sql = case["sql"].as_str().expect("SQL");
+            let expected = service.analyze(dialect, sql, None).expect("core analysis");
+            let body = serde_json::json!({ "dialect": dialect, "sql": sql }).to_string();
+            let (status, actual) = post_json_on(&router, "/v1/analyze", &body).await;
+            assert_eq!(status, StatusCode::OK, "{id}");
+            assert_eq!(actual, expected, "{id} HTTP 输出与核心分析不一致");
         }
     }
 

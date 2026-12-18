@@ -48,6 +48,15 @@ fn policy(dialect: Dialect) -> Policy {
     Policy::new(PolicyDoc::default(), dialect).expect("policy")
 }
 
+/// 023：表类匹配口径 = 方言事实 + 目录策略（更严格者）——find_table 调用方的迁移样板。
+fn table_mode(c: &Catalog, dialect: Dialect) -> liannu::dialect::MatchMode {
+    dialect
+        .pack()
+        .identifier_matching
+        .with_policy_stricter(c.case_sensitive)
+        .table_mode()
+}
+
 // ── 目录 ────────────────────────────────────────────────────
 
 #[test]
@@ -96,9 +105,10 @@ fn catalog_merge_later_wins_and_completeness() {
 #[test]
 fn completeness_guards_not_found() {
     let c = catalog();
+    let mode = table_mode(&c, Dialect::Postgres);
     // 所在 schema 完整且没有该表 → 可判不存在
     assert!(matches!(
-        c.find_table(Some("public"), "missing_table"),
+        c.find_table(Some(("public", false)), ("missing_table", false), mode),
         TableLookup::NotFound
     ));
     // schema 不完整 → 不判不存在
@@ -108,14 +118,105 @@ fn completeness_guards_not_found() {
     )
     .expect("partial");
     assert!(matches!(
-        partial.find_table(Some("public"), "anything"),
+        partial.find_table(
+            Some(("public", false)),
+            ("anything", false),
+            table_mode(&partial, Dialect::Postgres)
+        ),
         TableLookup::Incomplete
     ));
     // 限定了不存在的 schema → SchemaMissing（目录可能不完整）
     assert!(matches!(
-        c.find_table(Some("other_db"), "t"),
+        c.find_table(Some(("other_db", false)), ("t", false), mode),
         TableLookup::SchemaMissing
     ));
+}
+
+/// 023：目录匹配感知引号——同一目录，带引号引用按引号轴、未引号按折叠轴。
+#[test]
+fn find_table_is_quote_aware() {
+    let c = foo_catalog(false);
+    // PostgreSQL：引号精确——"FOO" ≠ foo、"foo" = foo；未引号 FOO 折叠命中
+    let pg = table_mode(&c, Dialect::Postgres);
+    assert!(matches!(
+        c.find_table(Some(("public", false)), ("FOO", true), pg),
+        TableLookup::NotFound
+    ));
+    assert!(matches!(
+        c.find_table(Some(("public", false)), ("foo", true), pg),
+        TableLookup::Found(_, _)
+    ));
+    assert!(matches!(
+        c.find_table(Some(("public", false)), ("FOO", false), pg),
+        TableLookup::Found(_, _)
+    ));
+    // SQLite：引号也折叠——"FOO" 命中
+    let sl = table_mode(&c, Dialect::Sqlite);
+    assert!(matches!(
+        c.find_table(Some(("public", false)), ("FOO", true), sl),
+        TableLookup::Found(_, _)
+    ));
+    // Oracle：未引号折大写——emp 对目录 EMP 命中
+    let orc = Catalog::from_json(
+        r#"{"version": 1, "default_schema": "public",
+            "schemas": [{"name": "public", "complete": true,
+            "tables": [{"name": "EMP", "complete": true,
+            "columns": [{"name": "id", "nullable": false}]}]}]}"#,
+    )
+    .expect("catalog");
+    assert!(matches!(
+        orc.find_table(None, ("emp", false), table_mode(&orc, Dialect::Oracle)),
+        TableLookup::Found(_, _)
+    ));
+    // 目录策略收紧（case_sensitive=true）：方言事实让位于更严格者
+    let cs = foo_catalog(true);
+    assert!(matches!(
+        cs.find_table(
+            Some(("public", false)),
+            ("FOO", false),
+            table_mode(&cs, Dialect::Postgres)
+        ),
+        TableLookup::NotFound
+    ));
+}
+
+#[test]
+fn find_table_search_path_obeys_catalog_matching_mode() {
+    let c = Catalog::from_json(
+        r#"{"version": 1, "case_sensitive": true, "default_schema": "Foo",
+            "schemas": [{"name": "foo", "complete": true,
+            "tables": [{"name": "t", "complete": true,
+            "columns": [{"name": "id", "nullable": false}]}]}]}"#,
+    )
+    .expect("catalog");
+    assert!(matches!(
+        c.find_table(None, ("t", false), table_mode(&c, Dialect::Postgres)),
+        TableLookup::SchemaMissing
+    ));
+}
+
+#[test]
+fn postgres_catalog_canonical_spelling_is_preserved() {
+    let e = engine(Dialect::Postgres);
+    let p = policy(Dialect::Postgres);
+    let c = Catalog::from_json(
+        r#"{"version": 1, "default_schema": "public",
+            "schemas": [{"name": "public", "complete": true,
+            "tables": [{"name": "Foo", "complete": true,
+            "columns": [{"name": "id", "nullable": false}]}]}]}"#,
+    )
+    .expect("catalog");
+
+    let quoted = e.analyze(r#"SELECT id FROM public."Foo""#, &p, Some(&c));
+    assert!(!sem_rules(&quoted).contains(&"SEM.001"));
+    let resolved = quoted.report.resolved.as_ref().expect("resolved");
+    assert!(resolved
+        .tables
+        .iter()
+        .any(|table| { table.name == "Foo" && table.catalog.as_deref() == Some("Foo") }));
+
+    let unquoted = e.analyze("SELECT id FROM public.foo", &p, Some(&c));
+    assert!(sem_rules(&unquoted).contains(&"SEM.001"));
 }
 
 #[test]
@@ -370,6 +471,48 @@ fn complexity_score_public_formula() {
 }
 
 #[test]
+fn analysis_entry_points_serialize_identically_for_all_pipeline_paths() {
+    let e = engine(Dialect::Postgres);
+    let p = policy(Dialect::Postgres);
+    let c = catalog();
+    let options = liannu::advisory::AdvisoryOptions::default();
+    let cases = [
+        ("SELECT id FROM orders", None),
+        ("SELECT ghost_col FROM orders", Some(&c)),
+        ("SELECT FROM", Some(&c)),
+    ];
+
+    for (sql, catalog) in cases {
+        let direct = e.analyze(sql, &p, catalog);
+        let unified = e.analyze_with_options(sql, &p, catalog, &options);
+        assert_eq!(
+            direct.to_canonical_json(),
+            unified.to_canonical_json(),
+            "serialized analysis differs for {sql}"
+        );
+    }
+}
+
+#[test]
+fn profile_depth_uses_parsed_models_across_dialects() {
+    let sql = "SELECT * FROM (SELECT * FROM (SELECT 1) AS inner_query) AS outer_query";
+    for dialect in [
+        Dialect::Postgres,
+        Dialect::Mysql,
+        Dialect::Sqlite,
+        Dialect::Duckdb,
+    ] {
+        let e = engine(dialect);
+        let p = policy(dialect);
+        let analysis = e.analyze(sql, &p, None);
+        assert_eq!(
+            analysis.profile.metrics.nesting_depth, 2,
+            "unexpected nesting depth for {dialect:?}"
+        );
+    }
+}
+
+#[test]
 fn profile_independent_of_catalog_and_policy() {
     let e = engine(Dialect::Postgres);
     let p1 = policy(Dialect::Postgres);
@@ -466,14 +609,303 @@ fn explain_json_semantic_never_changes_verdict() {
     assert_eq!(explain.code, None);
     assert!(!explain.semantic.is_empty());
 }
+
+// ── 023 红测：三条已知分歧各一条（先红，实现后转绿；分歧证据见变更 research.md） ──
+
+/// 只有 `foo` 的目录。023 对抗用例的公共底座。
+fn foo_catalog(case_sensitive: bool) -> Catalog {
+    Catalog::from_json(&format!(
+        r#"{{"version": 1, "default_schema": "public", "case_sensitive": {case_sensitive},
+            "schemas": [{{"name": "public", "complete": true,
+            "tables": [{{"name": "foo", "complete": true,
+            "columns": [{{"name": "id", "nullable": false}}]}}]}}]}}"#
+    ))
+    .expect("catalog")
+}
+
+fn sem_rules(a: &Analysis) -> Vec<&'static str> {
+    a.semantic.iter().map(|f| f.rule).collect()
+}
+
+/// 分歧①：resolve 与 profile 在「带引号 CTE 定义 + 大小写不同引用」上打架。
+/// PG 语义：`WITH "Foo" AS … SELECT * FROM foo` 里 `foo` 不是 CTE（引号精确）——
+/// 画像必须与血缘同口径把它计为读表；现行为 is_cte 无视引号一律折叠，
+/// `foo` 被当 CTE、read_tables 为空（红）。
 #[test]
-fn debug_sem001() {
-    let e = Engine::new(Dialect::Postgres, EngineOptions::default()).expect("engine");
-    let p = Policy::new(PolicyDoc::default(), Dialect::Postgres).expect("policy");
-    let catalog = Catalog::from_json(CATALOG_JSON).expect("catalog");
-    let a = e.analyze("SELECT * FROM ghost_table", &p, Some(&catalog));
-    println!("semantic={:?}", a.semantic);
-    println!("resolved_none={}", a.report.resolved.is_none());
-    let r = e.check_with_catalog("SELECT * FROM ghost_table", &p, Some(&catalog));
-    println!("resolved_present={}", r.resolved.is_some());
+fn profile_and_resolve_agree_on_quoted_cte_postgres() {
+    let e = engine(Dialect::Postgres);
+    let p = policy(Dialect::Postgres);
+    let c = foo_catalog(false);
+    let a = e.analyze(
+        r#"WITH "Foo" AS (SELECT 1 AS x) SELECT * FROM foo"#,
+        &p,
+        Some(&c),
+    );
+    let resolved = a.report.resolved.as_ref().expect("resolved");
+    let foo = resolved
+        .tables
+        .iter()
+        .find(|t| t.name == "foo")
+        .expect("foo reference recorded");
+    assert_ne!(
+        foo.kind,
+        liannu::resolve::SourceKind::Cte,
+        "resolve: 引号精确，foo 不归 CTE"
+    );
+    assert!(
+        a.profile.read_tables.contains(&"foo".to_string()),
+        "profile: 与血缘同口径，foo 计入读集合；got {:?}",
+        a.profile.read_tables
+    );
+}
+
+/// 分歧②：catalog 的表匹配丢弃引号信息一律折叠——PG 上 `SELECT * FROM "FOO"`
+/// 误判目录表存在（真实 PG 报 relation does not exist）。语义校验必须给出
+/// SEM.001（带引号精确比对、不匹配 foo）。
+#[test]
+fn quoted_table_reference_misses_catalog_for_postgres() {
+    let e = engine(Dialect::Postgres);
+    let p = policy(Dialect::Postgres);
+    let a = e.analyze(r#"SELECT * FROM "FOO""#, &p, Some(&foo_catalog(false)));
+    assert!(
+        sem_rules(&a).contains(&"SEM.001"),
+        "带引号引用应精确比对判表不存在；got {:?}",
+        a.semantic
+            .iter()
+            .map(|f| (&f.rule, &f.message))
+            .collect::<Vec<_>>()
+    );
+    // 同口径镜像：未引号 `FOO` 仍按折叠命中目录（行为不变面）
+    let a = e.analyze("SELECT * FROM FOO", &p, Some(&foo_catalog(false)));
+    assert!(
+        !sem_rules(&a).contains(&"SEM.001"),
+        "未引号折叠命中不应误报；got {:?}",
+        a.semantic
+            .iter()
+            .map(|f| (&f.rule, &f.message))
+            .collect::<Vec<_>>()
+    );
+}
+
+/// 分歧③：SQLite 连引号也折叠——`WITH foo AS … SELECT * FROM "FOO"` 里
+/// `"FOO"` 应归到 CTE `foo`；现行为带引号即精确 → 漏匹配（红）。
+#[test]
+fn quoted_cte_reference_folds_for_sqlite() {
+    let e = engine(Dialect::Sqlite);
+    let p = policy(Dialect::Sqlite);
+    let a = e.analyze(
+        r#"WITH foo AS (SELECT 1 AS x) SELECT * FROM "FOO""#,
+        &p,
+        Some(&foo_catalog(false)),
+    );
+    let resolved = a.report.resolved.as_ref().expect("resolved");
+    let foo = resolved
+        .tables
+        .iter()
+        .find(|t| t.name == "FOO")
+        .expect("FOO reference recorded");
+    assert_eq!(
+        foo.kind,
+        liannu::resolve::SourceKind::Cte,
+        "SQLite 引号也折叠，FOO 归 CTE foo"
+    );
+    assert!(
+        a.profile.read_tables.is_empty(),
+        "CTE 引用不计入读集合；got {:?}",
+        a.profile.read_tables
+    );
+}
+
+#[test]
+fn catalog_case_sensitivity_does_not_change_cte_resolution_or_profile() {
+    let e = engine(Dialect::Postgres);
+    let p = policy(Dialect::Postgres);
+    let insensitive = e.analyze(
+        "WITH foo AS (SELECT 1 AS id) SELECT id FROM FOO",
+        &p,
+        Some(&foo_catalog(false)),
+    );
+    let resolved = insensitive.report.resolved.as_ref().expect("resolved");
+    let foo = resolved
+        .tables
+        .iter()
+        .find(|table| table.name == "FOO")
+        .expect("FOO reference recorded");
+    assert_eq!(foo.kind, liannu::resolve::SourceKind::Cte);
+    assert!(insensitive.profile.read_tables.is_empty());
+
+    let sensitive = e.analyze(
+        "WITH foo AS (SELECT 1 AS id) SELECT id FROM FOO",
+        &p,
+        Some(&foo_catalog(true)),
+    );
+    let resolved = sensitive.report.resolved.as_ref().expect("resolved");
+    let foo = resolved
+        .tables
+        .iter()
+        .find(|table| table.name == "FOO")
+        .expect("FOO reference recorded");
+    assert_eq!(foo.kind, liannu::resolve::SourceKind::Cte);
+    assert_eq!(
+        sensitive.profile.read_tables,
+        insensitive.profile.read_tables
+    );
+}
+
+#[test]
+fn postgres_unquoted_definition_matches_canonical_quoted_reference() {
+    let e = engine(Dialect::Postgres);
+    let p = policy(Dialect::Postgres);
+    let a = e.analyze(
+        r#"WITH FOO AS (SELECT 1 AS id) SELECT id FROM "foo""#,
+        &p,
+        Some(&foo_catalog(false)),
+    );
+    let resolved = a.report.resolved.as_ref().expect("resolved");
+    let foo = resolved
+        .tables
+        .iter()
+        .find(|table| table.name == "foo")
+        .expect("foo reference recorded");
+    assert_eq!(foo.kind, liannu::resolve::SourceKind::Cte);
+    assert!(
+        a.profile.read_tables.is_empty(),
+        "{:?}",
+        a.profile.read_tables
+    );
+}
+
+/// 023 评审补充：列类匹配的定义侧引号——CTE/派生表输出列带引号定义（`AS "X"`）
+/// 时按引号轴执行方言事实。PG 真实语义：`x` 折叠后不等于实际列名 `"X"`（原文保留
+/// 大写）→ 报 column 不存在；引用侧带引号按原文精确比对。
+#[test]
+fn quoted_output_column_is_exact_for_postgres() {
+    let e = engine(Dialect::Postgres);
+    let p = policy(Dialect::Postgres);
+    let c = foo_catalog(false);
+    // ① 未引号引用 x 撞带引号定义 "X"：折叠不得命中（真实 PG 报 column 不存在）
+    let a = e.analyze(
+        r#"WITH t AS (SELECT 1 AS "X") SELECT x FROM t"#,
+        &p,
+        Some(&c),
+    );
+    let resolved = a.report.resolved.as_ref().expect("resolved");
+    let x = resolved
+        .columns
+        .iter()
+        .find(|col| col.text == "x")
+        .expect("x reference recorded");
+    assert_eq!(
+        x.status,
+        liannu::resolve::ResolveStatus::NotFound,
+        "带引号定义列不得被未引号引用折叠命中"
+    );
+    // ② 同字面带引号引用精确命中带引号定义列
+    let a = e.analyze(
+        r#"WITH t AS (SELECT 1 AS "X") SELECT "X" FROM t"#,
+        &p,
+        Some(&c),
+    );
+    let resolved = a.report.resolved.as_ref().expect("resolved");
+    let xr = resolved
+        .columns
+        .iter()
+        .find(|col| col.text == "X")
+        .expect("quoted X reference recorded");
+    assert_eq!(
+        xr.status,
+        liannu::resolve::ResolveStatus::Resolved,
+        "同字面引号引用命中带引号定义列"
+    );
+    // ③ 未引号定义 + 同字面引号引用：引号轴精确、同字面命中（真实 PG 同判）
+    let a = e.analyze(
+        r#"WITH t AS (SELECT 1 AS x) SELECT "x" FROM t"#,
+        &p,
+        Some(&c),
+    );
+    let resolved = a.report.resolved.as_ref().expect("resolved");
+    let xq = resolved
+        .columns
+        .iter()
+        .find(|col| col.text == "x")
+        .expect("quoted x reference recorded");
+    assert_eq!(
+        xq.status,
+        liannu::resolve::ResolveStatus::Resolved,
+        "未引号定义列可被同字面引号引用命中"
+    );
+}
+
+/// 023 评审追加（逐侧归一键模型，红测先行）：每个名字先按自身引号形态归一再
+/// 精确比较。PG 真实语义三钉——①带引号定义 × 未引号同拼写引用不命中（未引号
+/// 先折叠：`FOO`→`foo` ≠ `"FOO"`，真实 PG 报 relation 不存在）；②未引号定义
+/// × 带引号同折叠拼写命中（定义名折叠存储：`Foo`→`foo` = `"foo"`）；③目录
+/// canonical 名按原文参与比较：表 `"FOO"` 对未引号 `FOO` 不命中（SEM.001）。
+#[test]
+fn per_side_normalization_for_postgres() {
+    let e = engine(Dialect::Postgres);
+    let p = policy(Dialect::Postgres);
+    let c = foo_catalog(false);
+    // ① 带引号 CTE 定义 "FOO" × 未引号引用 FOO：不归 CTE，落目录表 foo
+    let a = e.analyze(
+        r#"WITH "FOO" AS (SELECT 1 AS x) SELECT x FROM FOO"#,
+        &p,
+        Some(&c),
+    );
+    let resolved = a.report.resolved.as_ref().expect("resolved");
+    let foo = resolved
+        .tables
+        .iter()
+        .find(|t| t.name == "FOO")
+        .expect("FOO reference recorded");
+    assert_ne!(
+        foo.kind,
+        liannu::resolve::SourceKind::Cte,
+        "未引号引用先折叠，不得命中带引号定义 \"FOO\""
+    );
+    assert!(
+        a.profile.read_tables.contains(&"FOO".to_string()),
+        "画像与血缘同口径：FOO 计入读集合；got {:?}",
+        a.profile.read_tables
+    );
+    // ② 未引号 CTE 定义 Foo × 带引号引用 "foo"：折叠后同拼写，命中 CTE
+    let a = e.analyze(
+        r#"WITH Foo AS (SELECT 1 AS x) SELECT "foo" FROM "foo""#,
+        &p,
+        Some(&c),
+    );
+    let resolved = a.report.resolved.as_ref().expect("resolved");
+    let foo = resolved
+        .tables
+        .iter()
+        .find(|t| t.name == "foo")
+        .expect("quoted foo reference recorded");
+    assert_eq!(
+        foo.kind,
+        liannu::resolve::SourceKind::Cte,
+        "未引号定义名折叠存储，同拼写带引号引用命中 CTE"
+    );
+    // ③ 目录 canonical 名按原文：表 "FOO" 对未引号 FOO 不命中（真实 PG 同报错）
+    let cat_upper = Catalog::from_json(
+        r#"{"version": 1, "default_schema": "public",
+            "schemas": [{"name": "public", "complete": true,
+            "tables": [{"name": "FOO", "complete": true,
+            "columns": [{"name": "id", "nullable": false}]}]}]}"#,
+    )
+    .expect("catalog");
+    let a = e.analyze("SELECT * FROM FOO", &p, Some(&cat_upper));
+    assert!(
+        sem_rules(&a).contains(&"SEM.001"),
+        "目录 canonical 名按原文参与比较：未引号 FOO 折叠后 ≠ FOO，应判表不存在；got {:?}",
+        a.semantic
+            .iter()
+            .map(|f| (&f.rule, &f.message))
+            .collect::<Vec<_>>()
+    );
+    // 镜像：带引号 "FOO" 引用按原文精确命中目录表 FOO
+    let a = e.analyze(r#"SELECT * FROM "FOO""#, &p, Some(&cat_upper));
+    assert!(
+        !sem_rules(&a).contains(&"SEM.001"),
+        "带引号同拼写引用命中 canonical 表名，不应误报"
+    );
 }

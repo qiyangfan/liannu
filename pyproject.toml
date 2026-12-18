@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "liannu"
-version = "2.0.0"
+version = "3.0.0"
 description = "SQL 安全引擎：在执行前给出确定性的判定（放行 / 拦截 / 错误）"
 readme = "README.md"
 requires-python = ">=3.9"

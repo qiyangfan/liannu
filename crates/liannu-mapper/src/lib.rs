@@ -42,9 +42,7 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
 
     let mut findings: Vec<MapperFinding> = Vec::new();
     let mut statements: Vec<MapperStatement> = Vec::new();
-    let mut roots: Vec<Option<Elem>> = Vec::new();
-    let mut namespaces: Vec<Option<String>> = Vec::new();
-    let mut parsed: Vec<bool> = Vec::new();
+    let mut file_states: Vec<MapperFileState> = Vec::with_capacity(files.len());
 
     // 1. 解析全部文件；结构错误的文件没有语句也没有片段。
     for (fi, src) in files.iter().enumerate() {
@@ -68,9 +66,12 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
                         )),
                     );
                 }
-                roots.push(Some(root));
-                namespaces.push(ns);
-                parsed.push(true);
+                file_states.push(MapperFileState {
+                    root: Some(root),
+                    analysis_complete: ns.is_some(),
+                    namespace: ns,
+                    statement_count: 0,
+                });
             }
             Err(fail) => {
                 findings.push(
@@ -81,17 +82,20 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
                     )
                     .with_location(lines[fi].span(src, 0, src.len() as u32)),
                 );
-                roots.push(None);
-                namespaces.push(None);
-                parsed.push(false);
+                file_states.push(MapperFileState {
+                    root: None,
+                    namespace: None,
+                    analysis_complete: false,
+                    statement_count: 0,
+                });
             }
         }
     }
 
     // 2. 片段注册表（全部文件先收集——跨文件 include 按文件全集解析）。
     let mut frags = Fragments::default();
-    for (fi, root) in roots.iter().enumerate() {
-        if let (Some(root), Some(ns)) = (root, &namespaces[fi]) {
+    for state in &file_states {
+        if let (Some(root), Some(ns)) = (&state.root, &state.namespace) {
             frags.extend(&collect_fragments(root, ns, &mut findings, files, &lines));
         }
     }
@@ -103,8 +107,8 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
 
     // 3. 语句收集：select/insert/update/delete；insert/update 的 selectKey 独立成条。
     let mut stmts_src: Vec<StmtSrc> = Vec::new();
-    for (fi, root) in roots.iter().enumerate() {
-        let Some(root) = root else { continue };
+    for (fi, state) in file_states.iter().enumerate() {
+        let Some(root) = &state.root else { continue };
         for child in &root.children {
             let MNode::Elem(e) = child else { continue };
             match e.name.as_str() {
@@ -130,7 +134,7 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
     // 静态面同口径报 error——不是跳过分析，判定照做，finding 驱动 verdict。
     let mut seen_stmt_ids: BTreeSet<(String, String, Option<String>)> = BTreeSet::new();
     for (idx, s) in stmts_src.iter().enumerate() {
-        let Some(ns) = &namespaces[s.file as usize] else {
+        let Some(ns) = &file_states[s.file as usize].namespace else {
             continue;
         };
         let key = (ns.clone(), s.id.clone(), s.dbid.clone());
@@ -177,7 +181,7 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
         let fi = s.file as usize;
         let mut analyzed = true;
         let mut skeletons: Vec<SkeletonResult> = Vec::new();
-        if namespaces[fi].is_none() {
+        if file_states[fi].namespace.is_none() {
             analyzed = false; // 文件级 NAMESPACE_MISSING 已报
         } else if let Some(lang) = &s.lang {
             findings.push(
@@ -195,7 +199,7 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
             );
             analyzed = false;
         } else {
-            let ns = namespaces[fi].as_deref().expect("checked above");
+            let ns = file_states[fi].namespace.as_deref().expect("checked above");
             let empty_vars = Vars::default();
             let mut path = Vec::new();
             let content = expand_children(
@@ -282,6 +286,8 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
             analyzed,
             skeletons,
         });
+        file_states[fi].statement_count += 1;
+        file_states[fi].analysis_complete &= analyzed;
     }
 
     // 5. 去重：foreach 两轮与跨变体的重复（同一码 + 同一源字节段 + 同 message）。
@@ -300,24 +306,27 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
     }
 
     // 6. 文件汇总与报告。
-    let mut files_out: Vec<MapperFileReport> = Vec::new();
-    for fi in 0..files.len() {
-        let statement_count = statements.iter().filter(|s| s.file as usize == fi).count();
-        let finding_count = findings.iter().filter(|f| f.file as usize == fi).count();
-        let analyzed = parsed[fi]
-            && namespaces[fi].is_some()
-            && statements
-                .iter()
-                .filter(|s| s.file as usize == fi)
-                .all(|s| s.analyzed);
+    let mut finding_counts = vec![0usize; file_states.len()];
+    for finding in &findings {
+        finding_counts[finding.file as usize] += 1;
+    }
+    let mut files_out: Vec<MapperFileReport> = Vec::with_capacity(file_states.len());
+    for (fi, state) in file_states.iter().enumerate() {
         files_out.push(MapperFileReport {
             index: fi as u32,
-            statement_count,
-            finding_count,
-            analyzed,
+            statement_count: state.statement_count,
+            finding_count: finding_counts[fi],
+            analyzed: state.analysis_complete,
         });
     }
     MapperReport::build(dialect, findings, statements, files.len(), files_out)
+}
+
+struct MapperFileState {
+    root: Option<Elem>,
+    namespace: Option<String>,
+    analysis_complete: bool,
+    statement_count: usize,
 }
 
 /// 单条语句（analyze 内部形态）。
@@ -501,6 +510,129 @@ mod tests {
     }
 
     #[test]
+    fn file_status_and_counts_cover_mapper_structure_edges() {
+        let sources = [
+            r#"<mapper namespace="broken"><select id="s">SELECT 1</mapper>"#,
+            r#"<mapper><select id="s">SELECT 1</select></mapper>"#,
+            r#"<mapper namespace="empty"/>"#,
+            r#"<mapper namespace="missing"><select>SELECT 1</select></mapper>"#,
+            r#"<mapper namespace="keys"><insert id="save">INSERT INTO t VALUES (1)<selectKey keyProperty="id" resultType="int">SELECT 1</selectKey></insert></mapper>"#,
+            r#"<mapper namespace="lang"><select id="s" lang="kotlin">SELECT 1</select></mapper>"#,
+            r#"<mapper namespace="unknown"><mystery/></mapper>"#,
+        ];
+        let policy = Policy::new(liannu::PolicyDoc::default(), Dialect::Mysql).expect("policy");
+        let report = analyze(Dialect::Mysql, &policy, &sources);
+
+        assert_eq!(report.files.len(), sources.len());
+        assert_eq!(
+            report.files[0],
+            MapperFileReport {
+                index: 0,
+                statement_count: 0,
+                finding_count: 1,
+                analyzed: false,
+            }
+        );
+        assert_eq!(
+            report.files[1],
+            MapperFileReport {
+                index: 1,
+                statement_count: 1,
+                finding_count: 1,
+                analyzed: false,
+            }
+        );
+        assert_eq!(
+            report.files[2],
+            MapperFileReport {
+                index: 2,
+                statement_count: 0,
+                finding_count: 0,
+                analyzed: true,
+            }
+        );
+        assert_eq!(
+            report.files[3],
+            MapperFileReport {
+                index: 3,
+                statement_count: 0,
+                finding_count: 1,
+                analyzed: true,
+            }
+        );
+        assert_eq!(report.files[4].statement_count, 2);
+        assert!(report.files[4].analyzed);
+        assert!(report.statements.iter().any(|statement| {
+            statement.file == 4
+                && statement.id == "save!selectKey"
+                && statement.kind == MapperStatementKind::SelectKey
+        }));
+        assert_eq!(
+            report.files[5],
+            MapperFileReport {
+                index: 5,
+                statement_count: 1,
+                finding_count: 1,
+                analyzed: false,
+            }
+        );
+        assert_eq!(
+            report.files[6],
+            MapperFileReport {
+                index: 6,
+                statement_count: 0,
+                finding_count: 1,
+                analyzed: true,
+            }
+        );
+        assert!(report
+            .statements
+            .iter()
+            .all(|statement| { statement.file != 5 || !statement.analyzed }));
+    }
+
+    #[test]
+    fn per_file_finding_count_uses_deduped_top_level_findings_only() {
+        let src = r#"<mapper namespace="com.a.M">
+  <sql id="body">SELECT LOAD_FILE('/tmp/x') ${input}</sql>
+  <select id="s">
+    <choose>
+      <when test="enabled"><include refid="body"/></when>
+      <otherwise><include refid="body"/></otherwise>
+    </choose>
+  </select>
+  <mystery/>
+</mapper>"#;
+        let report = analyze_one(src);
+        let top_level_count = report
+            .findings
+            .iter()
+            .filter(|finding| finding.file == 0)
+            .count();
+        let nested_count: usize = report
+            .statements
+            .iter()
+            .filter(|statement| statement.file == 0)
+            .flat_map(|statement| &statement.skeletons)
+            .map(|skeleton| skeleton.findings.len())
+            .sum();
+
+        assert_eq!(top_level_count, 2, "{:?}", report.findings);
+        assert_eq!(
+            report
+                .findings
+                .iter()
+                .filter(|finding| finding.code == MapperCode::Dollar)
+                .count(),
+            1,
+            "同一片段跨 choose 变体的 finding 只计一次"
+        );
+        assert!(nested_count > 0, "内核问题应留在 skeleton findings 中");
+        assert_eq!(report.files[0].finding_count, top_level_count);
+        assert!(report.files[0].finding_count < top_level_count + nested_count);
+    }
+
+    #[test]
     fn duplicate_statement_id_is_reported_once_and_both_still_analyzed() {
         let src = r#"<mapper namespace="com.a.M">
   <select id="s">SELECT 1</select>
@@ -518,6 +650,7 @@ mod tests {
         assert_eq!(r.verdict, Verdict::Error);
         assert_eq!(r.statement_count, 3);
         assert!(r.statements.iter().all(|s| s.analyzed), "判定照做不跳过");
+        assert!(r.files[0].analyzed, "重复 id 问题不表示文件未分析");
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义静态 SQL 风险审核的边界、规则编号、输入依赖与输出。该能力提供可复核线索，不判断真实耗时。
+定义静态 SQL 风险审核的边界、规则编号、输入依赖与输出。PERF 规则只依据语句结构模型、画像与调用方目录产出可复核线索，逐条带命中与放行场景；审核项只进 `advisories`，不判断真实耗时，也不改变判定结论。
 
 ## Requirements
 
@@ -24,7 +24,7 @@
 
 ### Requirement: 基础查询形态规则
 
-PERF.001–.006、.008–.010 SHALL 分别检查星号投影、无行数上限查询、LIKE 前导通配符、谓词列函数或运算、超阈值 IN 列表、负向谓词、已知类型族不匹配、随机排序及超阈值常量 OFFSET。PERF.003 SHALL 只分析静态字符串字面量，并按已知方言、字符串转义和 `ESCAPE` 语义确认首个有效字符为未转义的 `%` 或 `_` 后触发；动态表达式、参数或无法确定转义语义时 SHALL NOT 推断命中。目录缺失时不判 `.008`。未映射的方言语法 SHALL 不触发。
+PERF.001–.006、.008–.010 SHALL 分别检查星号投影、无行数上限查询、LIKE 前导通配符、谓词列函数或运算、超阈值 IN 列表、负向谓词、已知类型族不匹配、随机排序及超阈值常量 OFFSET。PERF.003 SHALL 只分析静态字符串字面量，并按已知方言、字符串转义和 `ESCAPE` 语义确认首个有效字符为未转义的 `%` 或 `_` 后触发；动态表达式、参数或无法确定转义语义时 SHALL NOT 推断命中。PERF.008 的目录表、目录列与 SQL 列 SHALL 使用与语义校验一致的共享标识符匹配口径；列不在目录时 SHALL 跳过，SHALL NOT 用私有折叠匹配读取类型。目录缺失时不判 `.008`。未映射的方言语法 SHALL 不触发。
 
 #### Scenario: 前导通配符仅报告索引风险
 
@@ -49,6 +49,12 @@ PERF.001–.006、.008–.010 SHALL 分别检查星号投影、无行数上限�
 - **GIVEN** 完整目录列出 `users.name` 的索引，输入 `SELECT name FROM users WHERE name IS NULL`
 - **WHEN** 分析
 - **THEN** 不产生“IS NULL 不能使用索引”的性能断言
+
+#### Scenario: 精确列方言不在列缺失后误读类型
+
+- **GIVEN** 方言 `clickhouse`，目录含 canonical 表 `Foo` 与列 `ID String`，输入 `SELECT * FROM Foo WHERE id = 1`
+- **WHEN** 分析
+- **THEN** 不产生 PERF.008，`skipped_rules` 列出 PERF.008 与 `columns_complete`
 
 ### Requirement: 结果、谓词与连接形态规则
 

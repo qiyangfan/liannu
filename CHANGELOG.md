@@ -2,6 +2,55 @@
 
 ## 3.0.0（2026-12-16 起，未发布）
 
+### 006 收口：列级权限与执行限额（新增判定码，guard 通道）
+
+- **列级权限落地**（column-permissions 规格）：策略新增 `column_rules`
+  （按目录标签 / 列名通配 / 表+列名选列；拒绝 / 脱敏 / 不返回三种动作）与
+  `max_complexity` / `max_in_values` 限额。脱敏表达式按方言形态生成
+  （本批登记 PostgreSQL 与 MySQL，形态函数逐一登记为纯粹；其余方言
+  fail-closed 拒绝，随 002 全量登记表补齐）。
+- **新增判定码**：`COLUMN_DENIED`（拦截）、`LIMIT_NOT_ENFORCED`（拦截）、
+  `CATALOG_REQUIRED`（错误级）——码表 12→15，见 docs/contract.md。
+- **Rust API**：`Engine::guard` 新增 `guard_with_catalog`（目录为第二个输入；
+  策略含列级规则而未给目录即 CATALOG_REQUIRED，fail-closed）；旧 `guard`
+  签名不变。CLI `guard` 子命令新增 `--catalog`。
+- **`SCOPE_NOT_APPLIED` 新原因 `MAIN_TABLE_NOT_FOUND`**：语句连任何表引用都
+  没有、行级过滤定位不到主表（原 DERIVED_TABLE 口径保留给「有 FROM 但不可归属」）。
+- **列级放行通道**：`Engine::release_with_catalog`（无行级过滤的放行——列级权限、
+  脱敏与星号展开照常生效，不做谓词注入，CTE 等主表形态可用）；CLI `guard` 的
+  `--filter` 改为可选（省略即列级放行）。
+- **脱敏形态全量登记**：13 种方言的可用形态（redshift 种子登记表无可用纯粹函数，
+  全模板 fail-closed）；静态测试断言每个形态的函数在其方言登记为纯粹。
+- **画像连接边修复（003-5.4）**：joins 指标与连接图从模型 `QueryNode.joins`
+  落位（此前恒为空）；复杂度评分的 joins 分项随之生效。
+- **语料冻结证明**：既有冻结语料（1979 主案 + plans 31 + autofix 8 + workload 10）
+  逐字节不变；列级权限规格场景以 `tests/column_permissions.rs` 逐场景回放
+  （19 条：拒绝×3、目录强制×2、判定入口隔离、脱敏×3、严格模式、不返回×2、
+  限额×3、主表缺失、纯度保险、列级放行×2）。
+
+### 023：标识符匹配语义方言化（破坏性 Rust API）
+
+- **方言包新事实 `identifier_matching`**：表类（含 CTE 与别名）与列类两个
+  `MatchMode`（未引号轴 fold_lower / fold_upper / exact；引号轴 fold / exact），
+  14 方言逐条登记官方证据（ADR-0088；023 变更 research.md）。
+- **三调用点统一**：名称解析、目录表匹配、画像 CTE 判定共用 resolve 的共享匹配
+  函数 `identifier_matches`（ASCII 折叠）；CTE 与别名使用方言事实，目录对象查找再合并
+  `case_sensitive` 策略（fail-closed）。消除「带引号定义 + 大小写不同引用」上血缘与
+  画像的自相矛盾。
+- **Rust API 破坏**：`catalog::find_table` 签名增加引用侧引号标记与匹配模式
+  （`find_table(schema: Option<(&str, bool)>, table: (&str, bool), mode: MatchMode)`）；
+  迁移表与结论变化清单见 `docs/versioning.md` 023 节。
+- **结论变化**（集中在「带引号 × 大小写不同」组合，另含两处同向收紧：带引号列定义
+  按引号轴精确、schema 限定段同口径）：SQLite 族带引号 CTE 引用从漏匹配变匹配；
+  PG/Oracle/Snowflake/ClickHouse/BigQuery 表类带引号引用从误匹配变精确不命中
+  （如实给出「表不在目录里」）；JSON 契约结构不变。
+- **目录 canonical 与性能审核补口**：`build_from_ddl` 按方言把未引号 DDL 名落成
+  数据库 canonical 名；目录校验/合并按方言身份键执行。PERF 目录相关规则的表/列/
+  索引证明改用同一共享匹配，不再用私有折叠覆盖语义解析已判「列不存在」的输入。
+- **语料**：新增 `corpus/identifiers/` 43 案对抗矩阵（14 方言 ≥2 案），十契约入口
+  逐字节回放一致；既有冻结语料（1979 主案、plans 31、autofix 8、workload 10）
+  逐字节不变——变化组合零踩踏的机器证明。
+
 ### 019：JVM / Go 绑定（十入口闭环）与 C 面加式扩展
 
 - **`liannu-java`（JVM/FFM）**：JDK 22+（无预览特性）、AutoCloseable 句柄、

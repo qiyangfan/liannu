@@ -387,3 +387,91 @@ fn workload_analyze_statuses_are_normal_tool_results() {
     let (is_error, _, _) = s.call_tool("workload_analyze", serde_json::json!({ "input": "{oops" }));
     assert!(is_error, "畸形输入是工具用法错误");
 }
+
+/// analyze_sql 标识符匹配烟雾案（023 任务 3.3 MCP 侧）：带引号引用按方言
+/// 事实判方向——PG 引号精确 → SEM.001；SQLite 引号折叠 → 不误报。
+#[test]
+fn analyze_sql_identifier_matching_semantics() {
+    let mut s = Session::spawn();
+    let catalog = serde_json::json!({
+        "version": 1, "default_schema": "public",
+        "schemas": [{"name": "public", "tables": [
+            {"name": "foo", "columns": [{"name": "id", "nullable": false}]}
+        ]}]
+    });
+    // PG：引号精确——"FOO" 不命中 foo → SEM.001（error 级语义项，verdict 仍 PASS）。
+    let (is_error, structured, _) = s.call_tool(
+        "analyze_sql",
+        serde_json::json!({
+            "sql": "SELECT * FROM \"FOO\"",
+            "dialect": "postgres",
+            "catalog": catalog,
+        }),
+    );
+    assert!(!is_error);
+    let rules: Vec<&str> = structured["semantic"]
+        .as_array()
+        .expect("semantic")
+        .iter()
+        .filter_map(|f| f["rule"].as_str())
+        .collect();
+    assert!(rules.contains(&"SEM.001"), "{rules:?}");
+    assert_eq!(
+        structured["report"]["verdict"], "PASS",
+        "语义项不进安全判定"
+    );
+    // SQLite：引号也折叠——"FOO" 命中目录，不误报。
+    let (is_error, structured, _) = s.call_tool(
+        "analyze_sql",
+        serde_json::json!({
+            "sql": "SELECT * FROM \"FOO\"",
+            "dialect": "sqlite",
+            "catalog": catalog,
+        }),
+    );
+    assert!(!is_error);
+    let rules: Vec<&str> = structured["semantic"]
+        .as_array()
+        .expect("semantic")
+        .iter()
+        .filter_map(|f| f["rule"].as_str())
+        .collect();
+    assert!(!rules.contains(&"SEM.001"), "{rules:?}");
+
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/identifiers");
+    let cases: Vec<serde_json::Value> = std::fs::read_to_string(root.join("cases.jsonl"))
+        .expect("identifier cases")
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| serde_json::from_str(line).expect("case json"))
+        .collect();
+    let expected: std::collections::BTreeMap<String, String> =
+        std::fs::read_to_string(root.join("expected.jsonl"))
+            .expect("identifier expectations")
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| {
+                let row: serde_json::Value = serde_json::from_str(line).expect("expected json");
+                (
+                    row["id"].as_str().expect("id").to_string(),
+                    row["expected"].as_str().expect("expected").to_string(),
+                )
+            })
+            .collect();
+    assert_eq!(cases.len(), expected.len());
+    for case in cases {
+        let id = case["id"].as_str().expect("case id");
+        let (is_error, _, content) = s.call_tool(
+            "analyze_sql",
+            serde_json::json!({
+                "sql": case["sql"],
+                "dialect": case["dialect"],
+                "catalog": case["catalog"],
+            }),
+        );
+        assert!(!is_error, "{id}");
+        let (_, actual) = content.split_once('\n').expect("JSON content line");
+        assert_eq!(actual, expected[id], "{id} MCP 输出与冻结期望不一致");
+    }
+    s.shutdown();
+}

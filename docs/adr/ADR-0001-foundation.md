@@ -390,3 +390,37 @@ Oracle 的 `UTL_HTTP`），没逐条核实过就标「已支持」等于给人�
   Elasticsearch）；多模式产品（Spanner、OceanBase、DynamoDB）按实际 API 逐个声明；
   SQL 网关（Kyuubi）按底层引擎分析；连接模板（JDBCX、Custom (MySQL/PostgreSQL)）
   不产生支持承诺。103 个截图卡片的全量映射在 `blueprint.md` 第 15 节维护。
+
+## ADR-0088 标识符匹配语义收敛为方言事实 + 单一共享匹配函数（023）
+
+- **决策**：标识符（表/CTE/别名/列）的匹配口径收敛为方言包事实 `identifier_matching`
+  （表类含 CTE 与别名、列类两个 `MatchMode`：未引号轴 fold_lower / fold_upper / exact，
+  引号轴 fold / exact）；名称解析、目录表匹配、画像 CTE 判定三处共用 resolve 的唯一
+  匹配入口 `identifier_matches`（ASCII 折叠，KP-05 口径），不再各自私设口径。14 方言
+  逐条登记官方证据（023 变更 research.md；ClickHouse 为探针口径，官方后续明确以官方为准）。
+- **比较过的三个方案**：
+  - *现状登记不修*：零改动，但 resolve/catalog/profile 三口径互相矛盾（同一输入上
+    血缘与画像打架、PG 带引号引用误判目录存在），已知缺陷不得放任，弃。
+  - *局部补丁*（在 profile 补引号标记、catalog 补引号参数而不动口径来源）：修一处
+    错一处，方言语义仍散在三个调用点，下一个边缘（fold_upper、对象类分裂）还会再错，弃。
+  - *事实 + 共享函数（取）*：方言差异沿数据走（红线「方言差异只进方言包」的同类实体
+    差异表达），三调用点共享唯一比较算法；CTE/别名按方言事实匹配，目录查找使用与调用方
+    策略合成的模式，画像仍不依赖目录。
+- **策略合成（保守方向）**：调用方目录的 `case_sensitive` 策略只在 SQL 名与目录对象比较时
+  与方言事实按轴取更严格者（任一方精确即精确）——引擎零 IO 拿不到部署真相（MySQL
+  `lower_case_table_names`、SQL Server 排序规则、Snowflake 会话开关、Redshift/BigQuery
+  开关），向精确收是 fail-closed：宁可判「目录里找不到」，不误判存在。
+- **Rust API 破坏（并入未发布 3.0.0）**：`catalog::find_table` 签名改为
+  `find_table(schema: Option<(&str, bool)>, table: (&str, bool), mode: MatchMode)`——
+  引用侧（含 schema 段）携带引号标记、匹配模式显式传入。一行式迁移：
+  `find_table(schema.map(|s| (s, false)), (table, quoted), mode)`。不留旧签名并存变体。
+- **行为变化面**：结论变化集中在「带引号 × 大小写不同」组合（三个分歧方向：SQLite 族
+  带引号 CTE 从漏匹配变匹配、PG 族带引号表引用从误匹配变不匹配、resolve/profile 打架
+  消失），另两处同向收紧：带引号列定义按引号轴精确（未引号引用不再折叠命中 `AS "X"`
+  类定义列）、schema 限定段同口径（旧实现无条件折叠，CS 目录或带引号限定段下大小写
+  不同不再命中）；JSON 契约结构不变。既有冻结语料逐字节不变（变化组合零踩踏的
+  机器证明）；新对抗语料 `corpus/identifiers/` 43 案（14 方言 ≥2 案矩阵）十入口逐字节回放。
+- **实施期补口**：`build_from_ddl` 先按方言把未引号 DDL 名落成数据库 canonical 名
+  （PG 折小写、Oracle 折大写、精确方言保原文），目录校验/合并改用同一身份键，避免
+  `CREATE TABLE Foo` 被 PG 消费者查不到；性能规则的目录列、索引列与主键证明改用列类
+  共享口径，不再在语义解析判「列不存在」后仍用私设折叠读取类型。

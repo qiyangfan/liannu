@@ -2,7 +2,9 @@
 //!
 //! 认证档默认清单逐条对照官方文档核实，复核记录见 docs/dialect-defaults-review.md。
 
-use crate::dialect::pack::{Defaults, DialectPack, LexProfile, NameCase};
+use crate::dialect::pack::{
+    Defaults, DialectPack, IdentifierMatching, LexProfile, NameCase, FOLD_LOWER_FOLD,
+};
 use crate::dialect::{Dialect, Tier};
 
 pub static PACK: DialectPack = DialectPack {
@@ -20,6 +22,11 @@ pub static PACK: DialectPack = DialectPack {
         oracle_q_quote: false,
     },
     name_case: NameCase::Exact,
+    // 标识符匹配语义（023 D1）：MySQL：列/索引/例程等永不区分（官方 Identifier Case Sensitivity）；表类随 lower_case_table_names 部署事实（Linux 默认 =0 表名区分，Windows/macOS 常见 =1/2 不区分）——登记取折叠口径（对应 =1/2），=0 部署由目录 case_sensitive 策略覆盖（023 research.md）
+    identifier_matching: IdentifierMatching {
+        table: FOLD_LOWER_FOLD,
+        column: FOLD_LOWER_FOLD,
+    },
     ident_quote: '`',
     placeholders: &[":name", "$1", "?"],
     defaults: Defaults {

@@ -24,9 +24,12 @@ pub struct Cli {
     pub command: Command,
 }
 
-/// `--version` 输出两个版本号（tasks.md 6.4）：引擎版本与契约版本，
-/// 两个数字独立演进（design.md D3）。
-pub const VERSION_LINE: &str = concat!("engine ", env!("CARGO_PKG_VERSION"), "\ncontract 2.0.0");
+/// `--version` 输出引擎、契约与 C ABI 版本，三个数字独立演进（009 design.md D3）。
+pub const VERSION_LINE: &str = concat!(
+    "engine ",
+    env!("CARGO_PKG_VERSION"),
+    "\ncontract 2.0.0\nc_abi 2"
+);
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum Command {
@@ -58,11 +61,15 @@ pub enum Command {
         #[arg(long, value_enum)]
         dialect: DialectArg,
         /// 行级过滤条件：`列名:eq`（等于 1 个值）或 `列名:in:个数`（个数 1–1000）。
+        /// 省略时走列级放行通道（无行级过滤；列级权限与脱敏照常生效）。
         #[arg(long)]
-        filter: String,
+        filter: Option<String>,
         /// 策略 JSON 文件；省略时只用方言默认清单。
         #[arg(long)]
         policy_file: Option<String>,
+        /// 目录 JSON 文件（列级权限需要：策略含列级规则而未给目录即拒绝）。
+        #[arg(long)]
+        catalog: Option<String>,
         /// 输出格式（JSON 为规范序列化）。
         #[arg(long, value_enum, default_value_t = FormatArg::Json)]
         format: FormatArg,
@@ -396,6 +403,7 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             dialect,
             filter,
             policy_file,
+            catalog,
             format,
             max_depth,
             max_length,
@@ -403,8 +411,9 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             sql.as_deref().map(str::to_string),
             &input.stdin,
             dialect.to_dialect(),
-            filter,
+            filter.as_deref(),
             policy_file.clone(),
+            catalog.clone(),
             *format == FormatArg::Json,
             *max_depth,
             *max_length,
@@ -918,8 +927,9 @@ fn run_guard(
     sql_arg: Option<String>,
     stdin: &str,
     dialect: Dialect,
-    filter: &str,
+    filter: Option<&str>,
     policy_file: Option<String>,
+    catalog_path: Option<String>,
     json: bool,
     max_depth: Option<u32>,
     max_length: Option<usize>,
@@ -934,19 +944,30 @@ fn run_guard(
         Ok(p) => p,
         Err(code) => return code,
     };
-    let row_filter = match parse_filter(filter) {
-        Ok(f) => f,
-        Err(e) => {
-            let _ = writeln!(err, "error: {e}");
-            return 2;
-        }
+    let row_filter = match filter {
+        Some(f) => match parse_filter(f) {
+            Ok(rf) => Some(rf),
+            Err(e) => {
+                let _ = writeln!(err, "error: {e}");
+                return 2;
+            }
+        },
+        None => None,
     };
     let Some(sql) = sql_arg.or_else(|| (!stdin.trim().is_empty()).then(|| stdin.to_string()))
     else {
         let _ = writeln!(err, "error: no SQL input (pass as argument or on stdin)");
         return 2;
     };
-    match engine.guard(&sql, &policy, &row_filter) {
+    let catalog = match load_catalog(&catalog_path, err) {
+        Ok(c) => c,
+        Err(()) => return 2,
+    };
+    let guarded = match row_filter.as_ref() {
+        Some(rf) => engine.guard_with_catalog(&sql, &policy, rf, catalog.as_ref()),
+        None => engine.release_with_catalog(&sql, &policy, catalog.as_ref()),
+    };
+    match guarded {
         Ok(guarded) => {
             if json {
                 // 产物规范序列化单一来源（红线 5；评审发现 E-P2-15：CLI 与 Python

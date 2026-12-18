@@ -212,3 +212,27 @@ for (const c of wlCases) {
     assert.equal(actual, wlExpected[c.id], `workload case ${c.id} 与冻结期望不一致`);
   });
 }
+
+// ── 标识符匹配对抗语料回放（023：统一分析十入口的 Node 侧）──
+const IDN_DIR = path.join(repoRoot, 'corpus', 'identifiers');
+const idnCases = [];
+for (const line of readFileSync(path.join(IDN_DIR, 'cases.jsonl'), 'utf8').split('\n')) {
+  if (line.trim()) idnCases.push(JSON.parse(line));
+}
+const idnExpected = {};
+for (const line of readFileSync(path.join(IDN_DIR, 'expected.jsonl'), 'utf8').split('\n')) {
+  if (line.trim()) {
+    const row = JSON.parse(line);
+    idnExpected[row.id] = row.expected;
+  }
+}
+assert.ok(idnCases.length >= 28, '每方言至少 2 案的矩阵下限');
+assert.equal(Object.keys(idnExpected).length, idnCases.length);
+for (const c of idnCases) {
+  test(`identifiers corpus replay: ${c.id}`, () => {
+    const engine = new Engine(c.dialect, null, null);
+    const policy = new Policy(null, c.dialect);
+    const actual = engine.analyze_text(c.sql, policy, JSON.stringify(c.catalog));
+    assert.equal(actual, idnExpected[c.id], `identifiers case ${c.id} 与冻结期望不一致`);
+  });
+}

@@ -223,7 +223,11 @@ pub enum ProjectionKind {
     /// `*` 或 `t.*`（qualifier 为 `t` 或 None）。
     Wildcard { qualifier: Option<String> },
     /// 简单列引用（含限定）。
-    Column { table: Option<String>, name: String },
+    Column {
+        table: Option<String>,
+        name: String,
+        name_quoted: bool,
+    },
     /// 聚合函数调用（COUNT/SUM 一类）。
     Aggregate { function: String },
     /// COUNT(列) 形态（非 * 、非 DISTINCT、非常量字面量）。
@@ -355,7 +359,9 @@ pub struct OrderItem {
 pub struct FromItem {
     /// 表名末段（派生表/表函数为 None）。
     pub table: Option<String>,
+    pub table_quoted: bool,
     pub alias: Option<String>,
+    pub alias_quoted: bool,
     /// 是否为 JOIN 链上的右侧因子（.034 只看被连接方也含主因子）。
     pub joined: bool,
 }

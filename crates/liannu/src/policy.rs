@@ -41,6 +41,18 @@ pub struct PolicyDoc {
     /// 按所在 schema 放行用户自定义函数：`schema.*`。
     #[serde(default)]
     pub allowed_functions: Vec<String>,
+    /// 列级规则（006）：按目录标签、列名通配或「表 + 列名」选列，
+    /// 动作为拒绝 / 脱敏 / 不返回。缺省为空＝无列级规则（判定入口不受影响）。
+    #[serde(default)]
+    pub column_rules: Vec<ColumnRuleDoc>,
+    /// 复杂度评分上限（006 任务 4.4）：003 的评分超过上限即拦截，不改写查询。
+    /// 缺省 None＝不限。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_complexity: Option<i64>,
+    /// 单条语句 IN 列表长度上限（006 任务 4.4，取 003 指标的 max_in_list_length）。
+    /// 缺省 None＝不限。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_in_values: Option<i64>,
 }
 
 fn default_true() -> bool {
@@ -60,6 +72,201 @@ impl Default for PolicyDoc {
             function_mode: FunctionMode::Deny,
             allow_nondeterministic: false,
             allowed_functions: Vec::new(),
+            column_rules: Vec::new(),
+            max_complexity: None,
+            max_in_values: None,
+        }
+    }
+}
+
+/// 列级规则（006）：选列方式 × 动作。动作是自带 "kind" tag 的嵌套对象
+/// （不用 flatten：flatten 与 deny_unknown_fields、内嵌 tag 组合是 serde 的
+/// 已知坑，嵌套一层换确定行为）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ColumnRuleDoc {
+    /// 选列：目录标签 / 列名通配 / 表 + 列名。
+    pub select: ColumnSelectorDoc,
+    /// 动作：拒绝 / 脱敏 / 不返回。
+    pub action: ColumnActionDoc,
+}
+
+/// 列级规则的选列方式（006）：按目录标签、列名通配（`*` 恰一个）或「表 + 列名」。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ColumnSelectorDoc {
+    /// 目录里带该标签的列（标签按 ASCII 折叠比较）。
+    Tag { tag: String },
+    /// 列名通配：`*` 为通配符（恰一个，如 `*_phone`）；不含 `*` 时按列名精确匹配。
+    ColumnPattern { pattern: String },
+    /// 「表 + 列名」：表按目录口径（含策略 case_sensitive）匹配，列按目录列名。
+    TableColumn { table: String, column: String },
+}
+
+/// 列级规则的动作（006）：拒绝、脱敏（五种模板）、不返回。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ColumnActionDoc {
+    /// 拒绝：该列出现在语句任何位置都拦截。
+    Deny,
+    /// 脱敏：输出表达式里的引用替换成模板生成的脱敏表达式；
+    /// 出现在输出之外（谓词、分组、排序等）即拦截（MASKED_IN_PREDICATE）。
+    Mask { template: MaskTemplateDoc },
+    /// 不返回：星号展开里剔除；显式引用即拦截。
+    Omit,
+}
+
+/// 脱敏模板五种（006）：产物只允许使用方言登记为纯粹的函数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MaskTemplateDoc {
+    /// 全部遮盖：定长星号文本。
+    RedactAll,
+    /// 保留首尾：保留前 prefix 与后 suffix 个字符，中间遮盖。
+    KeepEdges { prefix: u32, suffix: u32 },
+    /// 固定值：替换为给定文本字面量。
+    FixedValue { value: String },
+    /// 哈希：方言登记为纯粹的摘要函数。
+    Hash,
+    /// 邮箱：本地段遮盖、域名保留。
+    Email,
+}
+
+/// 列级规则的运行时形态：通配符预拆、名字预折叠（KP-05 同法）。
+#[derive(Debug, Clone)]
+pub(crate) enum ColumnSelector {
+    Tag(String),
+    /// 列名通配。`*` 恰一个：单侧通配时模式里紧邻 `*` 的下划线是词边界
+    /// 标记而非字面量（规格场景 `*_phone` 命中列 `phone`），boundary=true
+    /// 表示「字面段之外必须是列名首尾或下划线」。
+    ColumnPattern {
+        prefix: String,
+        suffix: String,
+        boundary: bool,
+    },
+    TableColumn {
+        table: String,
+        column: String,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum ColumnAction {
+    Deny,
+    Mask(MaskTemplateDoc),
+    Omit,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ColumnRule {
+    pub selector: ColumnSelector,
+    pub action: ColumnAction,
+}
+
+impl ColumnSelector {
+    fn parse(doc: &ColumnSelectorDoc) -> Result<Self, PolicyError> {
+        const EMPTY: &str = "column rule selector must not be empty";
+        match doc {
+            ColumnSelectorDoc::Tag { tag } => {
+                if tag.trim().is_empty() {
+                    return Err(PolicyError::new(EMPTY.to_string()));
+                }
+                Ok(ColumnSelector::Tag(tag.to_ascii_lowercase()))
+            }
+            ColumnSelectorDoc::ColumnPattern { pattern } => {
+                if pattern.trim().is_empty() {
+                    return Err(PolicyError::new(EMPTY.to_string()));
+                }
+                let stars = pattern.matches('*').count();
+                if stars > 1 {
+                    return Err(PolicyError::new(format!(
+                        "column pattern \"{pattern}\" contains more than one wildcard"
+                    )));
+                }
+                match pattern.split_once('*') {
+                    Some((prefix, suffix)) => {
+                        // 紧邻 `*` 的下划线是边界标记：`*_phone` 的字面段是 "phone"，
+                        // 且命中时字面段之外必须是列名首尾或下划线。
+                        let (prefix, suffix, boundary) =
+                            if prefix.is_empty() && suffix.starts_with('_') {
+                                (
+                                    prefix.to_ascii_lowercase(),
+                                    suffix[1..].to_ascii_lowercase(),
+                                    true,
+                                )
+                            } else if suffix.is_empty() && prefix.ends_with('_') {
+                                (
+                                    prefix[..prefix.len() - 1].to_ascii_lowercase(),
+                                    suffix.to_ascii_lowercase(),
+                                    true,
+                                )
+                            } else {
+                                (
+                                    prefix.to_ascii_lowercase(),
+                                    suffix.to_ascii_lowercase(),
+                                    false,
+                                )
+                            };
+                        Ok(ColumnSelector::ColumnPattern {
+                            prefix,
+                            suffix,
+                            boundary,
+                        })
+                    }
+                    None => Ok(ColumnSelector::ColumnPattern {
+                        prefix: pattern.to_ascii_lowercase(),
+                        suffix: String::new(),
+                        boundary: false,
+                    }),
+                }
+            }
+            ColumnSelectorDoc::TableColumn { table, column } => {
+                if table.trim().is_empty() || column.trim().is_empty() {
+                    return Err(PolicyError::new(EMPTY.to_string()));
+                }
+                Ok(ColumnSelector::TableColumn {
+                    table: table.to_ascii_lowercase(),
+                    column: column.to_ascii_lowercase(),
+                })
+            }
+        }
+    }
+
+    /// 通配列名匹配（两侧 ASCII 折叠）。boundary 模式：字面段之外必须是列名
+    /// 首尾或下划线（`*_phone` 命中 `phone`、`mobile_phone`，不命中 `iphone`）。
+    pub(crate) fn matches_column(&self, column_lower: &str) -> bool {
+        match self {
+            ColumnSelector::Tag(_) => false,
+            ColumnSelector::TableColumn { column, .. } => column == column_lower,
+            ColumnSelector::ColumnPattern {
+                prefix,
+                suffix,
+                boundary,
+            } => {
+                if column_lower.len() < prefix.len() + suffix.len() {
+                    return false;
+                }
+                if !column_lower.starts_with(prefix.as_str())
+                    || !column_lower.ends_with(suffix.as_str())
+                {
+                    return false;
+                }
+                if !boundary {
+                    return true;
+                }
+                if prefix.is_empty() {
+                    // `*X`（X 已剥掉引导下划线）：X 之外是列名开头，或紧跟下划线
+                    column_lower.len() == suffix.len()
+                        || column_lower
+                            .as_bytes()
+                            .get(column_lower.len() - suffix.len() - 1)
+                            .is_some_and(|b| *b == b'_')
+                } else {
+                    // `X*`（X 已剥掉尾随下划线）
+                    column_lower.len() == prefix.len()
+                        || column_lower.as_bytes().get(prefix.len()) == Some(&b'_')
+                }
+            }
         }
     }
 }
@@ -145,6 +352,9 @@ pub struct Policy {
     function_mode: FunctionMode,
     allow_nondeterministic: bool,
     allowed_functions: Vec<FuncMatcher>,
+    column_rules: Vec<ColumnRule>,
+    max_complexity: Option<i64>,
+    max_in_values: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -168,13 +378,64 @@ impl Policy {
             .iter()
             .map(|s| FuncMatcher::parse(s))
             .collect();
+        let mut column_rules = Vec::with_capacity(doc.column_rules.len());
+        for rule in &doc.column_rules {
+            column_rules.push(ColumnRule {
+                selector: ColumnSelector::parse(&rule.select)?,
+                action: match &rule.action {
+                    ColumnActionDoc::Deny => ColumnAction::Deny,
+                    ColumnActionDoc::Mask { template } => ColumnAction::Mask(template.clone()),
+                    ColumnActionDoc::Omit => ColumnAction::Omit,
+                },
+            });
+        }
         Ok(Policy {
             effective,
             registry: dialect.registry(),
             function_mode: doc.function_mode,
             allow_nondeterministic: doc.allow_nondeterministic,
             allowed_functions,
+            column_rules,
+            max_complexity: doc.max_complexity,
+            max_in_values: doc.max_in_values,
         })
+    }
+
+    /// 是否含列级规则（006）：含则放行通道必须拿到目录（CATALOG_REQUIRED）。
+    pub fn has_column_rules(&self) -> bool {
+        !self.column_rules.is_empty()
+    }
+
+    /// 复杂度评分上限（None＝不限）。
+    pub(crate) fn max_complexity(&self) -> Option<i64> {
+        self.max_complexity
+    }
+
+    /// IN 列表长度上限（None＝不限）。
+    pub(crate) fn max_in_values(&self) -> Option<i64> {
+        self.max_in_values
+    }
+
+    /// 命中列级规则的动作（表/列名两侧 ASCII 折叠后比较；表名匹配仅在
+    /// TableColumn 选择器上生效——通配与标签选择器跨表选列）。
+    /// 多条规则命中同一列时取声明顺序的首条。
+    pub(crate) fn column_action(
+        &self,
+        table_lower: Option<&str>,
+        column_lower: &str,
+        tags_lower: &[String],
+    ) -> Option<&ColumnAction> {
+        self.column_rules
+            .iter()
+            .find(|rule| match &rule.selector {
+                ColumnSelector::Tag(tag) => tags_lower.iter().any(|t| t == tag),
+                ColumnSelector::ColumnPattern { .. } => rule.selector.matches_column(column_lower),
+                ColumnSelector::TableColumn { table, .. } => {
+                    table_lower.is_some_and(|t| t == table)
+                        && rule.selector.matches_column(column_lower)
+                }
+            })
+            .map(|rule| &rule.action)
     }
 
     /// 方言默认清单的原样文档（供 `policy show-default` 导出）。
@@ -210,6 +471,9 @@ impl Policy {
             function_mode: crate::registry::FunctionMode::Deny,
             allow_nondeterministic: false,
             allowed_functions: Vec::new(),
+            column_rules: Vec::new(),
+            max_complexity: None,
+            max_in_values: None,
         }
     }
 
@@ -242,6 +506,28 @@ impl Policy {
                     _ => true,
                 }
             }
+        }
+    }
+
+    /// 脱敏函数的放行判定（006）：引擎注入的调用比用户 SQL 更严——
+    /// 默认模式按禁清单；严格模式必须在允许清单里（策略没写过的函数
+    /// 不该由引擎偷偷调用，spec 的 MASK_FUNCTION_FORBIDDEN 场景即此口径）。
+    pub(crate) fn mask_function_allowed(&self, name: &str) -> bool {
+        let idents = [crate::model::Ident {
+            text: name.to_string(),
+            quoted: false,
+            span: None,
+        }];
+        match self.function_mode {
+            FunctionMode::Deny => !self
+                .effective
+                .forbidden_functions
+                .iter()
+                .any(|m| m.matches(&idents)),
+            FunctionMode::Strict => self
+                .allowed_functions
+                .iter()
+                .any(|m| m.matches_allow(&idents)),
         }
     }
 
@@ -358,6 +644,32 @@ fn validate_doc(doc: &PolicyDoc) -> Result<(), PolicyError> {
             return Err(PolicyError::new(format!(
                 "allowed or forbidden {what} prefix must not be empty"
             )));
+        }
+    }
+    // 列级规则与执行限额（006）：上限必须为正（0 与负数没有意义，按输入错误拒）；
+    // 脱敏模板的 KeepEdges 前后缀至少一位（全 0 等于不脱敏，放行未遮盖的列）。
+    for (what, value) in [
+        ("max_complexity", doc.max_complexity),
+        ("max_in_values", doc.max_in_values),
+    ] {
+        if let Some(v) = value {
+            if v <= 0 {
+                return Err(PolicyError::new(format!(
+                    "policy {what} must be a positive integer, got {v}"
+                )));
+            }
+        }
+    }
+    for rule in &doc.column_rules {
+        if let ColumnActionDoc::Mask {
+            template: MaskTemplateDoc::KeepEdges { prefix, suffix },
+        } = &rule.action
+        {
+            if prefix + suffix == 0 {
+                return Err(PolicyError::new(
+                    "masking template keep_edges must keep at least one character",
+                ));
+            }
         }
     }
     Ok(())

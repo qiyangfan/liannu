@@ -127,6 +127,11 @@ type Column struct {
 	Type_ json.RawMessage `json:"type,"`
 }
 
+type ColumnRuleDoc struct {
+	Action json.RawMessage `json:"action"`
+	Select_ json.RawMessage `json:"select"`
+}
+
 type CommaPosition string
 
 const (
@@ -375,8 +380,11 @@ type PolicyDoc struct {
 	AllowNondeterministic *bool `json:"allow_nondeterministic,"`
 	AllowedFunctions []string `json:"allowed_functions,"`
 	AllowedSchemas json.RawMessage `json:"allowed_schemas,"`
+	ColumnRules []ColumnRuleDoc `json:"column_rules,"`
 	ForbiddenFunctions []string `json:"forbidden_functions,"`
 	FunctionMode json.RawMessage `json:"function_mode,"`
+	MaxComplexity json.RawMessage `json:"max_complexity,"`
+	MaxInValues json.RawMessage `json:"max_in_values,"`
 	ReservedSchemas []string `json:"reserved_schemas,"`
 	ReservedTableNames []string `json:"reserved_table_names,"`
 	ReservedTablePrefixes []string `json:"reserved_table_prefixes,"`

@@ -130,7 +130,7 @@
       ],
       "$defs": {
         "Code": {
-          "description": "问题码表（固定 12 个；同一主版本内已有码不改义，新增码属兼容变更）。",
+          "description": "问题码表（固定 15 个；同一主版本内已有码不改义，新增码属兼容变更）。",
           "oneOf": [
             {
               "type": "string",
@@ -153,6 +153,21 @@
               "description": "动态对象名（Snowflake 的 IDENTIFIER）：运行时才确定，静态策略无法证明归属。",
               "type": "string",
               "const": "DYNAMIC_NAME"
+            },
+            {
+              "description": "列级权限（006）：拒绝动作命中的列、显式引用的不返回列、出现在输出之外\n的脱敏列、脱敏函数被禁——都拦截，结果不含 SQL 文本。",
+              "type": "string",
+              "const": "COLUMN_DENIED"
+            },
+            {
+              "description": "执行限额（006）：策略限额（复杂度 / IN 列表长度）超出且不改写查询。",
+              "type": "string",
+              "const": "LIMIT_NOT_ENFORCED"
+            },
+            {
+              "description": "列级规则必须配目录（006）：没给目录，或目录对涉及的表不完整——\n看不见列就判断不了权限，不知道不等于没违规。",
+              "type": "string",
+              "const": "CATALOG_REQUIRED"
             }
           ]
         },
