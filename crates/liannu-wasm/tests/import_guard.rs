@@ -30,8 +30,13 @@ fn collect_imports(bytes: &[u8]) -> Vec<(String, String)> {
         match payload.expect("wasm payload parses") {
             Payload::ImportSection(s) => {
                 for import in s {
-                    let import = import.expect("import parses");
-                    out.push((import.module.to_string(), import.name.to_string()));
+                    // wasmparser 0.264：导入段按组读出（组内共享模块名的紧凑编码），
+                    // 每组是迭代器，逐条展开为 Result<(段内序号, Import)>。
+                    let imports = import.expect("import section parses");
+                    for import in imports {
+                        let (_, import) = import.expect("import parses");
+                        out.push((import.module.to_string(), import.name.to_string()));
+                    }
                 }
             }
             Payload::End(_) => {}
