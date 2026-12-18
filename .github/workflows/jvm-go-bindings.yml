@@ -10,7 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-14]
+        # macos-14 作业自上线起 8/8 零步骤取消（runner 未下发），换 macos-15
+        os: [ubuntu-24.04, macos-15]
         java: [22, 25]
     runs-on: ${{ matrix.os }}
     steps:
@@ -23,10 +24,13 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+          cache: maven
+      # Maven Central 对托管运行器偶发 429 限流（50220343086 实录），失败重试一次
       - name: JVM binding tests
-        run: mvn -q -f java/pom.xml test
+        run: mvn -q -f java/pom.xml test || { sleep 30; mvn -q -f java/pom.xml test; }
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24.x"
+      # cgo 只带 -L 链接路径，linux 运行时还要能找到 libliannu_c.so
       - name: Go binding tests
-        run: cd go && CGO_ENABLED=1 go test ./...
+        run: cd go && CGO_ENABLED=1 LD_LIBRARY_PATH=../target/release go test ./...
