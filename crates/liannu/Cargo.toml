@@ -17,7 +17,7 @@ schemars.workspace = true
 blake3 = "1.8.9"
 # 计划载荷的 XML 形态（SQL Server Showplan XML、Teradata EXPLAIN XML，018）：
 # 纯 Rust 解析器，无 unsafe、无 IO。
-roxmltree = "0.20.0"
+roxmltree = "0.21.3"
 
 [dev-dependencies]
 proptest.workspace = true
