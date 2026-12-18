@@ -45,6 +45,11 @@
    （tests/column_permissions.rs）。
 4. **024 1.1–3.2 七项**（见上）。
 5. fuzz 冒烟语料增量（2026-12-17 晚五目标 nightly 冒烟产出）随批入库。
+6. **proposals-incoming 两隔离件处置（2026-12-18 owner 授权代理拍板=删）**：隔离件 1
+   （5 个 spec delta）与 D3 裁决冲突且丢场景、隔离件 2（六文件「未实施」叙事重写）
+   与已归档现实相反——两件内容均被 023 在档实现覆盖否定，整目录删除（未跟踪、不入
+   git 历史）；其中 GoF 评审文档与 `openspec/reviews/2026-12-17-layered-refactor-
+   patterns.md` 逐字节相同，评审文档（23 模式逐项判断，评的是在档实现）保留入库。
 
 ## 已通过门禁（验证记录）
 
@@ -67,18 +72,9 @@
 
 ## 待 owner 裁决/处置（本轮不动，接手者也不得擅自处理）
 
-1. **proposals-incoming 两个隔离件**（原样保全，等裁决）：
-   - `023-parallel-rewrite-quarantine-2026-12-17/`：13:57–13:58 第一次碰撞的
-     proposal + 5 个新 spec delta 扩写；已知问题——「遗漏 SQL Server」与已实现
-     不符、reserved-tables delta 丢失「同作用域 CTE 引用放行」场景。
-   - `023-materials-rewrite-quarantine-2-2026-12-17/`：14:43–14:46 第二次碰撞对
-     023 六文件的整目录重写（拉回「未实施」叙事）+ GoF 评审文档
-     `openspec/reviews/2026-12-17-layered-refactor-patterns.md`。
-   - 注：023 已按写手裁决口径实现并归档，两隔离件的内容已被在档实现覆盖，
-     处置（删除或归档留存）等 owner 一句话。
-2. **024 3.3 RSS 阻塞的专项立项**（勿顺手修；根因未收敛）。
-3. **3.0.0 发布**（CHANGELOG 已备，发布动作按 ADR-0070 须 owner 授权）。
-4. 024 归档（须先处置 3.3）、015-7.3 人工验收、登记未修（RI_FKey_*、SEM.013）。
+1. **024 3.3 RSS 阻塞的专项立项**（勿顺手修；根因未收敛）。
+2. **3.0.0 发布**（CHANGELOG 已备，发布动作按 ADR-0070 须 owner 授权）。
+3. 024 归档（须先处置 3.3）、015-7.3 人工验收、登记未修（RI_FKey_*、SEM.013）。
 
 ## 多实例纪律（增量，血泪换来的全在仓记忆 pitfalls）
 
