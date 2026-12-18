@@ -10,9 +10,9 @@ updates:
         update-types:
           - "minor"
           - "patch"
-  # Python 依赖（python/ 门面与绑定构建）
+  # Python 依赖：maturin 门面清单在仓根 pyproject.toml（原 /python 路径无清单，属死配置）。
   - package-ecosystem: "pip"
-    directory: "/python"
+    directory: "/"
     schedule:
       interval: "weekly"
     groups:
@@ -20,8 +20,63 @@ updates:
         update-types:
           - "minor"
           - "patch"
-  # Node 依赖：008 的绑定与演练场建立 npm 工作区后启用（ Dependabot 对不存在的目录会报错，
-  # 届时随 008 的工程文件一并加入）。
+  # Node 依赖：根 workspace（packages/*）+ 三个独立清单（012 绑定、013 演练场、015 宿主）。
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "npm"
+    directory: "/crates/liannu-node"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "npm"
+    directory: "/editors/vscode"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "npm"
+    directory: "/playground"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  # JVM 绑定（019）。
+  - package-ecosystem: "maven"
+    directory: "/java"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  # Go 绑定（019）。
+  - package-ecosystem: "gomod"
+    directory: "/go"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
   # 持续集成里用到的动作
   - package-ecosystem: "github-actions"
     directory: "/"
