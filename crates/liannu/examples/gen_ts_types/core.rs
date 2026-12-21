@@ -39,20 +39,38 @@ impl Registry {
     }
 
     fn merge_defs(&mut self, file: &str, value: &Value) {
-        let Some(defs) = value.get("$defs") else {
-            return;
-        };
-        let Some(map) = defs.as_object() else {
-            reject(file, "$defs 必须是对象");
-        };
-        for (name, def) in map {
-            if let Some(existing) = self.defs.get(name) {
-                if existing != def {
-                    reject(file, &format!("重名类型 {name} 在多个契约中内容不一致"));
+        // 递归收集 schema 树里**所有** "$defs" 成员：schemars 对根级 oneOf 枚举
+        // （如 guard——Execute/Blocked 无公共 tag）把分支的 $defs 放进分支对象而非
+        // 文件顶层，只收顶层会漏掉分支内嵌的命名类型（历史缺陷：InjectedCounts
+        // 只剩引用没有定义，tsc 报 TS2304）。
+        match value {
+            Value::Object(map) => {
+                if let Some(defs) = map.get("$defs") {
+                    let Some(map) = defs.as_object() else {
+                        reject(file, "$defs 必须是对象");
+                    };
+                    for (name, def) in map {
+                        if let Some(existing) = self.defs.get(name) {
+                            if existing != def {
+                                reject(file, &format!("重名类型 {name} 在多个契约中内容不一致"));
+                            }
+                        } else {
+                            self.defs.insert(name.clone(), def.clone());
+                        }
+                    }
                 }
-            } else {
-                self.defs.insert(name.clone(), def.clone());
+                for (key, child) in map {
+                    if key != "$defs" {
+                        self.merge_defs(file, child);
+                    }
+                }
             }
+            Value::Array(items) => {
+                for child in items {
+                    self.merge_defs(file, child);
+                }
+            }
+            _ => {}
         }
     }
 }

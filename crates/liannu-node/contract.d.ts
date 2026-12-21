@@ -196,6 +196,12 @@ export type IndexKeyPart = {
   text: string;
 };
 
+export interface InjectedCounts {
+  masked_columns: number;
+  omitted_columns: number;
+  row_conditions: number;
+}
+
 export interface InterpretationReport {
   code?: Code | null;
   contract_version: string;

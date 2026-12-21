@@ -15,9 +15,11 @@ function verdictOf(report: Report): 'PASS' | 'BLOCKED' | 'ERROR' {
 }
 
 // guard 的运行时联合：放行拿产物 SQL，拒绝拿报告（类型系统上不存在第三种形态）。
-// Blocked 分支没有 status 判别字段（canonical 文本就是报告本体），收窄用 `in`。
+// ExecutePlan 带产物 `sql`，Report 按规格不含任何 SQL 文本——用 `'sql' in result`
+// 收窄（契约判别；旧写法 `'status' in result` 是手写 .d.ts 时代的臆断字段，
+// 生成形态的联合两支都没有 status，TS7 时代 tsc 报 TS2339）。
 function executeSql(result: GuardResult): string | null {
-  if ('status' in result && result.status === 'execute') return result.sql;
+  if ('sql' in result) return result.sql;
   return null;
 }
 
