@@ -202,4 +202,119 @@ mod plan_databricks_tests {
             Some(crate::explain::PlanErrorCode::PlanVersionUnsupported)
         );
     }
+
+    #[test]
+    fn plan_databricks_bracket_note_lines_are_skipped() {
+        // 杀: databricks.rs:78:31 replace || with && in parse
+        // `[`-开头的注记行靠 `is_empty() || starts_with('[')` 跳过；换 && 后注记行
+        // 被当成 unknown 节点收进 → 多一个节点且完整度降级。守卫本身就是为方括号
+        // 注释/注记行设的。
+        let text = "== Physical Plan ==\nPhotonScan parquet [id]\n[Plan note]\n";
+        let report = run(text, "16.4");
+        assert_eq!(report.nodes.len(), 1, "{report:?}");
+        assert_eq!(report.completeness, crate::explain::Completeness::Complete);
+        // 变异（78: &&）：nodes.len()==2 且 Partial
+    }
+
+    #[test]
+    fn plan_databricks_depth_budget_divides_indent_by_four() {
+        // 杀: databricks.rs:92:28 replace / with % in parse
+        // `/`→`%` 后 enter(depth % 4) 恒 ≤3，默认限额 256 下永不禁用；紧限额下
+        // 8 空格缩进（正确 8/4=2 > 1）必须 PlanDepthExceeded，取模 0 则通过。
+        let report = run_with_limits(
+            "== Physical Plan ==\nPhotonScan parquet [id]\n        Exchange rangepartitioning(id), ENSURE_REQUIREMENTS\n",
+            "16.4",
+            crate::explain::PlanLimits::new(64 * 1024, 1, 100),
+        );
+        assert_eq!(
+            report.error.as_ref().map(|e| e.code),
+            Some(crate::explain::PlanErrorCode::PlanDepthExceeded),
+            "{report:?}"
+        );
+        // 变异（92: %）：8%4=0 → 正常解析无错误
+    }
+
+    #[test]
+    fn plan_databricks_all_unknown_operators_is_error_and_mixed_is_partial() {
+        // 杀: databricks.rs:104:13 delete field unknown from struct PlanNode expression in parse
+        // unknown≡false → `nodes.iter().all(|n| n.unknown)` 恒 false →「no recognized
+        // operators」死掉，全不认识的载荷冒充 PASS。全未知必须 ERROR；混合已知+未知
+        // 必须 Partial（同一字段的两面各补一半）。
+        let report = run("== Physical Plan ==\nMysteryOp 42\n", "16.4");
+        assert_eq!(
+            report.error.as_ref().map(|e| e.code),
+            Some(crate::explain::PlanErrorCode::PlanInputMalformed),
+            "{report:?}"
+        );
+        let report = run(
+            "== Physical Plan ==\nPhotonScan parquet [id]\nMysteryOp 42\n",
+            "16.4",
+        );
+        assert_eq!(report.completeness, crate::explain::Completeness::Partial);
+        assert_eq!(report.nodes[1].unknown, Some(true));
+        // 变异（104）：全未知 → PASS/Complete；混合 → Complete
+    }
+
+    #[test]
+    fn plan_databricks_logical_only_plan_is_error() {
+        // 杀: databricks.rs:108:24 replace && with || in parse
+        // `in_physical && known`→`||`：逻辑段里的已知算子也置 has_any_physical →
+        // 「no physical plan section」死掉。只喂逻辑段必须 ERROR，不冒充 PASS。
+        let report = run("== Parsed Logical Plan ==\nProject [id]\n", "16.4");
+        assert_eq!(
+            report.error.as_ref().map(|e| e.code),
+            Some(crate::explain::PlanErrorCode::PlanInputMalformed),
+            "{report:?}"
+        );
+        // 变异（108: ||）：PASS（Project 收进且计为物理段证据）
+    }
+
+    #[test]
+    fn plan_databricks_scan_chain_arms_each_produce_read_path() {
+        // 杀: databricks.rs:113:17 replace || with && in parse
+        // 扫描链 `FileScan || BatchScan || PhotonScan || InMemoryTableScan ||
+        // PhotonNativeScan`：首个 || 被换后 `FileScan && BatchScan` 对不可能为真，
+        // FileScan/BatchScan 两臂丢 ReadPath（PhotonScan 臂保留——现测试只测它，
+        // 故存活合理）。逐臂喂最小样本、各自断言 read_path。
+        let text = "== Physical Plan ==\nFileScan parquet [id]\nBatchScan parquet [x]\nInMemoryTableScan storage\nPhotonNativeScan iceberg\n";
+        let report = run(text, "16.4");
+        for op in [
+            "FileScan",
+            "BatchScan",
+            "InMemoryTableScan",
+            "PhotonNativeScan",
+        ] {
+            let node = report
+                .nodes
+                .iter()
+                .find(|n| n.operator == op)
+                .unwrap_or_else(|| panic!("missing {op}: {report:?}"));
+            assert_eq!(node.access, Some("read_path"), "{op}: {report:?}");
+        }
+        // 变异（113: &&）：FileScan/BatchScan 的 access 变 None
+    }
+
+    // —— S03 追加的 helper（与既有 run 并列）——
+
+    fn run_with_limits(
+        payload: &str,
+        version: &str,
+        limits: crate::explain::PlanLimits,
+    ) -> crate::explain::PlanReport {
+        let input = PlanInput {
+            dialect: "databricks".into(),
+            format_id: "databricks-explain-text".into(),
+            product_version: Some(version.into()),
+            source_kind: PlanSourceKind::Estimated,
+            payload: payload.to_string(),
+            sql: None,
+        };
+        explain(
+            &input,
+            &PlanOptions {
+                limits,
+                plan003_ratio_min: None,
+            },
+        )
+    }
 }

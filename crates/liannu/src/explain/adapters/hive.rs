@@ -256,4 +256,89 @@ mod plan_hive_tests {
             Some(crate::explain::PlanErrorCode::PlanInputMalformed)
         );
     }
+
+    #[test]
+    fn plan_hive_authorization_rejection_covers_each_marker_alone() {
+        // 杀: hive.rs:46:13 replace || with && in parse_hive_tree
+        // 杀: hive.rs:47:13 replace || with && in parse_hive_tree
+        // 拒收条件 `authMethod || authorization || locks`：两个 || 各自被换后只剩
+        // 「相邻臂 AND 对」，单标记载荷落空走树解析。两条路都是 PlanInputMalformed，
+        // 只断错误码杀不动——必须钉住消息（元数据拒收 vs 泛化 no recognized operators）。
+        for payload in [r#"{"authMethod":"NONE"}"#, r#"{"authorization":[]}"#] {
+            let report = run("hive-explain-text", "3.1.3", payload);
+            let err = report
+                .error
+                .as_ref()
+                .expect("元数据 JSON 必须按非计划载荷拒收");
+            assert_eq!(err.code, crate::explain::PlanErrorCode::PlanInputMalformed);
+            assert!(
+                err.message.contains("is not a query plan"),
+                "必须走 AUTHORIZATION/LOCKS 拒收消息: {err:?}"
+            );
+        }
+        // 变异（46: &&）：{"authMethod":"NONE"} 落空 → 消息变 no recognized operators
+        // 变异（47: &&）：{"authorization":[]} 落空 → 同上
+    }
+
+    #[test]
+    fn plan_hive_text_profile_keeps_slash_form_statistics_verbatim() {
+        // 杀: hive.rs:69:37 replace match guard analyze with true in parse_hive_tree
+        // 守卫放真后文本轮廓也按 `估/实` 拆分。文本/CBO 轮廓的源字面量保真契约：
+        // `10/5` 必须整体保留为估算值、实测保持无证据。
+        let text = "TableScan orders\nStatistics: Num rows: 10/5 Data size: 80\n";
+        let report = run("hive-explain-text", "3.1.3", text);
+        let scan = report
+            .nodes
+            .iter()
+            .find(|n| n.operator == "TableScan")
+            .expect("scan");
+        assert_eq!(scan.estimated_rows.as_deref(), Some("10/5"), "{report:?}");
+        assert!(
+            scan.actual_rows.is_none(),
+            "文本轮廓不得拆出实测: {report:?}"
+        );
+        // 变异（69: guard→true）：est="10"、act="5"
+    }
+
+    #[test]
+    fn plan_hive_depth_budget_halves_indent() {
+        // 杀: hive.rs:89:32 replace - with + in parse_hive_tree
+        // 杀: hive.rs:90:28 replace / with * in parse_hive_tree
+        // 紧限额（max_depth=1）+ 2 空格缩进（正确 depth=2，2/2=1 ≤ 1）必须正常解析：
+        // `-`→`+` 放大深度（(11+9)/2=10 > 1）、`/`→`*`（2*2=4 > 1）都报
+        // PlanDepthExceeded。现有测试全部默认限额 256，杀不动这两条算术变异。
+        let report = run_text_with_limits(
+            "  TableScan",
+            "3.1.3",
+            crate::explain::PlanLimits::new(64 * 1024, 1, 100),
+        );
+        assert!(report.error.is_none(), "{report:?}");
+        assert_eq!(report.nodes[0].operator, "TableScan");
+        assert_eq!(report.nodes[0].access, Some("read_path"));
+        // 变异（89: + / 90: *）：PlanDepthExceeded
+    }
+
+    // —— S04 追加的 helper ——
+
+    fn run_text_with_limits(
+        payload: &str,
+        version: &str,
+        limits: crate::explain::PlanLimits,
+    ) -> crate::explain::PlanReport {
+        let input = PlanInput {
+            dialect: "hive".into(),
+            format_id: "hive-explain-text".into(),
+            product_version: Some(version.into()),
+            source_kind: PlanSourceKind::Estimated,
+            payload: payload.to_string(),
+            sql: None,
+        };
+        explain(
+            &input,
+            &PlanOptions {
+                limits,
+                plan003_ratio_min: None,
+            },
+        )
+    }
 }

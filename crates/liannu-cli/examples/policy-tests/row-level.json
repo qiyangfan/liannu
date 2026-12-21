@@ -1,0 +1,15 @@
+{
+  "cases": [
+    {
+      "name": "inject a tenant filter",
+      "dialect": "postgres",
+      "sql": "SELECT * FROM goods",
+      "filter": "tenant_id:eq",
+      "expect": {
+        "kind": "execute",
+        "sql_contains": ["tenant_id", ":ds_0"],
+        "params": ["ds_0"]
+      }
+    }
+  ]
+}

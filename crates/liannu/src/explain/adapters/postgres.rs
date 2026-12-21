@@ -247,4 +247,61 @@ mod plan_postgres_tests {
             Some(crate::explain::PlanErrorCode::PlanVersionUnsupported)
         );
     }
+
+    #[test]
+    fn plan_postgres_nested_plans_are_visited() {
+        // 杀: postgres.rs:57:5 replace children_of -> Vec<serde_json::Value> with vec![]
+        // 子树遍历清零 → 只出根节点。现测试/corpus pg 用例全是单层 Plans。
+        // 嵌套一层即杀：子 Seq Scan 必须带 full_scan 并触发 PLAN.001。
+        let payload = r#"[{"Plan":{"Node Type":"Nested Loop","Plans":[{"Node Type":"Seq Scan","Relation Name":"t","Plan Rows":5,"Total Cost":1.0}]}}]"#;
+        let report = run(payload);
+        assert_eq!(report.nodes.len(), 2, "子树必须被访问: {report:?}");
+        let child = report
+            .nodes
+            .iter()
+            .find(|n| n.operator == "Seq Scan")
+            .expect("child");
+        assert_eq!(child.access, Some("full_scan"));
+        assert!(report.findings.iter().any(|f| f.rule == "PLAN.001"));
+        // 变异（57: →vec![]）：nodes.len()==1
+    }
+
+    #[test]
+    fn plan_json_walk_depth_gate_covers_nested_plans() {
+        // 杀: adapters/mod.rs:206:19 replace + with * in walk_json_tree
+        // `depth + 1`→`depth * 1` 使 JSON 递归深度恒 0 → 嵌套预算死掉（该函数 doc
+        // 明言防栈深；16 MiB 内深嵌套可打爆栈）。walk_json_tree 是 postgres / duckdb×3
+        // / clickhouse / mysql 共享骨架，一条紧限额深嵌套测试护全族（放 postgres 段）。
+        let payload = r#"[{"Plan":{"Node Type":"Nested Loop","Plans":[{"Node Type":"Nested Loop","Plans":[{"Node Type":"Nested Loop","Plans":[{"Node Type":"Seq Scan","Relation Name":"t","Plan Rows":1,"Total Cost":1.0}]}]}]}}]"#;
+        let report = run_with_limits(payload, crate::explain::PlanLimits::new(64 * 1024, 2, 100));
+        assert_eq!(
+            report.error.as_ref().map(|e| e.code),
+            Some(crate::explain::PlanErrorCode::PlanDepthExceeded),
+            "第 4 层（深度 3）超过限额 2 必须拒绝: {report:?}"
+        );
+        // 变异（206: *）：深度恒 0 → 正常解析无错误
+    }
+
+    // —— S13 追加的 helper ——
+
+    fn run_with_limits(
+        payload: &str,
+        limits: crate::explain::PlanLimits,
+    ) -> crate::explain::PlanReport {
+        let input = PlanInput {
+            dialect: "postgres".into(),
+            format_id: "postgres-json".into(),
+            product_version: Some("16.4".into()),
+            source_kind: PlanSourceKind::Estimated,
+            payload: payload.to_string(),
+            sql: None,
+        };
+        explain(
+            &input,
+            &PlanOptions {
+                limits,
+                plan003_ratio_min: None,
+            },
+        )
+    }
 }

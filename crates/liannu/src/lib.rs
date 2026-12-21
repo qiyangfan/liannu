@@ -17,6 +17,7 @@ pub mod autofix;
 pub mod catalog;
 /// 列级权限（006）：检查面与改写目标构建；mod 私有，能力经 guard 通道对外。
 mod columns;
+mod content;
 pub mod dialect;
 mod engine;
 mod error;
@@ -57,12 +58,13 @@ pub use mapper_report::{
 pub use parse::parser_for;
 pub use policy::{
     default_policy_json, ColumnActionDoc, ColumnRuleDoc, ColumnSelectorDoc, DefaultPolicyDoc,
-    MaskTemplateDoc, Policy, PolicyDoc,
+    MaskTemplateDoc, Policy, PolicyDoc, PolicySection,
 };
 pub use registry::{FunctionCategory, FunctionEntry, FunctionMode, Registry};
 pub use report::{
-    parse_filter, Code, ExecutePlan, Finding, Guarded, ParamValue, Params, Position, Report,
-    RowFilter, Severity, Span, StatementInfo, TableKind, TableRef, Verdict,
+    parse_filter, Code, ExecutePlan, Finding, Guarded, InjectedCounts, ParamValue, Params,
+    PlanMetadata, Position, Report, RowFilter, Severity, Span, StatementInfo, TableKind, TableRef,
+    Verdict,
 };
 
 /// 统一分析结果（003）：判定报告 + 语义问题 + 血缘 + 画像；一次解析。

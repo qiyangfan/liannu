@@ -1559,4 +1559,444 @@ mod tests {
         assert_eq!(report.groups.len(), 2, "身份空间并列，不因指纹相似合并");
         assert_eq!(report.record_count, 2);
     }
+
+    /// 可配 scale / statistic / temporality 的 metric JSON（现有 helper 写死
+    /// scale=0 与 temporality=window，混 scale 用例需要本构造器）。
+    fn metric_json(
+        metric_id: &str,
+        coef: i64,
+        scale: u32,
+        unit: &str,
+        statistic: &str,
+        temporality: &str,
+    ) -> String {
+        format!(
+            r#"{{"metric_id":"{metric_id}","value":{{"coefficient":{coef},"scale":{scale}}},"unit":"{unit}","statistic":"{statistic}","temporality":"{temporality}","source_field":"x"}}"#
+        )
+    }
+
+    /// 单次执行样本观测（身份 native_id 与 metric 列表可配）。
+    fn sample_obs(native_id: &str, metrics: &[String]) -> String {
+        format!(
+            r#"{{"kind":"execution_sample","identity":{{"namespace":"pg","scope":{{}},"native_id":"{native_id}"}},"metrics":[{}]}}"#,
+            metrics.join(",")
+        )
+    }
+
+    /// 聚合观测（窗口两端可独立缺省：缺一端即完整度缺口用例）。
+    fn aggregate_obs(
+        native_id: &str,
+        start: Option<&str>,
+        end: Option<&str>,
+        metrics: &[String],
+    ) -> String {
+        let window = match (start, end) {
+            (Some(s), Some(e)) => format!(r#""window":{{"start":"{s}","end":"{e}"}},"#),
+            (Some(s), None) => format!(r#""window":{{"start":"{s}"}},"#),
+            (None, Some(e)) => format!(r#""window":{{"end":"{e}"}},"#),
+            (None, None) => String::new(),
+        };
+        format!(
+            r#"{{"kind":"aggregate_observation","identity":{{"namespace":"pg","scope":{{}},"native_id":"{native_id}"}},{}"metrics":[{}]}}"#,
+            window,
+            metrics.join(",")
+        )
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:327:18: replace > with == in parse_input
+    /// 杀 crates/liannu/src/workload.rs:327:18: replace > with >= in parse_input
+    /// 杀 crates/liannu/src/workload.rs:358:33: replace > with >= in parse_input
+    /// 输入与记录两道上限都必须是严格 >：恰好达限放行，超一字节/超一条拒绝。
+    #[test]
+    fn input_and_record_limits_are_exact_boundaries() {
+        let row = r#"{"kind":"execution_sample","identity":{"namespace":"pg","scope":{},"native_id":"q1"},"metrics":[]}"#;
+        let two = format!(r#"{{"dialect":"postgres","observations":[{row},{row}]}}"#);
+        // 字节与记录同时恰好达限：Ok（>= 变异在相等处误拒，两个位点一并杀）。
+        let opts = WorkloadOptions {
+            max_input_bytes: two.len(),
+            max_records: 2,
+        };
+        assert!(parse_input(&two, &opts).is_ok(), "恰好达限必须放行");
+        // 超一字节：INPUT_TOO_LARGE（== 变异在 raw.len()=limit+1 处不触发 → 误放行）。
+        let opts = WorkloadOptions {
+            max_input_bytes: two.len() - 1,
+            max_records: 2,
+        };
+        let err = parse_input(&two, &opts).expect_err("超一字节必须拒");
+        assert_eq!(err.code, code::INPUT_TOO_LARGE);
+        // 超一条：TOO_MANY_RECORDS（回归对照）。
+        let opts = WorkloadOptions {
+            max_input_bytes: two.len(),
+            max_records: 1,
+        };
+        let err = parse_input(&two, &opts).expect_err("超一条必须拒");
+        assert_eq!(err.code, code::TOO_MANY_RECORDS);
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:584:14: replace > with == in parse_decimal
+    /// 杀 crates/liannu/src/workload.rs:584:14: replace > with >= in parse_decimal
+    /// scale 上限 18 是闭区间：18 放行、19 拒绝。
+    #[test]
+    fn decimal_scale_boundary_is_18() {
+        for (scale, ok) in [(18u64, true), (19u64, false)] {
+            let row = sample_obs(
+                "q1",
+                &[metric_json(
+                    "duration.execution",
+                    1,
+                    scale as u32,
+                    "ms",
+                    "sample",
+                    "single",
+                )],
+            );
+            let raw = format!(r#"{{"dialect":"postgres","observations":[{row}]}}"#);
+            match parse_input(&raw, &WorkloadOptions::default()) {
+                Ok(_) => assert!(ok, "scale {scale} 应放行"),
+                Err(e) => {
+                    assert!(!ok, "scale {scale} 应拒绝");
+                    assert_eq!(e.code, code::INPUT_INVALID);
+                }
+            }
+        }
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:61:36: replace >= with < in Decimal::aligned_cmp
+    /// 杀 crates/liannu/src/workload.rs:67:36: replace - with + in Decimal::aligned_cmp
+    /// 杀 crates/liannu/src/workload.rs:67:36: replace - with / in Decimal::aligned_cmp
+    /// 三个混合 scale 方向各配一对观测/阈值（现有用例全部同 scale，本簇零覆盖）：
+    /// T_a 观测 scale0 < 阈值 scale1 → else 支（< 变异在 then 支做 0-1 下溢 panic；
+    ///   / 变异在 else 支做 1/0 除零 panic）；T_b 差=1 时 + 变异把 factor 抬成
+    ///   10^(和) 翻转比较；T_c 差=4 时 / 变异整除得 3 → 翻转。
+    #[test]
+    fn aligned_cmp_mixed_scales_both_directions() {
+        let a = sample_obs(
+            "qa",
+            &[metric_json(
+                "duration.execution",
+                2,
+                0,
+                "ms",
+                "sample",
+                "single",
+            )],
+        );
+        let b = sample_obs(
+            "qb",
+            &[metric_json("rows.read", 25, 2, "count", "sample", "single")],
+        );
+        let c = sample_obs(
+            "qc",
+            &[metric_json("cpu.time", 250, 2, "s", "sample", "single")],
+        );
+        let raw = format!(
+            r#"{{"dialect":"postgres","observations":[{a},{b},{c}],
+            "policy":{{"thresholds":[
+                {{"metric_id":"duration.execution","statistic":"sample","temporality":"single","unit":"ms","op":">","value":{{"coefficient":15,"scale":1}}}},
+                {{"metric_id":"rows.read","statistic":"sample","temporality":"single","unit":"count","op":">","value":{{"coefficient":3500,"scale":3}}}},
+                {{"metric_id":"cpu.time","statistic":"sample","temporality":"single","unit":"s","op":">","value":{{"coefficient":2499999,"scale":6}}}}]}}}}"#
+        );
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        // 2 > 1.5 命中；0.25 < 3.5 不命中；2.50 > 2.499999 命中。
+        assert_eq!(report.findings.len(), 2, "qa 与 qc 命中，qb 不命中");
+        let hit_a = report
+            .findings
+            .iter()
+            .find(|f| f.identity.native_id == "qa")
+            .expect("qa 命中");
+        assert_eq!((hit_a.observed.coefficient, hit_a.observed.scale), (2, 0));
+        let hit_c = report
+            .findings
+            .iter()
+            .find(|f| f.identity.native_id == "qc")
+            .expect("qc 命中");
+        assert_eq!((hit_c.observed.coefficient, hit_c.observed.scale), (250, 2));
+        assert!(report.findings.iter().all(|f| f.identity.native_id != "qb"));
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:80:55: replace - with + in Decimal::checked_sum
+    /// 杀 crates/liannu/src/workload.rs:98:39: replace + with - in Decimal::checked_div_exact
+    /// 混 scale 样本组的精确求和与精确均值：1.5（scale1）+ 0.25（scale2）同身份，
+    /// sum == {175, 2}（+ 变异得 265000）、mean == {875, 3}（- 变异 scale 得 1）。
+    #[test]
+    fn mixed_scale_samples_sum_and_mean_exact() {
+        let s1 = sample_obs(
+            "q1",
+            &[metric_json(
+                "duration.execution",
+                15,
+                1,
+                "ms",
+                "sample",
+                "single",
+            )],
+        );
+        let s2 = sample_obs(
+            "q1",
+            &[metric_json(
+                "duration.execution",
+                25,
+                2,
+                "ms",
+                "sample",
+                "single",
+            )],
+        );
+        let raw = format!(r#"{{"dialect":"postgres","observations":[{s1},{s2}]}}"#);
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        assert_eq!(report.observed_stats.len(), 1);
+        let stats = &report.observed_stats[0];
+        assert_eq!(
+            stats.count,
+            Decimal {
+                coefficient: 2,
+                scale: 0
+            }
+        );
+        assert_eq!(
+            stats.sum,
+            Decimal {
+                coefficient: 175,
+                scale: 2
+            },
+            "混 scale 精确求和"
+        );
+        // min/max 保留各自样本的解析形态（0.25 = {25,2}、1.5 = {15,1}），不做统一 scale
+        assert_eq!(
+            stats.min,
+            Decimal {
+                coefficient: 25,
+                scale: 2
+            }
+        );
+        assert_eq!(
+            stats.max,
+            Decimal {
+                coefficient: 15,
+                scale: 1
+            }
+        );
+        assert_eq!(
+            stats.mean,
+            Some(Decimal {
+                coefficient: 875,
+                scale: 3
+            }),
+            "混 scale 精确均值（175/2=87.5 有限小数）"
+        );
+        assert_eq!(report.status, WorkloadStatus::Pass);
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:734:59: replace && with || in analyze
+    /// 聚合观测只有 window.start 无 end：has_window 必须为假 → FIELD_MISSING +
+    /// Blocked；对照两端齐全 → 无缺口 Pass（|| 变异下 has_window 恒真被杀）。
+    #[test]
+    fn aggregate_window_needs_both_ends() {
+        let partial = aggregate_obs(
+            "q1",
+            Some("w1"),
+            None,
+            &[metric_json(
+                "duration.execution",
+                10,
+                0,
+                "ms",
+                "mean",
+                "window",
+            )],
+        );
+        let raw = format!(r#"{{"dialect":"postgres","observations":[{partial}]}}"#);
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        assert!(report.completeness.contains(&code::FIELD_MISSING));
+        assert_eq!(report.status, WorkloadStatus::Blocked);
+        let full = aggregate_obs(
+            "q1",
+            Some("w1"),
+            Some("w2"),
+            &[metric_json(
+                "duration.execution",
+                10,
+                0,
+                "ms",
+                "mean",
+                "window",
+            )],
+        );
+        let raw = format!(r#"{{"dialect":"postgres","observations":[{full}]}}"#);
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        assert!(!report.completeness.contains(&code::FIELD_MISSING));
+        assert_eq!(report.status, WorkloadStatus::Pass);
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:790:47: replace && with || in analyze
+    /// 样本带非 sample 统计（sum）时不得被推导推迟门吞掉：is_sample 必须为假，
+    /// 直接走 eval_threshold → STATISTIC_MISMATCH（|| 变异下静默 continue 被杀）。
+    #[test]
+    fn sample_with_aggregate_statistic_skips_as_mismatch() {
+        let s = sample_obs(
+            "q1",
+            &[metric_json(
+                "duration.execution",
+                100,
+                0,
+                "ms",
+                "sum",
+                "window",
+            )],
+        );
+        let raw = format!(
+            r#"{{"dialect":"postgres","observations":[{s}],
+            "policy":{{"thresholds":[{{"metric_id":"duration.execution","statistic":"mean","temporality":"single","unit":"ms","op":">","value":{{"coefficient":50,"scale":0}}}}]}}}}"#
+        );
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        assert!(report.skipped.iter().any(|s| {
+            s.reason == code::STATISTIC_MISMATCH
+                && s.metric_id.as_deref() == Some("duration.execution")
+        }));
+        assert!(report.findings.is_empty());
+        assert!(report.observed_stats.is_empty());
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:825:21: replace || with && in analyze
+    /// 推导收集门：statistic=sample 但 temporality=window 的样本不得混入
+    /// observed_stats（&& 变异下该样本被收集被杀）。
+    #[test]
+    fn window_temporality_samples_are_not_derived() {
+        let s = sample_obs(
+            "q1",
+            &[metric_json(
+                "duration.execution",
+                100,
+                0,
+                "ms",
+                "sample",
+                "window",
+            )],
+        );
+        let raw = format!(r#"{{"dialect":"postgres","observations":[{s}]}}"#);
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        assert!(report.observed_stats.is_empty());
+        assert_eq!(report.status, WorkloadStatus::Pass);
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:880:47: replace || with && in analyze
+    /// 派生阈值门：metric 同、unit 异时必须 continue（|| → && 后误进
+    /// eval_threshold → UNIT_INCOMPATIBLE + Error 被杀）。
+    #[test]
+    fn derived_threshold_requires_same_unit() {
+        let s = sample_obs(
+            "q1",
+            &[metric_json(
+                "duration.execution",
+                100,
+                0,
+                "ms",
+                "sample",
+                "single",
+            )],
+        );
+        let raw = format!(
+            r#"{{"dialect":"postgres","observations":[{s}],
+            "policy":{{"thresholds":[{{"metric_id":"duration.execution","statistic":"mean","temporality":"single","unit":"s","op":">","value":{{"coefficient":1,"scale":0}}}}]}}}}"#
+        );
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        assert!(!report
+            .skipped
+            .iter()
+            .any(|s| s.reason == code::UNIT_INCOMPATIBLE));
+        assert_eq!(
+            report.status,
+            WorkloadStatus::Pass,
+            "单位不匹配的推导阈值直接跳过"
+        );
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:886:17: delete match arm "max" in analyze
+    /// 派生阈值 max 的取值必须用 stats.max：样本 100/200/300、max>250 → 命中 300
+    /// （arm 删除掉进 mean=200 → 不命中被杀）。现有用例只测过 mean。
+    #[test]
+    fn derived_max_threshold_compares_against_max() {
+        let raw = format!(
+            r#"{{"dialect":"postgres","observations":[{},{},{}],
+            "policy":{{"thresholds":[{{"metric_id":"duration.execution","statistic":"max","temporality":"single","unit":"ms","op":">","value":{{"coefficient":250,"scale":0}}}}]}}}}"#,
+            sample_ms(100),
+            sample_ms(200),
+            sample_ms(300)
+        );
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        assert_eq!(report.findings.len(), 1);
+        assert_eq!(report.findings[0].statistic, "max");
+        assert_eq!(report.findings[0].observed.coefficient, 300);
+        assert!(report.findings[0].observed_input);
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:943:52: replace == with != in analyze
+    /// 排名 best 取最大：同身份 q1 两条样本 100、300 → ranked 值 300
+    /// （!= 变异取最小 100；现有排名用例每组只有一条观测故漏）。
+    #[test]
+    fn ranking_best_picks_largest_of_same_group() {
+        let raw = format!(
+            r#"{{"dialect":"postgres","observations":[{},{}],
+            "policy":{{"ranking":{{"metric_id":"duration.execution","statistic":"sample","unit":"ms","temporality":"single"}}}}}}"#,
+            sample_ms(100),
+            sample_ms(300)
+        );
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        let ranking = report.ranking.expect("ranking requested");
+        assert_eq!(ranking.len(), 1);
+        assert_eq!(ranking[0].value.coefficient, 300);
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:962:25: replace && with || in analyze
+    /// 排名回退门：声明口径 statistic=mean + temporality=window 不是「派生+single」
+    /// 不得查 observed_stats → METRIC_MISSING、不在 ranked（|| 变异给出 mean 值被杀）。
+    #[test]
+    fn ranking_fallback_only_for_single_derived_specs() {
+        let raw = format!(
+            r#"{{"dialect":"postgres","observations":[{}],
+            "policy":{{"ranking":{{"metric_id":"duration.execution","statistic":"mean","unit":"ms","temporality":"window"}}}}}}"#,
+            sample_ms(100)
+        );
+        let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+        let ranking = report.ranking.expect("ranking requested");
+        assert!(ranking.is_empty(), "window 口径不得走推导回退");
+        assert!(report.skipped.iter().any(|s| {
+            s.reason == code::METRIC_MISSING && s.identity_native_id.as_deref() == Some("q1")
+        }));
+    }
+
+    /// 杀 crates/liannu/src/workload.rs:971:37: delete match arm "min" in analyze
+    /// 杀 crates/liannu/src/workload.rs:972:37: delete match arm "max" in analyze
+    /// 排名回退的 min/max arm 各自精确（删除掉进 mean=200 被杀）；sum 一并回归。
+    #[test]
+    fn ranking_fallback_min_max_sum_arms() {
+        for (statistic, expected) in [("min", 100i64), ("max", 300i64), ("sum", 400i64)] {
+            let raw = format!(
+                r#"{{"dialect":"postgres","observations":[{},{}],
+                "policy":{{"ranking":{{"metric_id":"duration.execution","statistic":"{statistic}","unit":"ms","temporality":"single"}}}}}}"#,
+                sample_ms(100),
+                sample_ms(300)
+            );
+            let input = parse_input(&raw, &WorkloadOptions::default()).expect("parse");
+            let report = analyze(&input, &|_, _| None);
+            let ranking = report.ranking.expect("ranking requested");
+            assert_eq!(ranking.len(), 1, "{statistic}");
+            assert_eq!(
+                ranking[0].value.coefficient,
+                i128::from(expected),
+                "{statistic}"
+            );
+            assert_eq!(ranking[0].statistic, statistic);
+        }
+    }
 }

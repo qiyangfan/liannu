@@ -15,6 +15,7 @@
 | `judge_java.py` + `spark/` | spark | Spark 4.3.0 `SparkSqlParser.parsePlan`（177 个 jar，约 300 MB，只拉不跑） |
 | `judge_java.py` + `bigquery/` | bigquery | ZetaSQL 2025.12.1 `Parser.parseScript`（需 x86_64 JRE，Rosetta 跑 darwin 通道包） |
 | `judge_contrast.py` | 全部 14 种 | sqlglot 只解析，对照性质，不是官方裁定 |
+| `pr06_duckdb.py` | — | PR-06「注入语义等价」对拍裁判（026）：同一份数据两套 schema，放行产物跑原表 vs 原查询跑预过滤视图，多集合相等 |
 | `adapter_cmd.py` | — | 各方言适配器的启动命令统一在此解析 |
 | `protocol.py` | — | NDJSON 协议循环（内嵌裁判共用） |
 | `inputs/` | — | 立项探针与自检集（`sanity*.json`），自检基线见归档 `sanity_results.json` |
@@ -38,6 +39,13 @@ postgres / sqlite 的官方裁判在 Rust 测试里（`crates/liannu/tests/diffe
 .venv/bin/python -I corpus/tools/regen_judgments.py <方言>... [--write]
 # formatter 第三道门禁：格式化产物交官方裁判复核（005 任务 4.3）
 .venv/bin/python -I corpus/tools/referee_format_check.py <方言>...
+# 执行语法表实例化产物过裁判（027 任务 2.1；002 任务 4.2）
+#   夹具：LIANNU_GEN_EXEC_SYNTAX=1 cargo test -p liannu --test exec_syntax_fixtures
+#   postgres/pg_query 与 sqlite/rusqlite 在 Rust 测试内直接复核；其余七方言：
+.venv/bin/python -I corpus/tools/exec_syntax_check.py duckdb clickhouse mysql mssql hive spark bigquery
+# PR-06 对拍：注入产物跑原表 vs 原查询跑预过滤视图（026 任务 6.1）
+#   夹具：LIANNU_GEN_PR06=1 cargo test -p liannu --test pr06_fixtures（重生成后人工甄别再入库）
+.venv/bin/python -I corpus/judges/pr06_duckdb.py   # 证据 log 落 corpus/judges/pr06-results.jsonl
 ```
 
 ## 版本与隔离证明

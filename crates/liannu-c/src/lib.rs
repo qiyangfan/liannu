@@ -1086,7 +1086,8 @@ mod tests {
             unsafe { liannu_guard_policy(engine, policy, filter.as_ptr(), sql.as_ptr(), &mut out) };
         assert_eq!(code, LiannuErrorCode::Ok as i32);
         let text = unsafe { CStr::from_ptr(out) }.to_str().expect("utf8");
-        assert!(text.contains("\"status\""), "{text}");
+        // plan/1 契约形态（字段=guard.schema.json 的 ExecutePlan）
+        assert!(text.contains("\"plan_version\":\"plan/1\""), "{text}");
         unsafe { liannu_string_free(out) };
         let bad_filter = CString::new("a:bogus").expect("filter");
         let code = unsafe {

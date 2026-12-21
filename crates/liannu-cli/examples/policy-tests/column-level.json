@@ -1,0 +1,47 @@
+{
+  "cases": [
+    {
+      "name": "deny a protected column",
+      "dialect": "postgres",
+      "sql": "SELECT secret FROM goods",
+      "filter": "tenant_id:eq",
+      "catalog": {
+        "version": 1,
+        "default_schema": "public",
+        "schemas": [
+          {
+            "name": "public",
+            "tables": [
+              {
+                "name": "goods",
+                "columns": [
+                  {
+                    "name": "secret"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "policy": {
+        "column_rules": [
+          {
+            "select": {
+              "kind": "table_column",
+              "table": "goods",
+              "column": "secret"
+            },
+            "action": {
+              "kind": "deny"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "kind": "blocked",
+        "code": "COLUMN_DENIED"
+      }
+    }
+  ]
+}

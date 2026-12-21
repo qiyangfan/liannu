@@ -143,6 +143,16 @@ public final class LiannuTypes {
         leading,
     }
 
+    public enum CompareOp {
+        eq,
+        not_eq,
+        lt,
+        lt_eq,
+        gt,
+        gt_eq,
+        like,
+    }
+
     public enum Completeness {
         complete,
         partial,
@@ -370,6 +380,7 @@ public final class LiannuTypes {
         java.util.List<String> reserved_schemas,
         java.util.List<String> reserved_table_names,
         java.util.List<String> reserved_table_prefixes,
+        java.util.List<RowRuleDoc> row_rules,
         Boolean use_dialect_defaults
     ) {}
 
@@ -458,6 +469,11 @@ public final class LiannuTypes {
         Span location,
         String name,
         java.util.Map<String, Object> schema
+    ) {}
+
+    public record RowRuleDoc(
+        java.util.Map<String, Object> predicate,
+        String table
     ) {}
 
     public record Schema(

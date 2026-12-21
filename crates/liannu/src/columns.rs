@@ -419,3 +419,85 @@ fn quote_ident(name: &str, dialect: Dialect) -> String {
     let quote = dialect.pack().ident_quote;
     format!("{quote}{name}{quote}")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dialect::Dialect;
+
+    #[test]
+    fn classify_star_qualified_on_base_table_name_is_main() {
+        // 杀 columns.rs 96:9（delete `[Some(q)]` 整臂 → 落 `_`→Ambiguous）、
+        // 97:13（delete Base 臂 → Base 形态落 `_`→Ambiguous）、
+        // 102:29（表名相等 `||` 前缀匹配 → `&&`：无别名时 alias_ok=false，
+        // 合取后恒 false → Ambiguous）。
+        // 输入（TRIAGE 口径「表名相等 + 无 schema 前缀 + 无别名」）：限定星号
+        // 恰落在基表名上、无别名——alias_ok=false、table_ok=true，原版 Main。
+        let stars = [Some("members".to_string())];
+        let star = classify_star(&stars, None, Some((MainSourceKind::Base, "members")));
+        assert!(matches!(star, StarRef::Main), "{star:?}");
+    }
+
+    #[test]
+    fn classify_star_qualified_on_main_alias_is_main() {
+        // 杀 columns.rs 101:21：`alias_ok || table_ok` → `&&`（别名命中、
+        // 表名不命中：alias_ok=true、table_ok=false，析取真、合取假）。
+        // 输入（TRIAGE 草案 `SELECT g.* FROM goods g` 的归类面）：别名 m
+        // 命中、基表名 members 不等于 m。
+        let stars = [Some("m".to_string())];
+        let star = classify_star(&stars, Some("m"), Some((MainSourceKind::Base, "members")));
+        assert!(matches!(star, StarRef::Main), "{star:?}");
+    }
+
+    #[test]
+    fn classify_star_cte_qualifier_gate_is_exact() {
+        // 杀 columns.rs 108:50 两个方向：CTE 臂 guard
+        // `q.eq_ignore_ascii_case(name)` → true / → false。
+        // 同名（q=c）：原版 Cte("c")；变异 guard→false 落 `_`→Ambiguous。
+        let same = [Some("c".to_string())];
+        let star = classify_star(&same, None, Some((MainSourceKind::Cte, "c")));
+        assert!(matches!(star, StarRef::Cte(ref n) if n == "c"), "{star:?}");
+        // 异名（q=x）：原版 Ambiguous（CTE 星号只认 CTE 名）；变异 guard→true
+        // 误展开成 Cte。
+        let other = [Some("x".to_string())];
+        let star = classify_star(&other, None, Some((MainSourceKind::Cte, "c")));
+        assert!(matches!(star, StarRef::Ambiguous), "{star:?}");
+    }
+
+    #[test]
+    fn classify_star_bare_and_absent_shapes_stay() {
+        // 回归防护（非变异靶向）：与 96/97 的删臂变异交叉——删臂后 `[None]`
+        // 与 `[]` 形态仍须各自成立（裸星号按主表类别、无星号跳过、
+        // 无主表的裸星号展不开）。
+        let none = [None];
+        assert!(matches!(
+            classify_star(&none, None, Some((MainSourceKind::Base, "members"))),
+            StarRef::Main
+        ));
+        assert!(matches!(
+            classify_star(&none, None, Some((MainSourceKind::Cte, "c"))),
+            StarRef::Cte(_)
+        ));
+        assert!(matches!(
+            classify_star(&none, None, None),
+            StarRef::Ambiguous
+        ));
+        assert!(matches!(classify_star(&[], None, None), StarRef::None));
+    }
+
+    #[test]
+    fn quote_ident_wraps_with_dialect_quote() {
+        // 杀 columns.rs 419:5：quote_ident 常量化（TRIAGE：字符串常量 "xyzzy"）
+        // 或丢引号类变异。引用符按方言包配置取（Postgres 双引号、MySQL 反引号），
+        // 任何常量替换 / 单一引号硬编码都被两条方言断言抓；canonical 名原样
+        // 保留（不做大小写归一）。
+        // 注：419:5 的具体算子（对 `let quote = dialect.pack().ident_quote;`
+        // 的变异形态）离线无法复核；若实为 format 串常量化，既有
+        // omit_filters_star_and_denies_explicit 的 contains("id") 理论上也应抓——
+        // 收口后按 mutants.json 核对。本条 + 引擎面
+        // star_expansion_output_uses_dialect_quoting 双向钉死引用形态。
+        assert_eq!(quote_ident("name", Dialect::Postgres), r#""name""#);
+        assert_eq!(quote_ident("name", Dialect::Mysql), "`name`");
+        assert_eq!(quote_ident("Name", Dialect::Postgres), r#""Name""#);
+    }
+}

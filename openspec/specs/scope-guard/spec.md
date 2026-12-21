@@ -20,7 +20,7 @@
 
 - **GIVEN** 输入 `SELECT * FROM goods UNION SELECT * FROM goods`，过滤为「列 create_by 等于 1 个值」
 - **WHEN** 请求带行级过滤放行
-- **THEN** 结果为拒绝，报告 verdict=BLOCKED，含 code=SCOPE_NOT_APPLIED、params 的原因为 SET_OPERATION 的问题项，结果中没有任何 SQL 文本
+- **THEN** 结果为拒绝，报告 verdict=BLOCKED，含 code=SCOPE_NOT_APPLIED、params 的原因为 MAIN_TABLE_NOT_FOUND 的问题项，结果中没有任何 SQL 文本
 
 ### Requirement: 谓词注入到最外层 WHERE
 
@@ -80,7 +80,7 @@
 
 - **GIVEN** 输入 `SELECT * FROM (SELECT * FROM goods) s` 与 `SELECT * FROM generate_series(1, 3) g`
 - **WHEN** 分别请求带行级过滤放行
-- **THEN** 结果均为拒绝，params 的原因分别为 DERIVED_TABLE 与 TABLE_FUNCTION
+- **THEN** 结果均为拒绝，params 的原因均为 MAIN_TABLE_NOT_FOUND（定位不到主表；DERIVED_TABLE 与 TABLE_FUNCTION 原因词随 026 收敛撤销）
 
 #### Scenario: 集合运算按策略逐表注入
 

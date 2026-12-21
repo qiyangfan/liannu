@@ -657,21 +657,62 @@ fn code_word(code: Code) -> &'static str {
 
 /// 带行级过滤放行的结果：只有两个变体（ADR-0005）。
 /// `Execute` 里的 SQL 一定带着注入的谓词；「没过滤却拿到可执行 SQL」在类型上不存在。
+/// 变体尺寸差是契约面取舍：Execute 携带计划元数据（plan/1 契约字段平铺公开），
+/// 装箱会改遍所有绑定面的解构形态，按值返回的拷贝代价可忽略。
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, schemars::JsonSchema)]
 pub enum Guarded {
     /// 可执行：产物 SQL 与参数名列表（谓词已注入，参数从 ds_0 起编号）。
-    Execute { sql: String, params: Vec<String> },
+    Execute {
+        sql: String,
+        params: Vec<String>,
+        metadata: PlanMetadata,
+    },
     /// 拒绝：判定报告（可含 SCOPE_NOT_APPLIED），不含任何 SQL 文本。
     Blocked(Box<Report>),
+}
+
+/// `plan/1` 附加元数据；当前 guard 路径没有请求 SQL 限额或事务包裹。
+#[derive(Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+pub struct PlanMetadata {
+    pub pre: Vec<String>,
+    pub post: Vec<String>,
+    pub max_rows: Option<u64>,
+    pub timeout_ms: Option<u64>,
+    pub row_limit_by: Option<String>,
+    pub timeout_by: Option<String>,
+    pub read_only_by: Option<String>,
+    pub row_conditions: u32,
+    pub masked_columns: u32,
+    pub omitted_columns: u32,
+    pub policy_digest: String,
 }
 
 /// 执行计划的规范 JSON 形态（字段顺序=声明顺序；红线 5 单一来源）。
 /// 公开给契约生成器：guard 的 JS 类型 = 本类型与 Report 的联合（见 contracts/guard.schema.json）。
 #[derive(serde::Serialize, schemars::JsonSchema)]
-pub struct ExecutePlan<'a> {
-    pub status: &'static str,
-    pub sql: &'a str,
-    pub params: &'a [String],
+pub struct ExecutePlan {
+    pub plan_version: &'static str,
+    pub sql: String,
+    pub params: Vec<String>,
+    pub pre: Vec<String>,
+    pub post: Vec<String>,
+    pub max_rows: Option<u64>,
+    pub timeout_ms: Option<u64>,
+    pub row_limit_by: Option<String>,
+    pub timeout_by: Option<String>,
+    pub read_only_by: Option<String>,
+    pub injected: InjectedCounts,
+    pub sql_digest: String,
+    pub policy_digest: String,
+}
+
+/// 注入统计，字段顺序固定为 plan/1 的规范顺序。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub struct InjectedCounts {
+    pub row_conditions: u32,
+    pub masked_columns: u32,
+    pub omitted_columns: u32,
 }
 
 impl Guarded {
@@ -679,12 +720,33 @@ impl Guarded {
     /// 命令行与 Python 门面共用此实现，不再各自手拼 JSON。
     pub fn to_canonical_json(&self) -> String {
         match self {
-            Guarded::Execute { sql, params } => serde_json::to_string(&ExecutePlan {
-                status: "execute",
+            Guarded::Execute {
                 sql,
                 params,
-            })
-            .expect("execute plan serialization cannot fail"),
+                metadata,
+            } => {
+                let sql_digest = blake3::hash(sql.as_bytes()).to_hex().to_string();
+                serde_json::to_string(&ExecutePlan {
+                    plan_version: "plan/1",
+                    sql: sql.clone(),
+                    params: params.clone(),
+                    pre: metadata.pre.clone(),
+                    post: metadata.post.clone(),
+                    max_rows: metadata.max_rows,
+                    timeout_ms: metadata.timeout_ms,
+                    row_limit_by: metadata.row_limit_by.clone(),
+                    timeout_by: metadata.timeout_by.clone(),
+                    read_only_by: metadata.read_only_by.clone(),
+                    injected: InjectedCounts {
+                        row_conditions: metadata.row_conditions,
+                        masked_columns: metadata.masked_columns,
+                        omitted_columns: metadata.omitted_columns,
+                    },
+                    sql_digest,
+                    policy_digest: metadata.policy_digest.clone(),
+                })
+                .expect("execute plan serialization cannot fail")
+            }
             Guarded::Blocked(report) => report.to_canonical_json(),
         }
     }
@@ -756,5 +818,70 @@ pub fn parse_filter(text: &str) -> Result<RowFilter, String> {
         _ => Err(format!(
             "invalid filter \"{text}\": expected column:eq or column:in:count"
         )),
+    }
+}
+
+// 变异补漏（夜批 2026-12-20）：word 词表与行级过滤语法此前零直测。
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verdict_words_match_serialized_form() {
+        // 杀 report.rs:38:9 两个变体（Verdict::word → "" / "xyzzy"）：
+        // 逐变体精确断言 + 「人读词 = 契约词」不变量（UPPERCASE 序列化形态）。
+        assert_eq!(Verdict::Pass.word(), "PASS");
+        assert_eq!(Verdict::Blocked.word(), "BLOCKED");
+        assert_eq!(Verdict::Error.word(), "ERROR");
+        for v in [Verdict::Pass, Verdict::Blocked, Verdict::Error] {
+            assert_eq!(
+                serde_json::to_value(v).expect("verdict serializes"),
+                serde_json::Value::String(v.word().to_string()),
+                "Verdict 对外词必须与 UPPERCASE 序列化形态一致"
+            );
+        }
+    }
+
+    #[test]
+    fn severity_words_match_serialized_form() {
+        // 杀 report.rs:489:9 两个变体（Severity::word → "" / "xyzzy"）：
+        // 同簇同型，lowercase 序列化一致性一并钉死。
+        assert_eq!(Severity::Block.word(), "block");
+        assert_eq!(Severity::Error.word(), "error");
+        for v in [Severity::Block, Severity::Error] {
+            assert_eq!(
+                serde_json::to_value(v).expect("severity serializes"),
+                serde_json::Value::String(v.word().to_string()),
+                "Severity 对外词必须与 lowercase 序列化形态一致"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_filter_parses_eq_form() {
+        // 杀 report.rs:806:9（删 `[column, "eq"]` 臂 → "col:eq" 落 `_` 报 Err）。
+        // parse_filter 是五语言入口共用的行级过滤语法，此前全仓无直测。
+        assert_eq!(
+            parse_filter("dept_id:eq"),
+            Ok(RowFilter::Eq {
+                column: "dept_id".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn parse_filter_parses_in_form_and_rejects_malformed() {
+        // 杀 report.rs:809:9（删 `[column, "in", count]` 臂）。负例钉住契约：
+        // 段数不对、个数非数字、eq 带第三段都报 Err。
+        assert_eq!(
+            parse_filter("dept_id:in:5"),
+            Ok(RowFilter::In {
+                column: "dept_id".to_string(),
+                values: 5
+            })
+        );
+        assert!(parse_filter("dept_id").is_err());
+        assert!(parse_filter("dept_id:in:x").is_err());
+        assert!(parse_filter("dept_id:eq:2").is_err());
     }
 }

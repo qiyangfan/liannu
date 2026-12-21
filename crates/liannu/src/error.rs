@@ -90,3 +90,39 @@ impl fmt::Display for GuardError {
 }
 
 impl std::error::Error for GuardError {}
+
+// 变异补漏（夜批 2026-12-20）：Display 是 CLI/Python 门面的调用通道出口，
+// 此前只有 is_err 断言、零文案断言。
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn policy_error_display_is_the_message() {
+        // 杀 error.rs:46:9（PolicyError 的 Display::fmt → Ok(Default::default())，
+        // 输出空串）。顺带钉 Display == message（区别于 Debug 形态）。
+        assert_eq!(
+            PolicyError::new("bad policy doc: unknown section").to_string(),
+            "bad policy doc: unknown section"
+        );
+    }
+
+    #[test]
+    fn engine_error_display_is_the_message_and_guard_error_delegates() {
+        // 杀 error.rs:68:9（EngineError 的 Display::fmt → Ok(Default::default())）。
+        // 同簇补 GuardError::Input/Engine 两臂的委托文案各一条（:84 的 Display
+        // write 臂顺带覆盖）。
+        assert_eq!(
+            EngineError::new("product self-check failed").to_string(),
+            "product self-check failed"
+        );
+        assert_eq!(
+            GuardError::Input(InputError::new("invalid row filter column")).to_string(),
+            "invalid row filter column"
+        );
+        assert_eq!(
+            GuardError::Engine(EngineError::new("boom")).to_string(),
+            "boom"
+        );
+    }
+}

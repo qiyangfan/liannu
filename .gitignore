@@ -25,3 +25,8 @@ mutants.out/
 mutants.out.old/
 # VS Code 扩展的本地编译产物（tsc out/；可再生成）
 editors/vscode/out/
+
+# fuzz 活动语料与覆盖率产物（种子在 fuzz/seeds 入库；发现为空无可入库）
+fuzz/corpus/
+fuzz/artifacts/
+fuzz/coverage/

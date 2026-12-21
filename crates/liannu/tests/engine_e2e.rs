@@ -344,7 +344,7 @@ fn guard_injects_eq_predicate() {
     let guarded = e
         .guard("SELECT * FROM goods WHERE price > 10", &p, &filter)
         .expect("guard");
-    let Guarded::Execute { sql, params } = guarded else {
+    let Guarded::Execute { sql, params, .. } = guarded else {
         panic!("expected execute")
     };
     assert!(sql.contains("goods.create_by = :ds_0"), "{sql}");
@@ -370,7 +370,7 @@ fn guard_placeholder_sweep_up_to_1000() {
             column: "dept_id".to_string(),
             values,
         };
-        let Guarded::Execute { sql, params } =
+        let Guarded::Execute { sql, params, .. } =
             e.guard("SELECT * FROM goods", &p, &filter).expect("guard")
         else {
             panic!("expected execute (values={values})")
@@ -405,7 +405,7 @@ fn guard_in_list_and_order_limit_kept() {
         values: 3,
     };
     let guarded = e.guard("SELECT * FROM goods", &p, &filter).expect("guard");
-    let Guarded::Execute { sql, params } = guarded else {
+    let Guarded::Execute { sql, params, .. } = guarded else {
         panic!("expected execute")
     };
     assert!(
@@ -429,41 +429,41 @@ fn guard_in_list_and_order_limit_kept() {
 
 #[test]
 fn guard_rejects_uninjectable_forms() {
+    // 026 口径：只给过滤条件（001 临时规则）而定位不到主表——集合运算、
+    // 派生表、CTE 主表、表函数——一律 MAIN_TABLE_NOT_FOUND（guard-cli 规格
+    // 的枚举口径；scope-guard 旧场景 SET_OPERATION/DERIVED_TABLE/TABLE_FUNCTION
+    // 与之冲突，按多数口径收敛，勘误记录在 026 change 的 design 注记）。
     let e = engine(Dialect::Postgres);
     let p = default_policy(Dialect::Postgres);
     let filter = RowFilter::Eq {
         column: "create_by".to_string(),
     };
     let cases = [
-        ("SELECT 1; SELECT * FROM goods", "MULTI_STATEMENT"),
-        (
-            "SELECT * FROM goods UNION SELECT * FROM goods",
-            "SET_OPERATION",
-        ),
-        ("SELECT * FROM (SELECT * FROM goods) s", "DERIVED_TABLE"),
-        // CTE 主表同属 DERIVED_TABLE 拒绝：CTE 可投影常量列让行级谓词空转
-        //（对抗评审缺陷 2；二次评审 N1——main_table 分类回归曾让本用例放行）
-        (
-            "WITH goods AS (SELECT 42 AS create_by, id FROM real_goods) SELECT * FROM goods",
-            "DERIVED_TABLE",
-        ),
-        ("SELECT * FROM generate_series(1, 3) g", "TABLE_FUNCTION"),
+        "SELECT 1; SELECT * FROM goods",
+        "SELECT * FROM goods UNION SELECT * FROM goods",
+        "SELECT * FROM (SELECT * FROM goods) s",
+        // CTE 主表：CTE 可投影常量列让行级谓词空转（对抗评审缺陷 2）
+        "WITH goods AS (SELECT 42 AS create_by, id FROM real_goods) SELECT * FROM goods",
+        "SELECT * FROM generate_series(1, 3) g",
     ];
-    for (sql, reason) in cases {
+    for sql in cases {
         let guarded = e.guard(sql, &p, &filter).expect("guard call");
         let Guarded::Blocked(report) = guarded else {
             panic!("expected blocked for {sql}")
         };
         assert_eq!(report.code, Some(Code::ScopeNotApplied), "{sql}");
-        assert_eq!(
-            report
-                .findings
-                .last()
-                .and_then(|f| f.params.get("reason"))
-                .and_then(|v| v.as_str()),
-            Some(reason),
-            "{sql}"
-        );
+        let reason = report
+            .findings
+            .last()
+            .and_then(|f| f.params.get("reason"))
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let expected = if sql.starts_with("SELECT 1;") {
+            "MULTI_STATEMENT"
+        } else {
+            "MAIN_TABLE_NOT_FOUND"
+        };
+        assert_eq!(reason, expected, "{sql}");
         // 拒绝结果不带 SQL 文本（Guarded::Blocked 不携带 sql 字段，类型上不存在）
     }
 }
@@ -726,4 +726,47 @@ fn cte_kelvin_alias_not_shadowed_by_plain_k() {
     if let Some(t) = report.tables.iter().find(|t| t.name == "kate") {
         assert_ne!(t.kind, liannu::TableKind::Cte);
     }
+}
+
+/// 杀 gate.rs:42:32（> with >= in parse_gate 的括号预扫描）。
+/// 括号深恰等 max_depth（32）时原版应放行进解析。区分输入不能是合法 SQL
+/// （括号深 32 必伴模型深超限，被④模型门以同一 DepthExceeded 拦下，出口同
+/// 字节）——用恰等深度 + 解析失败：最内层括号无表达式 → PARSE_ERROR；
+/// 变异预扫描 32>=32 先拦 → DEPTH_EXCEEDED。
+#[test]
+fn paren_prescan_exact_boundary_goes_to_parser() {
+    let e = engine(Dialect::Postgres);
+    let p = default_policy(Dialect::Postgres);
+    let sql = format!("SELECT {}{}", "(".repeat(32), ")".repeat(32));
+    let report = e.check(&sql, &p);
+    assert_eq!(report.verdict, Verdict::Error);
+    assert_eq!(report.code, Some(Code::ParseError), "{:?}", report.findings);
+}
+
+/// 杀 gate.rs:92:24（> with >= in parse_gate 的模型深度门）。
+/// SELECT 1 的模型深度 = 3（pre_visit_query → pre_visit_select →
+/// pre_visit_expr 三次 enter，adapt.rs:422/547/634），恰等 max_depth 应放行；
+/// 变异 3>=3 → DEPTH_EXCEEDED。现测试只测超界侧（默认 32 内无恰等面）。
+/// max_depth:2 的伴随断言是校准锚：深度计数口径变化时先炸这里。
+#[test]
+fn model_depth_exact_boundary_passes() {
+    let p = default_policy(Dialect::Postgres);
+    let e3 = Engine::new(
+        Dialect::Postgres,
+        EngineOptions {
+            max_depth: 3,
+            ..Default::default()
+        },
+    )
+    .expect("engine");
+    assert_eq!(e3.check("SELECT 1", &p).verdict, Verdict::Pass);
+    let e2 = Engine::new(
+        Dialect::Postgres,
+        EngineOptions {
+            max_depth: 2,
+            ..Default::default()
+        },
+    )
+    .expect("engine");
+    assert_eq!(e2.check("SELECT 1", &p).code, Some(Code::DepthExceeded));
 }

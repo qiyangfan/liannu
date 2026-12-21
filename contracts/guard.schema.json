@@ -6,24 +6,112 @@
       "description": "执行计划的规范 JSON 形态（字段顺序=声明顺序；红线 5 单一来源）。\n公开给契约生成器：guard 的 JS 类型 = 本类型与 Report 的联合（见 contracts/guard.schema.json）。",
       "type": "object",
       "properties": {
+        "injected": {
+          "$ref": "#/$defs/InjectedCounts"
+        },
+        "max_rows": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "params": {
           "type": "array",
           "items": {
             "type": "string"
           }
         },
+        "plan_version": {
+          "type": "string"
+        },
+        "policy_digest": {
+          "type": "string"
+        },
+        "post": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pre": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "read_only_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "row_limit_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "sql": {
           "type": "string"
         },
-        "status": {
+        "sql_digest": {
           "type": "string"
+        },
+        "timeout_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeout_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
         }
       },
       "required": [
-        "status",
+        "plan_version",
         "sql",
-        "params"
-      ]
+        "params",
+        "pre",
+        "post",
+        "injected",
+        "sql_digest",
+        "policy_digest"
+      ],
+      "$defs": {
+        "InjectedCounts": {
+          "description": "注入统计，字段顺序固定为 plan/1 的规范顺序。",
+          "type": "object",
+          "properties": {
+            "masked_columns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "omitted_columns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "row_conditions": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "row_conditions",
+            "masked_columns",
+            "omitted_columns"
+          ]
+        }
+      }
     },
     {
       "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -46,4 +46,5 @@ pub static PACK: DialectPack = DialectPack {
     sequence_pseudo_columns: &["nextval", "currval"],
     remote_marker: false,
     lock_hints: false,
+    // 该方言语法能解析的不可包装形态（026 实测探针）
 };

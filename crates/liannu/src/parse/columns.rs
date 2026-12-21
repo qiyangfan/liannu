@@ -379,3 +379,211 @@ impl VisitorMut for ColumnRewriter<'_> {
         std::ops::ControlFlow::Continue(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dialect::Dialect;
+    use crate::parse::parser_for;
+
+    fn parse_pg(sql: &str) -> Statement {
+        let mut statements =
+            sqlparser::parser::Parser::parse_sql(parser_for(Dialect::Postgres), sql)
+                .expect("postgres parse");
+        assert_eq!(statements.len(), 1);
+        statements.pop().expect("one statement")
+    }
+
+    /// 收集产物中全部 Expr::Identifier 的 span（COL-STRIP 结构断言用）。
+    struct SpanCollector {
+        spans: Vec<Span>,
+    }
+
+    impl Visitor for SpanCollector {
+        type Break = ();
+
+        fn pre_visit_expr(&mut self, expr: &Expr) -> std::ops::ControlFlow<()> {
+            if let Expr::Identifier(id) = expr {
+                self.spans.push(id.span);
+            }
+            std::ops::ControlFlow::Continue(())
+        }
+    }
+
+    /// 结构断言：输出中不存在等于 mask span 的标识符 span（正确实现下 strip
+    /// 已清零；strip 缺 arm 时变异体在二次命中处套娃挂死，走不到这里）。
+    fn assert_mask_span_absent(stmt: &Statement, mask: (u64, u64, u64, u64)) {
+        let mut collector = SpanCollector { spans: Vec::new() };
+        let _ = stmt.visit(&mut collector);
+        assert!(
+            collector
+                .spans
+                .iter()
+                .all(|s| { (s.start.line, s.start.column, s.end.line, s.end.column,) != mask }),
+            "替换体残留 mask span {mask:?}: {:?}",
+            collector.spans
+        );
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:74:17: delete match arm
+    ///   SelectItem::QualifiedWildcard(kind, _) in StarScanner::pre_visit_select
+    /// 杀 crates/liannu/src/parse/columns.rs:78:33: delete match arm
+    ///   Some(ObjectNamePart::Identifier(ident)) in StarScanner::pre_visit_select
+    /// 限定星号扫描：t.* → [Some("t")]（删 74 → 空 vec；删 78 → [None]）；
+    /// 裸 * → [None] 对照（现有星号用例只有裸 *）。
+    #[test]
+    fn scan_stars_distinguishes_bare_and_qualified() {
+        let bare = scan_stars(Some(&parse_pg("SELECT * FROM t")));
+        assert_eq!(bare, vec![None]);
+        let qualified = scan_stars(Some(&parse_pg("SELECT t.* FROM t")));
+        assert_eq!(qualified, vec![Some("t".to_string())]);
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:148:13: delete match arm
+    ///   Expr::CompoundIdentifier(parts) in LeafCollector::pre_visit_expr
+    /// 限定列引用 span 必须入集：t.phone 的末段 phone 落 (1,10,1,15)；
+    /// 裸列 phone (1,8,1,13) 对照（走 Identifier arm，不受该变异影响）。
+    #[test]
+    fn projection_ref_spans_include_compound_identifiers() {
+        let spans = projection_ref_spans(Some(&parse_pg("SELECT t.phone FROM t")));
+        assert!(spans.contains(&(1, 10, 1, 15)), "{spans:?}");
+        let bare = projection_ref_spans(Some(&parse_pg("SELECT phone FROM t")));
+        assert!(bare.contains(&(1, 8, 1, 13)), "{bare:?}");
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:302:13: delete match arm
+    ///   Expr::CompoundIdentifier(parts) in ColumnRewriter::pre_visit_expr
+    /// 限定列引用必须被改写（arm 删除 → 原样未改写被杀）。
+    #[test]
+    fn rewrite_replaces_compound_identifier() {
+        let stmt = parse_pg("SELECT t.phone FROM t");
+        let masks = [MaskSpec {
+            span: (1, 10, 1, 15),
+            expr_sql: "'***'".to_string(),
+            alias: None,
+        }];
+        let out = rewrite(&stmt, &masks, None, Dialect::Postgres).expect("rewrite");
+        assert_eq!(out.to_string(), "SELECT '***' FROM t");
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:164:5: replace strip_spans with ()
+    /// 杀 crates/liannu/src/parse/columns.rs:165:9: delete match arm
+    ///   Expr::Identifier(id) in strip_spans
+    /// 杀 crates/liannu/src/parse/columns.rs:171:9: delete match arm
+    ///   Expr::BinaryOp { left, right, .. } in strip_spans
+    /// COL-STRIP 形态 1：替换体 `phone + 1` 在 wrapper `SELECT phone + 1` 里的
+    /// 左操作数恰落回 mask span (1,8,1,13)。strip 缺位 → 替换体残留 mask span →
+    /// 遍历二次命中套娃挂死（超时杀）；正确实现输出干净。
+    #[test]
+    fn strip_clears_binaryop_replacement_spans() {
+        let stmt = parse_pg("SELECT phone FROM t");
+        let masks = [MaskSpec {
+            span: (1, 8, 1, 13),
+            expr_sql: "phone + 1".to_string(),
+            alias: Some("phone".to_string()),
+        }];
+        let out = rewrite(&stmt, &masks, None, Dialect::Postgres).expect("rewrite");
+        assert_eq!(out.to_string(), "SELECT phone + 1 AS phone FROM t");
+        assert_mask_span_absent(&out, (1, 8, 1, 13));
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:175:9: delete match arm
+    ///   Expr::UnaryOp { expr, .. } in strip_spans
+    /// COL-STRIP 形态 2：替换体 `-phone` 的内层 phone 落回 (1,9,1,14)。
+    /// 渲染按 0.64：外层 Minus 套算符开头表达式补空格 → `- -phone`。
+    #[test]
+    fn strip_clears_unaryop_replacement_spans() {
+        let stmt = parse_pg("SELECT -phone FROM t");
+        let masks = [MaskSpec {
+            span: (1, 9, 1, 14),
+            expr_sql: "-phone".to_string(),
+            alias: None,
+        }];
+        let out = rewrite(&stmt, &masks, None, Dialect::Postgres).expect("rewrite");
+        assert_eq!(out.to_string(), "SELECT - -phone FROM t");
+        assert_mask_span_absent(&out, (1, 9, 1, 14));
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:176:9: delete match arm
+    ///   Expr::Nested(expr) in strip_spans
+    /// COL-STRIP 形态 3：替换体 `( phone )`（括号后补空格）使内层 phone 恰落
+    /// (1,10,1,15)——报告原配 `(phone)` 落 (1,9,1,14) 不碰撞（见文件头第 3 条）。
+    #[test]
+    fn strip_clears_nested_replacement_spans() {
+        let stmt = parse_pg("SELECT q(phone) FROM t");
+        let masks = [MaskSpec {
+            span: (1, 10, 1, 15),
+            expr_sql: "( phone )".to_string(),
+            alias: None,
+        }];
+        let out = rewrite(&stmt, &masks, None, Dialect::Postgres).expect("rewrite");
+        assert_eq!(out.to_string(), "SELECT q((phone)) FROM t");
+        assert_mask_span_absent(&out, (1, 10, 1, 15));
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:177:9: delete match arm
+    ///   Expr::Function(func) in strip_spans
+    /// COL-STRIP 形态 4：替换体 `f(phone)` 的内层 phone 落回 (1,10,1,15)。
+    #[test]
+    fn strip_clears_function_replacement_spans() {
+        let stmt = parse_pg("SELECT q(phone) FROM t");
+        let masks = [MaskSpec {
+            span: (1, 10, 1, 15),
+            expr_sql: "f(phone)".to_string(),
+            alias: None,
+        }];
+        let out = rewrite(&stmt, &masks, None, Dialect::Postgres).expect("rewrite");
+        assert_eq!(out.to_string(), "SELECT q(f(phone)) FROM t");
+        assert_mask_span_absent(&out, (1, 10, 1, 15));
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:191:9: delete match arm
+    ///   Expr::IsNull(expr) | Expr::IsNotNull(expr) in strip_spans
+    /// COL-STRIP 形态 5：替换体 `phone IS NULL` 的内层 phone 落回 (1,8,1,13)，
+    /// alias 路径（裸列项整项换 ExprWithAlias）。
+    #[test]
+    fn strip_clears_is_null_replacement_spans() {
+        let stmt = parse_pg("SELECT phone FROM t");
+        let masks = [MaskSpec {
+            span: (1, 8, 1, 13),
+            expr_sql: "phone IS NULL".to_string(),
+            alias: Some("phone".to_string()),
+        }];
+        let out = rewrite(&stmt, &masks, None, Dialect::Postgres).expect("rewrite");
+        assert_eq!(out.to_string(), "SELECT phone IS NULL AS phone FROM t");
+        assert_mask_span_absent(&out, (1, 8, 1, 13));
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:252:17: delete match arm
+    ///   SelectItem::ExprWithAlias { expr, .. } in parse_single_expr
+    /// 别名列文本必须可解析为表达式（arm 删除 → None → rewrite fail-closed）；
+    /// 星号对照仍 None（`_` arm 语义不变）。
+    #[test]
+    fn parse_single_expr_accepts_aliased_expression() {
+        assert!(parse_single_expr("phone p", Dialect::Postgres).is_some());
+        assert!(parse_single_expr("*", Dialect::Postgres).is_none());
+    }
+
+    /// 杀 crates/liannu/src/parse/columns.rs:327:53: replace && with || in
+    ///   ColumnRewriter::pre_visit_select
+    /// bare_hit 的 find 条件必须「有别名 且 span 命中」同时成立：|| 变异下
+    /// other（无别名命中）被带别名的 phone mask 顶替 → 文本变化被杀。
+    #[test]
+    fn bare_hit_requires_both_alias_and_span() {
+        let stmt = parse_pg("SELECT phone, other FROM t");
+        let masks = [
+            MaskSpec {
+                span: (1, 8, 1, 13),
+                expr_sql: "'***'".to_string(),
+                alias: Some("phone".to_string()),
+            },
+            MaskSpec {
+                span: (1, 15, 1, 20),
+                expr_sql: "'###'".to_string(),
+                alias: None,
+            },
+        ];
+        let out = rewrite(&stmt, &masks, None, Dialect::Postgres).expect("rewrite");
+        assert_eq!(out.to_string(), "SELECT '***' AS phone, '###' FROM t");
+    }
+}

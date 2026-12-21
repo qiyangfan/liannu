@@ -90,31 +90,31 @@
 
 ### Requirement: 个人信息只报线索
 
-手机号、身份证号、银行卡号、邮箱出现在文本任意位置时，SHALL 产生 code=SENSITIVE_DATA 的问题项进审核结果：前三者警告，邮箱提示；params SHALL 含类别。SHALL NOT 改变 verdict。
+手机号、身份证号、银行卡号、邮箱出现在文本任意位置时，SHALL 产生内容扫描的问题项进审核结果（手机号 CNT.006、身份证 CNT.007、银行卡 CNT.008、邮箱 CNT.009——命名随 029 勘误对齐仓内 CNT 编号，语义与原 SENSITIVE_DATA 口径一致）：前三者警告，邮箱提示；params SHALL 含 category（类别）与 offset（候选起始字节偏移），SHALL NOT 回显候选值。SHALL NOT 改变 verdict。
 
 #### Scenario: 手机号
 
 - **GIVEN** 输入 `SELECT * FROM users WHERE phone = '13812345678'`
 - **WHEN** 判定并审核
-- **THEN** verdict=PASS；审核结果含 SENSITIVE_DATA，params 的类别为 phone，级别为警告
+- **THEN** verdict=PASS；审核结果含 CNT.006，params 的 category 为 phone，级别为警告
 
 #### Scenario: 身份证号与银行卡号要过校验位
 
 - **GIVEN** 两条输入，分别含 `110101199003077758` 与 `4111111111111112`
 - **WHEN** 审核
-- **THEN** 前者报 SENSITIVE_DATA（类别 id_card）；后者校验位不对，不报
+- **THEN** 前者报 CNT.007（category 为 id_card）；后者校验位不对，不报
 
 #### Scenario: 号段不对的 11 位数字不报
 
 - **GIVEN** 输入含 `12345678901`
 - **WHEN** 审核
-- **THEN** 不产生 SENSITIVE_DATA
+- **THEN** 不产生内容扫描问题项
 
 #### Scenario: 邮箱
 
 - **GIVEN** 输入 `SELECT * FROM users WHERE email = 'a@example.com'`
 - **WHEN** 审核
-- **THEN** 产生 SENSITIVE_DATA，类别为 email，级别为提示
+- **THEN** 产生 CNT.009，category 为 email，级别为提示
 
 ### Requirement: 凭据被拦截
 

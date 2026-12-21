@@ -1,0 +1,22 @@
+{
+  "input": "/Users/solvela/workspace/longzhong/liannu-wt/injection-scope-execution/corpus/cases/real-queries.jsonl",
+  "input_rows": 120,
+  "unique_gold_sql": 120,
+  "input_sql_field": "sql",
+  "input_sha256": "85eef100f8d8f3810b5e7ac854be3d393e6224ea354a7d86903d47ec186e72a9",
+  "liannu_cli_version": "liannu engine 3.0.0\ncontract 2.0.0\nc_abi 2",
+  "liannu_cli_path": "/Users/solvela/workspace/longzhong/liannu/target/debug/liannu",
+  "sqlglot_version": "30.23.0",
+  "sqlglot_python": "/Users/solvela/workspace/longzhong/kongming/apps/api/.venv/bin/python",
+  "catalog_provided": false,
+  "sqlglot_schema_provided": false,
+  "projection_classifications": {
+    "derived_scope_vs_base_source": 1,
+    "projection_count_mismatch": 3,
+    "same_resolved_source": 104,
+    "unknown_no_catalog": 116,
+    "unknown_no_column_source": 48
+  },
+  "result_rows": 120,
+  "result_file": "sqlglot-compare.jsonl"
+}

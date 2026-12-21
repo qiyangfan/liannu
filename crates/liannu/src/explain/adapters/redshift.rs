@@ -173,4 +173,55 @@ mod plan_redshift_tests {
             Some(crate::explain::PlanErrorCode::PlanVersionUnsupported)
         );
     }
+
+    #[test]
+    fn plan_redshift_depth_budget_halves_indent() {
+        // 杀: redshift.rs:41:28 replace - with + in visit_line
+        // 杀: redshift.rs:43:24 replace / with % in visit_line
+        // 2 空格缩进（正确 2/2=1 ≤ 1）必须正常解析：`-`→`+` 放大深度报错、
+        // `/`→`*`（2*2=4）报错；4 空格缩进（正确 4/2=2 > 1）必须 PlanDepthExceeded，
+        // `/`→`%`（4%2=0）则通过。双 payload 一测杀两条。
+        // 实测修正：草稿输入带 `->` 前缀，但 redshift 的 visit_line 不剥 `->`
+        // （算子标签保留箭头、known 匹配失败 → 单行载荷直接全 unknown 报
+        // PlanInputMalformed），故去掉箭头换成裸缩进形态，杀性不变。
+        let shallow = run_with_limits(
+            "  Sort  (cost=0.0..0.1 rows=1 width=8)",
+            crate::explain::PlanLimits::new(64 * 1024, 1, 100),
+        );
+        assert!(shallow.error.is_none(), "{shallow:?}");
+        assert_eq!(shallow.nodes[0].operator, "Sort");
+        let deep = run_with_limits(
+            "    XN Seq Scan on t  (cost=0.00 rows=1)",
+            crate::explain::PlanLimits::new(64 * 1024, 1, 100),
+        );
+        assert_eq!(
+            deep.error.as_ref().map(|e| e.code),
+            Some(crate::explain::PlanErrorCode::PlanDepthExceeded),
+            "{deep:?}"
+        );
+        // 变异（41: + / 43: *）：shallow 报错；变异（43: %）：deep 不报错
+    }
+
+    // —— S10 追加的 helper ——
+
+    fn run_with_limits(
+        payload: &str,
+        limits: crate::explain::PlanLimits,
+    ) -> crate::explain::PlanReport {
+        let input = PlanInput {
+            dialect: "redshift".into(),
+            format_id: "redshift-explain-text".into(),
+            product_version: Some("1.0.12345".into()),
+            source_kind: PlanSourceKind::Estimated,
+            payload: payload.to_string(),
+            sql: None,
+        };
+        explain(
+            &input,
+            &PlanOptions {
+                limits,
+                plan003_ratio_min: None,
+            },
+        )
+    }
 }

@@ -466,4 +466,67 @@ mod plan_mysql_tests {
             Some(crate::explain::PlanErrorCode::PlanVersionUnsupported)
         );
     }
+
+    #[test]
+    fn plan_mysql_unknown_access_type_keeps_walk_node_id() {
+        // 杀: mysql.rs:65:17 delete field node_id from struct PlanNode expression in visit
+        // visit_table 的「访问类型词表之外」臂删 node_id 后落 Default("")。
+        // fulltext 是真实 MySQL access_type 而适配器词表未收——按结构漂移保留为
+        // unknown 节点，节点必须带 walk 的稳定编号 n0（query_block 下的首个子树）。
+        let report = run(
+            "mysql-json-v1",
+            "5.7.40",
+            r#"{"query_block":{"select_id":1,"table":{"table_name":"t","access_type":"fulltext","rows":5}}}"#,
+        );
+        assert!(report.error.is_none(), "{report:?}");
+        let unknown = report
+            .nodes
+            .iter()
+            .find(|n| n.unknown == Some(true))
+            .expect("fulltext 保留为未知节点");
+        assert_eq!(unknown.node_id, "n0", "{report:?}");
+        assert_eq!(unknown.operator, "table");
+        assert_eq!(report.completeness, crate::explain::Completeness::Partial);
+        // 变异（65: delete node_id）：node_id == ""
+    }
+
+    #[test]
+    fn plan_mysql_tree_depth_budget_halves_indent() {
+        // 杀: mysql.rs:184:62 replace / with * in parse_tree_line
+        // TREE 深度 = 缩进空格数 / 2；`/`→`*` 后 2 空格缩进（正确 depth=1）在
+        // max_depth=1 下报 PlanDepthExceeded。现 mysql-tree 测试全是默认限额。
+        let tree = "-> Limit: 10 row(s)  (actual rows=10 loops=1)\n  -> Table scan on t  (cost=1.1 rows=100) (actual time=0.5..1.2 rows=100 loops=1)\n";
+        let report = run_tree_with_limits(tree, crate::explain::PlanLimits::new(64 * 1024, 1, 100));
+        assert!(report.error.is_none(), "{report:?}");
+        let scan = report
+            .nodes
+            .iter()
+            .find(|n| n.operator.starts_with("Table scan"))
+            .expect("scan");
+        assert_eq!(scan.access, Some("full_scan"));
+        // 变异（184: *）：2 空格 ×2 = depth 4 > 1 → PlanDepthExceeded
+    }
+
+    // —— S14 追加的 helper ——
+
+    fn run_tree_with_limits(
+        payload: &str,
+        limits: crate::explain::PlanLimits,
+    ) -> crate::explain::PlanReport {
+        let input = PlanInput {
+            dialect: "mysql".into(),
+            format_id: "mysql-tree".into(),
+            product_version: Some("8.4.0".into()),
+            source_kind: PlanSourceKind::Estimated,
+            payload: payload.to_string(),
+            sql: None,
+        };
+        explain(
+            &input,
+            &PlanOptions {
+                limits,
+                plan003_ratio_min: None,
+            },
+        )
+    }
 }

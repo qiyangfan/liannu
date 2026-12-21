@@ -469,4 +469,157 @@ mod tests {
         assert_eq!(report.verdict, Verdict::Error);
         assert_eq!(report.statement_count, 0);
     }
+
+    /// mapper 语句桩（verdict 派生矩阵用；build 是唯一构造入口，全 pub 字段组装）。
+    fn stmt_with(index: usize, skeletons: &[(&str, Verdict)]) -> MapperStatement {
+        MapperStatement {
+            index,
+            file: 0,
+            id: format!("s{index}"),
+            kind: MapperStatementKind::Select,
+            database_id: None,
+            skeleton_count: skeletons.len(),
+            analyzed: true,
+            skeletons: skeletons
+                .iter()
+                .map(|(reason, verdict)| SkeletonResult {
+                    verdict: *verdict,
+                    reason: (*reason).to_string(),
+                    findings: Vec::new(),
+                })
+                .collect(),
+        }
+    }
+
+    /// 杀 crates/liannu/src/mapper_report.rs:324:60: replace == with != in MapperReport::build
+    /// 杀 crates/liannu/src/mapper_report.rs:327:63: replace == with != in MapperReport::build
+    /// 杀 crates/liannu/src/mapper_report.rs:329:13: replace || with && in MapperReport::build
+    /// 杀 crates/liannu/src/mapper_report.rs:331:63: replace == with != in MapperReport::build
+    /// verdict 派生矩阵（现有用例只测过 Block+Error 混合）：①单 Block → BLOCKED
+    /// （324 翻转误 ERROR）；②纯 Error finding → ERROR（324 亦被杀）；③骨架 Error
+    /// → ERROR 且 reason 取骨架 reason（327 翻转误 PASS）；④骨架 Blocked → BLOCKED
+    /// （329 收窄误 PASS、331 翻转误 PASS）；⑤骨架 Pass → PASS 对照。
+    #[test]
+    fn verdict_matrix_block_error_skeleton_pass() {
+        // ① 单 Block finding。
+        let report = MapperReport::build(
+            Dialect::Mysql,
+            vec![MapperFinding::new(
+                MapperCode::Dollar,
+                0,
+                params(&[("token", "${q}")]),
+            )],
+            vec![],
+            1,
+            vec![],
+        );
+        assert_eq!(report.verdict, Verdict::Blocked);
+        assert!(report
+            .to_canonical_json()
+            .contains(r#""verdict":"BLOCKED""#));
+        // ② 纯 Error finding。
+        let report = MapperReport::build(
+            Dialect::Mysql,
+            vec![MapperFinding::new(
+                MapperCode::EmptyStatement,
+                0,
+                Params::default(),
+            )],
+            vec![],
+            1,
+            vec![],
+        );
+        assert_eq!(report.verdict, Verdict::Error);
+        // ③ 骨架 Error：verdict ERROR 且 reason 用骨架 reason。
+        let report = MapperReport::build(
+            Dialect::Mysql,
+            vec![],
+            vec![stmt_with(0, &[("skeleton error reason", Verdict::Error)])],
+            1,
+            vec![],
+        );
+        assert_eq!(report.verdict, Verdict::Error);
+        assert_eq!(report.reason, "skeleton error reason");
+        // ④ 骨架 Blocked：findings 为空时仅骨架拦截也必须 BLOCKED。
+        let report = MapperReport::build(
+            Dialect::Mysql,
+            vec![],
+            vec![stmt_with(
+                0,
+                &[("skeleton blocked reason", Verdict::Blocked)],
+            )],
+            1,
+            vec![],
+        );
+        assert_eq!(report.verdict, Verdict::Blocked);
+        // ⑤ 骨架 Pass：无问题即 PASS，reason 为空。
+        let report = MapperReport::build(
+            Dialect::Mysql,
+            vec![],
+            vec![stmt_with(0, &[("clean", Verdict::Pass)])],
+            1,
+            vec![],
+        );
+        assert_eq!(report.verdict, Verdict::Pass);
+        assert_eq!(report.reason, "");
+    }
+
+    /// 杀 crates/liannu/src/mapper_report.rs:372:9: replace to_canonical_json -> String with "xyzzy".into()
+    /// 杀 crates/liannu/src/mapper_report.rs:372:9: replace to_canonical_json -> String with String::new()
+    /// 规范序列化：契约版本打头、码与 verdict 用序列化词、同输入逐字节一致
+    /// （to_canonical_json 在本模块零覆盖，mapper_replay 属跨 crate 集成测试，
+    /// 漏抓跑批口径疑未纳入——见文件头第 5 条）。
+    #[test]
+    fn canonical_json_is_stable_and_typed() {
+        let build = || {
+            MapperReport::build(
+                Dialect::Mysql,
+                vec![MapperFinding::new(
+                    MapperCode::Dollar,
+                    0,
+                    params(&[("token", "${q}")]),
+                )],
+                vec![],
+                1,
+                vec![],
+            )
+        };
+        let text = build().to_canonical_json();
+        assert!(text.starts_with(r#"{"contract_version":""#), "{text}");
+        assert!(text.contains(r#""code":"DOLLAR""#), "{text}");
+        assert!(text.contains(r#""verdict":"BLOCKED""#), "{text}");
+        assert_eq!(
+            text,
+            build().to_canonical_json(),
+            "确定性：同输入逐字节一致"
+        );
+    }
+
+    /// 杀 crates/liannu/src/mapper_report.rs:48:9: replace MapperCode::word -> &'static str with "xyzzy"
+    /// 12 个码逐一精确断言 word()（现只在消息断言里间接出现），并断言词表与
+    /// serde 序列化同源（serde_json::to_string == "\"word\""）。
+    #[test]
+    fn mapper_code_words_match_serialization() {
+        for (code, word) in [
+            (MapperCode::Dollar, "DOLLAR"),
+            (MapperCode::IncludeCycle, "INCLUDE_CYCLE"),
+            (MapperCode::IncludeUnresolved, "INCLUDE_UNRESOLVED"),
+            (MapperCode::XmlUnparsable, "XML_UNPARSABLE"),
+            (MapperCode::UnknownElement, "UNKNOWN_ELEMENT"),
+            (MapperCode::EmptyStatement, "EMPTY_STATEMENT"),
+            (MapperCode::NamespaceMissing, "NAMESPACE_MISSING"),
+            (MapperCode::LangUnsupported, "LANG_UNSUPPORTED"),
+            (MapperCode::ParamExprInvalid, "PARAM_EXPR_INVALID"),
+            (MapperCode::OtherwiseDuplicate, "OTHERWISE_DUPLICATE"),
+            (MapperCode::DuplicateId, "DUPLICATE_ID"),
+            (MapperCode::VariantBudgetExceeded, "VARIANT_BUDGET_EXCEEDED"),
+        ] {
+            assert_eq!(code.word(), word, "word 词表");
+            assert_eq!(
+                serde_json::to_string(&code).expect("serialize").as_str(),
+                format!(r#""{word}""#),
+                "{word} 词表与序列化同源"
+            );
+        }
+    }
 }

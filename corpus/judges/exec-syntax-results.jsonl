@@ -1,0 +1,22 @@
+{"id": "exec-duckdb-row-limit", "dialect": "duckdb", "judge": "duckdb", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-duckdb-negative", "dialect": "duckdb", "judge": "duckdb", "date": "2026-12-19", "syntax": "invalid", "expected": "invalid", "status": "match"}
+{"id": "exec-clickhouse-row-limit", "dialect": "clickhouse", "judge": "clickhouse", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-clickhouse-timeout", "dialect": "clickhouse", "judge": "clickhouse", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-clickhouse-negative", "dialect": "clickhouse", "judge": "clickhouse", "date": "2026-12-19", "syntax": "invalid", "expected": "invalid", "status": "match"}
+{"id": "exec-mysql-row-limit", "dialect": "mysql", "judge": "mysql", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-mysql-readonly", "dialect": "mysql", "judge": "mysql", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-mysql-timeout", "dialect": "mysql", "judge": "mysql", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-mysql-negative", "dialect": "mysql", "judge": "mysql", "date": "2026-12-19", "syntax": "invalid", "expected": "invalid", "status": "match"}
+{"id": "exec-mssql-row-limit", "dialect": "mssql", "judge": "mssql", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-mssql-negative", "dialect": "mssql", "judge": "mssql", "date": "2026-12-19", "syntax": "invalid", "expected": "invalid", "status": "match"}
+{"id": "exec-hive-row-limit", "dialect": "hive", "judge": "hive", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-hive-negative", "dialect": "hive", "judge": "hive", "date": "2026-12-19", "syntax": "invalid", "expected": "invalid", "status": "match"}
+{"id": "exec-spark-row-limit", "dialect": "spark", "judge": "spark", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-spark-negative", "dialect": "spark", "judge": "spark", "date": "2026-12-19", "syntax": "invalid", "expected": "invalid", "status": "match"}
+{"id": "exec-bigquery-row-limit", "dialect": "bigquery", "judge": "bigquery", "date": "2026-12-19", "syntax": "valid", "expected": "valid", "status": "match"}
+{"id": "exec-bigquery-negative", "dialect": "bigquery", "judge": "bigquery", "date": "2026-12-19", "syntax": "invalid", "expected": "invalid", "status": "match"}
+{"dialect": "oracle", "judge": null, "date": "2026-12-19", "status": "no-judge", "note": "无官方裁判适配器；语法表登记仍以解析失败拒绝兜底"}
+{"dialect": "snowflake", "judge": null, "date": "2026-12-19", "status": "no-judge", "note": "无官方裁判适配器；语法表登记仍以解析失败拒绝兜底"}
+{"dialect": "redshift", "judge": null, "date": "2026-12-19", "status": "no-judge", "note": "无官方裁判适配器；语法表登记仍以解析失败拒绝兜底"}
+{"dialect": "databricks", "judge": null, "date": "2026-12-19", "status": "no-judge", "note": "无官方裁判适配器；语法表登记仍以解析失败拒绝兜底"}
+{"dialect": "teradata", "judge": null, "date": "2026-12-19", "status": "no-judge", "note": "无官方裁判适配器；语法表登记仍以解析失败拒绝兜底"}

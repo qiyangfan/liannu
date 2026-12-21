@@ -1,0 +1,21 @@
+{
+  "cases": [
+    {
+      "name": "union reserved prefixes across layers",
+      "dialect": "postgres",
+      "sql": "SELECT * FROM tmp_cache",
+      "policy": {
+        "reserved_table_prefixes": ["sys_"]
+      },
+      "overlays": [
+        {
+          "reserved_table_prefixes": ["tmp_"]
+        }
+      ],
+      "expect": {
+        "kind": "blocked",
+        "code": "RESERVED_TABLE"
+      }
+    }
+  ]
+}

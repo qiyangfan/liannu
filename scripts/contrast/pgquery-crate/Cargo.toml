@@ -1,0 +1,17 @@
+[package]
+name = "pgquery-contrast"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# 对照 harness：pg_query 18.1.0 比「一条 PostgreSQL 语句解析一遍」。
+# 独立构建（仓外 target），不进本仓依赖树。
+
+[dependencies]
+pg_query = "18.1.0"
+
+[profile.release]
+debug = false
+
+# 独立 workspace：不进本仓 workspace（对照对象不进依赖树），构建走仓外 target
+[workspace]

@@ -176,7 +176,7 @@ fn guard_filter_parsing_and_exit_codes() {
     };
     let (code, out, _) = run_cmd(command, "");
     assert_eq!(code, 0);
-    assert!(out.contains("\"status\":\"execute\""));
+    assert!(out.contains("\"plan_version\":\"plan/1\""));
     assert!(out.contains("ds_0") && out.contains("ds_1") && out.contains("ds_2"));
     assert!(!out.contains("ds_3"));
     // 拒绝（不可注入）→ 1，输出不含 SQL 文本

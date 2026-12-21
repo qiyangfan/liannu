@@ -202,4 +202,38 @@ mod plan_snowflake_tests {
             Some(crate::explain::PlanErrorCode::PlanInputMalformed)
         );
     }
+
+    #[test]
+    fn plan_snowflake_per_operation_partitions_and_unknown_gate() {
+        // 杀: snowflake.rs:98:13 delete field partitions_total from struct PlanNode expression in parse
+        // 杀: snowflake.rs:99:13 delete field unknown from struct PlanNode expression in parse
+        // 98 删的是 Operations 逐节点的 partitions_total（GlobalStats 的同名字段在
+        // 另一构造里，不受影响）——现测试只有 GlobalStats 级分区，逐节点分区零覆盖。
+        // 99 删 unknown → skip(1).all(|n| n.unknown) 恒 false →「no recognizable
+        // operations」死、完整度恒 Complete，全未知载荷冒充 PASS。
+        let payload = r#"{"GlobalStats":{"partitionsTotal":8,"partitionsAssigned":2},"Operations":[{"id":0,"operation":"TableScan","objects":["DB.SC.T"],"partitionsTotal":16,"partitionsAssigned":4}]}"#;
+        let report = run(payload);
+        let scan = report
+            .nodes
+            .iter()
+            .find(|n| n.operator == "TableScan")
+            .expect("scan");
+        assert_eq!(
+            scan.partitions_total.as_deref(),
+            Some("16"),
+            "逐节点分区总数必须保留: {report:?}"
+        );
+        assert_eq!(scan.partitions_assigned.as_deref(), Some("4"));
+
+        let report = run(
+            r#"{"GlobalStats":{"partitionsTotal":1,"partitionsAssigned":1},"Operations":[{"id":0,"operation":"MysteryBox"}]}"#,
+        );
+        assert_eq!(
+            report.error.as_ref().map(|e| e.code),
+            Some(crate::explain::PlanErrorCode::PlanInputMalformed),
+            "全不认识的操作必须 ERROR: {report:?}"
+        );
+        // 变异（98: delete partitions_total）：TableScan 节点缺该字段
+        // 变异（99: delete unknown）：全未知 → PASS
+    }
 }

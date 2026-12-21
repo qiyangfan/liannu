@@ -222,3 +222,31 @@ pub(crate) fn check(
 
 // 语义模块只依赖结构模型与归属表；StatementModel 的类型别名供签名整洁。
 use crate::model::StatementModel;
+
+// 变异补漏（夜批 2026-12-20）：SemanticSeverity::word 词表此前零直测
+// （消费出口在 interpret.rs 的人读输出）。
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn semantic_severity_words_match_serialized_form() {
+        // 杀 semantic.rs:25:9（SemanticSeverity::word → ""，以及任何与 serde
+        // snake_case 形态的漂移）。与 report.rs word 族同簇：逐变体精确断言 +
+        // 一致性循环。
+        assert_eq!(SemanticSeverity::Error.word(), "error");
+        assert_eq!(SemanticSeverity::Warning.word(), "warning");
+        assert_eq!(SemanticSeverity::Info.word(), "info");
+        for v in [
+            SemanticSeverity::Error,
+            SemanticSeverity::Warning,
+            SemanticSeverity::Info,
+        ] {
+            assert_eq!(
+                serde_json::to_value(v).expect("severity serializes"),
+                serde_json::Value::String(v.word().to_string()),
+                "SemanticSeverity 对外词必须与 snake_case 序列化形态一致"
+            );
+        }
+    }
+}

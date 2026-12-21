@@ -57,8 +57,10 @@ pub fn of(dialect: crate::dialect::Dialect) -> &'static ExecutionSyntax {
     use crate::dialect::Dialect;
     use RowLimitCoexist as C;
     use RowLimitForm as F;
+    // statement_timeout 收裸整数（毫秒）或带引号的带单位串——形如 5000ms 的
+    // 裸写非法（pg_query 现场复核，027 任务 2.1 抓出后修正数据）
     const T_PG: TimeoutSyntax = TimeoutSyntax {
-        statement: "SET LOCAL statement_timeout = {}ms",
+        statement: "SET LOCAL statement_timeout = {}",
         unit: "ms",
     };
     match dialect {

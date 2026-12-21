@@ -1,0 +1,10 @@
+{"id": "single_table", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 2, "rows_view": 2}
+{"id": "single_table_literal", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 1, "rows_view": 1}
+{"id": "join_both_sides", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 1, "rows_view": 1}
+{"id": "left_join_nullable_side", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 4, "rows_view": 4}
+{"id": "full_join_both_sides", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 2, "rows_view": 2}
+{"id": "exists_subquery", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 2, "rows_view": 2}
+{"id": "in_subquery", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 2, "rows_view": 2}
+{"id": "cte_body", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 2, "rows_view": 2}
+{"id": "derived_table", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 2, "rows_view": 2}
+{"id": "set_operation_branches", "dialect": "duckdb", "judge": "duckdb 2.0.1", "date": "2026-12-19", "status": "match", "rows_product": 2, "rows_view": 2}

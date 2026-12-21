@@ -360,3 +360,89 @@ pub fn mask_form(dialect: Dialect, kind: MaskTemplateKind) -> Option<&'static Ma
     };
     table.iter().find(|(k, _)| *k == kind).map(|(_, form)| form)
 }
+
+// 变异补漏（夜批 2026-12-20）：Display / Tier / Evidence 词表与 dialects_json
+// 此前零直测（消费出口在命令行与三语言门面，不在本仓测试里）。
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dialect_display_uses_registered_name() {
+        // 杀 dialect/mod.rs:151:9（Display::fmt → Ok(Default::default())，输出空串）。
+        // Display 是公开 API（错误文案/列表输出用 `{}`），from_name 亦消费 name()。
+        assert_eq!(Dialect::Mysql.to_string(), "mysql");
+        assert_eq!(Dialect::Postgres.to_string(), "postgres");
+        assert_eq!(Dialect::Teradata.to_string(), "teradata");
+        assert_eq!(Dialect::from_name("MYSQL"), Some(Dialect::Mysql));
+    }
+
+    #[test]
+    fn tier_and_evidence_words_match_registry_json() {
+        // 兼杀 dialect/mod.rs:166:9 两个变体（Tier::name → "" / "xyzzy"）与
+        // 182:9（Evidence::name → ""）：直接词断言 + dialects_json 逐行字段断言
+        // （tier/evidence 字段是 name() 的消费出口；JSON 断言兼杀 193:5 两个变体）。
+        assert_eq!(Tier::Certified.name(), "certified");
+        assert_eq!(Tier::Experimental.name(), "experimental");
+        assert_eq!(Evidence::A.name(), "A");
+        assert_eq!(Evidence::B.name(), "B");
+        let parsed: serde_json::Value =
+            serde_json::from_str(&dialects_json()).expect("dialects_json 是规范 JSON");
+        let rows = parsed.as_array().expect("行数组");
+        assert_eq!(rows.len(), Dialect::all().len(), "行数与登记表一致");
+        for (i, d) in Dialect::all().iter().enumerate() {
+            let row = &rows[i];
+            assert_eq!(
+                row["dialect"],
+                serde_json::Value::String(d.name().to_string()),
+                "行序与 Dialect::all() 逐一对应"
+            );
+            assert_eq!(
+                row["tier"],
+                serde_json::Value::String("certified".to_string()),
+                "登记表 14 方言全 certified（002 口径）"
+            );
+            assert_eq!(
+                row["evidence"],
+                serde_json::Value::String(d.evidence().name().to_string()),
+                "evidence 与登记一致且 ∈ {{A,B}}"
+            );
+        }
+    }
+
+    #[test]
+    fn dialects_json_is_canonical_and_complete() {
+        // 杀 dialect/mod.rs:193:5 两个变体（dialects_json → "xyzzy".into() /
+        // String::new()）：解析即炸。三语言入口共用的规范 JSON：行数 14、dialect
+        // 名与 all() 逐一相等、tier/default_enabled/registry_version/
+        // execution_syntax 字段齐全（tier 字面量断言兼杀 166:9）。
+        let parsed: serde_json::Value =
+            serde_json::from_str(&dialects_json()).expect("dialects_json 解析失败");
+        let rows = parsed.as_array().expect("行数组");
+        assert_eq!(rows.len(), Dialect::all().len());
+        for (i, d) in Dialect::all().iter().enumerate() {
+            let row = &rows[i];
+            assert_eq!(
+                row["dialect"],
+                serde_json::Value::String(d.name().to_string())
+            );
+            assert_eq!(
+                row["tier"],
+                serde_json::Value::String("certified".to_string()),
+                "登记表 14 方言全 certified（002 口径；字面量对照，兼杀 Tier::name 变异）"
+            );
+            assert_eq!(row["default_enabled"], serde_json::Value::Bool(true));
+            assert!(
+                !row["registry_version"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .is_empty(),
+                "registry_version 非空"
+            );
+            assert!(
+                row.get("execution_syntax").is_some(),
+                "execution_syntax 字段在"
+            );
+        }
+    }
+}

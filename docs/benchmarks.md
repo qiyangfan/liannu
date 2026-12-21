@@ -64,3 +64,76 @@ RSS 涨幅全部是 macOS malloc Large 区对「超限文档逐编辑全文分�
 预算覆盖的是「防抖 200ms + 计算」，计算占比 0.7%）；内存 = 进程 RSS（macOS `ps -o rss=`），
 每修改都结算 flush 的最重路径。真时钟的 50ms×200 会话与真实编辑器逐条验收
 （009 2.1 最小宿主）在 `editors/vscode/` 装好后人工过一遍（015 任务 7.3）。
+
+## criterion 七组负载与对照对象（028，2026-12-19）
+
+命令（本仓根目录）：
+
+```sh
+# 七组负载（判定 / guard 放行 / 格式化 / 内容扫描 / analyze / 注入产物再判定 / 打印标度）
+cargo bench -p liannu --bench core_workloads
+# 四个对照对象（进程外，与连弩同一负载集与计时口径）
+.venv/bin/python -I scripts/contrast/run_contrast.py --all
+```
+
+口径：criterion（样本 / 置信区间 / 噪声区间），负载 = corpus/cases/real-queries.jsonl
+120 条真实查询 + 模型风格短语句 + 深嵌套（2/4/6/8——判定门内；实测门限嵌套
+wrap≤9 过门、≥10 DEPTH_EXCEEDED，超门测的是 parse_gate 早退不是解析+判定）；对照对象做
+「同一段工作」（sqlglot parse+walk、sqruff fix 一条、sqlformat format 一条、
+pg_query parse 一条），读文件与构造都在计时区间外。环境：Apple Silicon arm64
+（本机），Rust 1.99 release，sqlglot 30.40.0（.venv）、sqruff-lib 0.44.0（CLI）、
+sqlformat 0.5.1（mini-crate 二进制）、pg_query 18.1.0（mini-crate 二进制）。
+
+## 对照数字（2026-12-19，本机实测）
+
+| 对照对象 | 做的段 | 中位数均值 |
+| --- | --- | --- |
+| sqlglot 30.40.0 | 解析成树再走一遍（对应 check 的解析+判定段） | ~184 µs/条 |
+| sqruff-lib 0.44.0 | 一条语句格式化一遍（CLI 含进程开销） | ~34 ms/条 |
+| sqlformat 0.5.1 | 一条语句格式化一遍 | ~20 µs/条 |
+| pg_query 18.1.0 | 一条 PostgreSQL 语句解析一遍 | ~10.5 µs/条 |
+| 连弩 check（同负载，criterion 01-check/real 120 条） | 解析 + 判定 | ~37.4 µs/条（全量集含拦截查询的问题项构建；纯放行子集口径 ~17 µs，与例基准一致） |
+
+对照结论（照实公布，含连弩不占优面）：sqlglot 解析+走树 184 µs vs 连弩全量集
+37.4 µs ≈ 4.9×、vs 纯放行子集 ≈ 10.8×（规格十倍目标在可比分口径上达成）；
+格式化段连弩 56.5 µs vs sqlformat 20 µs——**连弩不占优**（sqlformat 只做格式化
+一段，连弩的打印器功能面更宽），照实登记；analyze 89 µs（含内容扫描与画像）。
+
+## criterion 七组数字（2026-12-19，本机 376 项全量）
+
+| 组 | 负载 | 中位数均值 |
+| --- | --- | --- |
+| 01-check | real 120 + short 5 + nested 4（2/4/6/8） | 34.6 µs（nested 评审轮重测 5.6/9.5/13.8/18.2 µs 单调） |
+| 02-guard | 逐表注入放行（row-rules 策略）×3 | 30.8 µs |
+| 03-format | real 120 | 52.1 µs |
+| 04-content-scan | pii_heavy 3KB | 521.3 µs |
+| 05-analyze | real 120 | 76.3 µs |
+| 06-release-recheck | 注入产物再判定 | 23.1 µs |
+| 07-print-scaling | 100 词 vs 5000 词（打印门 64KiB 内；断言 ≤150× 在 tests/print_scaling.rs） | 95.1 µs vs 4.49 ms ≈ 47×（评审轮重测） |
+
+注：本表全部为 estimates.json 的 median 口径（2026-12-19 评审轮勘误：02/03/05
+三行原记的是 criterion 控制台 typical/slope 值，表头标成中位数是口径错位）；
+对照节里的 ~37.4 µs 为 real-120 的 slope 均值（criterion 控制台口径），两节
+各自标注。回退门禁的比对走 estimates.json（机器可读），不走日志解析。
+
+## 回退门禁（028 任务 3.1）
+
+```sh
+cargo bench -p liannu --bench core_workloads -- --save-baseline good
+# 改动后：
+cargo bench -p liannu --bench core_workloads -- --save-baseline candidate
+.venv/bin/python -I scripts/bench_regression.py good candidate
+```
+
+退化 > 20% 且 criterion 噪声区间不相交即失败；本地可跑、不进 CI（公开运行器
+噪声不可控，与 005-2.4 打印代价基准同口径）。人为注入退化的验证口径：把
+candidate 的 estimates.json 的 median 与置信区间整体放大 3 倍再比对，脚本
+必须红（2026-12-19 评审轮修复脚本多层目录装载后实测：注入红 exit 1、还原
+后绿 exit 0；1.3 倍在本机噪声水平 CI 相交不可红——门禁口径本身是「超 20%
+且区间不相交才红」）。
+
+## 打印代价线性（005-2.4）
+
+断言面：tests/print_scaling.rs（100 词 vs 5000 词打印耗时 ≤150 倍——一万词
+≈89KB 超打印门 64KiB 会 O(1) 早退测不到打印，5000 词 ≈44KB 是门内等价量级，
+实测 47×）；统计面：benches/core_workloads.rs 的 07-print-scaling 组。

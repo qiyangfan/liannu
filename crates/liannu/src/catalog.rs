@@ -992,4 +992,107 @@ mod tests {
         let merged = catalog.merge(other);
         assert_eq!(merged.schemas[0].tables.len(), 2);
     }
+
+    // ── 变异测试补漏（夜批 2026-12-20）──────────────────────────────
+    // 以下三条覆盖 Table::column/Schema::table 直查、DDL 列选项与类型变体
+    // 映射、表级 PK 与 DROP 完整性降级。删臂类变异落到 `_ =>` 兜底（Display
+    // 小写）时纯形态（TEXT/DATE/BOOLEAN/裸 TIMESTAMP）与兜底逐字节同——
+    // 每个类型都带变体参数，让「臂文本」与「Display 小写」必然分歧。
+
+    #[test]
+    fn table_and_schema_lookup_by_exact_name() {
+        let table = Table {
+            name: "orders".to_string(),
+            complete: true,
+            tags: Vec::new(),
+            primary_key: None,
+            foreign_keys: Vec::new(),
+            columns: vec![Column {
+                name: "id".to_string(),
+                r#type: Some("integer".to_string()),
+                nullable: false,
+                tags: Vec::new(),
+                comment: None,
+            }],
+            comment: None,
+            indexes: Vec::new(),
+            indexes_complete: false,
+        };
+        let found = table.column("id").expect("column lookup should hit");
+        assert_eq!(found.name, "id");
+        assert!(table.column("missing").is_none());
+
+        let schema = Schema {
+            name: "public".to_string(),
+            complete: true,
+            tables: vec![table],
+        };
+        assert_eq!(
+            schema
+                .table("orders")
+                .expect("table lookup should hit")
+                .name,
+            "orders"
+        );
+        assert!(schema.table("missing").is_none());
+    }
+
+    #[test]
+    fn ddl_column_options_and_type_variants_map_to_catalog() {
+        let catalog = build_from_ddl(
+            "CREATE TABLE t (pid INT PRIMARY KEY, note VARCHAR(10) NOT NULL COMMENT '备注', \
+             price DECIMAL(10,2), fee FLOAT, seen TIMESTAMP(6), big BIGINT(20))",
+            "mysql",
+        )
+        .expect("mysql catalog built");
+        let table = &catalog.schemas[0].tables[0];
+        assert_eq!(table.name, "t");
+        assert_eq!(table.columns.len(), 6);
+        let col = |name: &str| {
+            table
+                .columns
+                .iter()
+                .find(|c| c.name == name)
+                .unwrap_or_else(|| panic!("column {name} missing"))
+        };
+        // 行内 PRIMARY KEY：同时给 primary_key 与 nullable=false
+        let pid = col("pid");
+        assert_eq!(pid.r#type.as_deref(), Some("integer"));
+        assert!(!pid.nullable);
+        assert_eq!(table.primary_key, Some(vec!["pid".to_string()]));
+        // NOT NULL 与 COMMENT
+        let note = col("note");
+        assert_eq!(note.r#type.as_deref(), Some("varchar(10)"));
+        assert!(!note.nullable);
+        assert_eq!(note.comment.as_deref(), Some("备注"));
+        assert_eq!(col("price").r#type.as_deref(), Some("numeric"));
+        assert_eq!(col("fee").r#type.as_deref(), Some("real"));
+        assert_eq!(col("seen").r#type.as_deref(), Some("timestamp"));
+        assert_eq!(col("big").r#type.as_deref(), Some("bigint"));
+
+        // 带长度单位的字符类型：VARCHAR(20 CHARACTERS) 必须落内臂出
+        // "varchar(20)"，兜底小写 Display 会给 "varchar(20 characters)"
+        let pg = build_from_ddl("CREATE TABLE t (name VARCHAR(20 CHARACTERS))", "postgres")
+            .expect("postgres catalog built");
+        let col_pg = &pg.schemas[0].tables[0].columns[0];
+        assert_eq!(col_pg.name, "name");
+        assert_eq!(col_pg.r#type.as_deref(), Some("varchar(20)"));
+    }
+
+    #[test]
+    fn ddl_table_level_pk_and_drop_degrade_completeness() {
+        let catalog = build_from_ddl(
+            "CREATE TABLE t (id INT, code INT, PRIMARY KEY (id))",
+            "mysql",
+        )
+        .expect("catalog built");
+        let table = &catalog.schemas[0].tables[0];
+        assert_eq!(table.primary_key, Some(vec!["id".to_string()]));
+
+        // DROP TABLE 未建模 → 同表完整性降级，不得仍标完整
+        let catalog = build_from_ddl("CREATE TABLE t (id INT); DROP TABLE t;", "mysql")
+            .expect("catalog built");
+        let table = &catalog.schemas[0].tables[0];
+        assert!(!table.indexes_complete);
+    }
 }

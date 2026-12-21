@@ -86,6 +86,32 @@ fn level_overrides_apply() {
 }
 
 #[test]
+fn hidden_char_offset_counts_bytes_not_chars() {
+    // 变异测试补漏（027 任务 1.2）：byte_offset += len_utf8——多字节字符在
+    // 隐藏字符之前时，offset 必须按字节计（把 += 改成 *= 会得 0 或漂移）。
+    let e = engine();
+    let p = policy();
+    // 三条三字节汉字在 U+200B 之前：offset = 9 字节（不含引号内的形态差异）
+    let sql = "SELECT '中中中\u{200B}b' FROM t";
+    let analysis = e.analyze(sql, &p, None);
+    let finding = analysis
+        .advisory
+        .advisories
+        .iter()
+        .find(|a| a.rule == "CNT.001")
+        .expect("hidden character detected");
+    let offset = finding
+        .params
+        .get("offset")
+        .and_then(|v| match v {
+            liannu::ParamValue::Int(n) => Some(*n),
+            _ => None,
+        })
+        .expect("offset param");
+    assert_eq!(offset, "SELECT '".len() as i64 + 9, "多字节按字节计偏移");
+}
+
+#[test]
 fn content_scan_detects_hidden_characters_and_credentials() {
     let e = engine();
     let p = policy();

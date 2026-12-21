@@ -2912,6 +2912,12 @@ mod tests {
                 "INSERT INTO t (a) VALUES (1) ON CONFLICT DO NOTHING",
             ),
             (Dialect::Mysql, "REPLACE INTO t (a) VALUES (1)"),
+            // 杀 adapt.rs:839:9（write_audit 缺 Statement::Merge 臂）：缺臂后
+            // MERGE 根的 upsert_form 为 None，PERF.028 对 MERGE 失明
+            (
+                Dialect::Postgres,
+                "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a",
+            ),
         ] {
             let report = analyze_sql(dialect, sql);
             assert!(
@@ -3316,5 +3322,421 @@ mod tests {
                 "{id} 默认级别不得高于 Warning"
             );
         }
+    }
+
+    // ── 变异测试补漏（夜批 2026-12-20）───────────────────────────────
+    // B 类等价变异（793:13 / 794:13 from_items 防御守卫、1937:29 canonical
+    // 非空防御守卫）登记于 docs/mutation-baseline.md，不写测试。
+
+    /// PERF.033 唯一性证明专用目录：orders 主键 id；created 非空且带非唯一
+    /// 索引；customer_id 唯一索引（可空性由参数切换，构造两态 fixture）。
+    fn orders_unique_catalog(customer_id_nullable: bool) -> Catalog {
+        catalog_from(&format!(
+            r#"{{
+                "version": 1,
+                "default_schema": "public",
+                "schemas": [{{
+                    "name": "public",
+                    "complete": true,
+                    "tables": [{{
+                        "name": "orders",
+                        "complete": true,
+                        "primary_key": ["id"],
+                        "columns": [
+                            {{"name": "id", "type": "integer", "nullable": false}},
+                            {{"name": "customer_id", "type": "integer", "nullable": {customer_id_nullable}}},
+                            {{"name": "created", "type": "timestamp", "nullable": false}}
+                        ],
+                        "indexes_complete": true,
+                        "indexes": [
+                            {{"name": "orders_pk", "unique": true,
+                             "key_parts": [{{"kind": "column", "name": "id"}}]}},
+                            {{"name": "orders_created_idx", "unique": false,
+                             "key_parts": [{{"kind": "column", "name": "created"}}]}},
+                            {{"name": "orders_customer_idx", "unique": true,
+                             "key_parts": [{{"kind": "column", "name": "customer_id"}}]}}
+                        ]
+                    }}]
+                }}]
+            }}"#
+        ))
+    }
+
+    /// type_family bool 臂专用目录：同一张表同时给 "bool" 与 "boolean" 两种
+    /// 类型拼写，整臂删除与任一拼写相关的变异都杀得死。
+    fn boolean_family_catalog() -> Catalog {
+        catalog_from(
+            r#"{
+                "version": 1,
+                "default_schema": "public",
+                "schemas": [{
+                    "name": "public",
+                    "complete": true,
+                    "tables": [{
+                        "name": "tf",
+                        "complete": true,
+                        "columns": [
+                            {"name": "id", "type": "integer", "nullable": false},
+                            {"name": "flag_b", "type": "bool", "nullable": false},
+                            {"name": "flag_bool", "type": "boolean", "nullable": false}
+                        ]
+                    }]
+                }]
+            }"#,
+        )
+    }
+
+    /// skip_once 场景目录：ghost 表不在目录（columns_complete 原因）；
+    /// orders/users 声明完整但不带 indexes_complete（缺省假 → indexes_complete
+    /// 原因在同一次分析里多次触发、只许登记一次）。
+    fn ghost_join_catalog() -> Catalog {
+        catalog_from(
+            r#"{
+                "version": 1,
+                "default_schema": "public",
+                "schemas": [{
+                    "name": "public",
+                    "complete": true,
+                    "tables": [
+                        {"name": "orders", "complete": true, "columns": [
+                            {"name": "id", "type": "integer", "nullable": false},
+                            {"name": "customer_id", "type": "integer"}
+                        ]},
+                        {"name": "users", "complete": true, "columns": [
+                            {"name": "id", "type": "integer", "nullable": false}
+                        ]}
+                    ]
+                }]
+            }"#,
+        )
+    }
+
+    /// rule_023 去重场景目录：orders 两条外键（customer_id/region_id）都没有
+    /// 前导索引；users/regions 主键在 id（连接另一侧有前导索引，不计入）。
+    fn double_fk_catalog() -> Catalog {
+        catalog_from(
+            r#"{
+                "version": 1,
+                "default_schema": "public",
+                "schemas": [{
+                    "name": "public",
+                    "complete": true,
+                    "tables": [
+                        {
+                            "name": "orders",
+                            "complete": true,
+                            "primary_key": ["id"],
+                            "columns": [
+                                {"name": "id", "type": "integer", "nullable": false},
+                                {"name": "customer_id", "type": "integer"},
+                                {"name": "region_id", "type": "integer"}
+                            ],
+                            "indexes_complete": true,
+                            "indexes": [
+                                {"name": "orders_pk", "unique": true,
+                                 "key_parts": [{"kind": "column", "name": "id"}]}
+                            ],
+                            "foreign_keys": [
+                                {"columns": ["customer_id"], "ref_table": "users", "ref_columns": ["id"]},
+                                {"columns": ["region_id"], "ref_table": "regions", "ref_columns": ["id"]}
+                            ]
+                        },
+                        {
+                            "name": "users",
+                            "complete": true,
+                            "primary_key": ["id"],
+                            "columns": [{"name": "id", "type": "integer", "nullable": false}],
+                            "indexes_complete": true,
+                            "indexes": [
+                                {"name": "users_pk", "unique": true,
+                                 "key_parts": [{"kind": "column", "name": "id"}]}
+                            ]
+                        },
+                        {
+                            "name": "regions",
+                            "complete": true,
+                            "primary_key": ["id"],
+                            "columns": [{"name": "id", "type": "integer", "nullable": false}],
+                            "indexes_complete": true,
+                            "indexes": [
+                                {"name": "regions_pk", "unique": true,
+                                 "key_parts": [{"kind": "column", "name": "id"}]}
+                            ]
+                        }
+                    ]
+                }]
+            }"#,
+        )
+    }
+
+    /// 杀 16 条 provable_comparison 变异体：现有 perf_026 只断言命中数 ≥1，
+    /// 方向翻转型变异（==→!= 等）命中数不变故存活；本测试逐条断言
+    /// params.value 的 always_true / always_false 方向（每个算子一真一假两极）。
+    #[test]
+    fn perf_026_comparison_operator_truth_matrix() {
+        let truth = [
+            // 整数算子：每个算子一真一假两极
+            ("SELECT id FROM t WHERE 1 < 2", "always_true"),
+            ("SELECT id FROM t WHERE 2 < 1", "always_false"),
+            ("SELECT id FROM t WHERE 2 > 1", "always_true"),
+            ("SELECT id FROM t WHERE 1 > 1", "always_false"),
+            ("SELECT id FROM t WHERE 1 <= 1", "always_true"),
+            ("SELECT id FROM t WHERE 2 <= 1", "always_false"),
+            ("SELECT id FROM t WHERE 1 >= 1", "always_true"),
+            ("SELECT id FROM t WHERE 2 >= 3", "always_false"),
+            ("SELECT id FROM t WHERE 1 <> 2", "always_true"),
+            ("SELECT id FROM t WHERE 1 <> 1", "always_false"),
+            ("SELECT id FROM t WHERE 1 = 1", "always_true"),
+            ("SELECT id FROM t WHERE 1 = 2", "always_false"),
+            // 字符串：只有 = 与 <>
+            ("SELECT id FROM t WHERE 'a' = 'a'", "always_true"),
+            ("SELECT id FROM t WHERE 'a' = 'b'", "always_false"),
+            ("SELECT id FROM t WHERE 'a' <> 'b'", "always_true"),
+            ("SELECT id FROM t WHERE 'a' <> 'a'", "always_false"),
+            // 布尔：只有 = 与 <>
+            ("SELECT id FROM t WHERE TRUE = TRUE", "always_true"),
+            ("SELECT id FROM t WHERE TRUE = FALSE", "always_false"),
+            ("SELECT id FROM t WHERE TRUE <> FALSE", "always_true"),
+            ("SELECT id FROM t WHERE TRUE <> TRUE", "always_false"),
+        ];
+        for (sql, expected) in truth {
+            let report = analyze_sql(Dialect::Postgres, sql);
+            let advisory = report
+                .advisories
+                .iter()
+                .find(|a| a.rule == "PERF.026")
+                .unwrap_or_else(|| panic!("{sql} 未命中 PERF.026（实际 {:?}）", codes_of(&report)));
+            assert_eq!(
+                advisory.params.get("value").and_then(|v| v.as_str()),
+                Some(expected),
+                "{sql} 方向断言失败"
+            );
+        }
+    }
+
+    /// 杀 3 条 proven_unique 变异体：① 1785:12 删 `!`（非唯一索引被误证唯一）；
+    /// ② 1803:38 guard→true（非空列被判可空 → 证明失效误报）；③ 1803:38
+    /// guard→false（可空列被判非空 → 误证唯一不报）。
+    #[test]
+    fn perf_033_proven_unique_index_matrix() {
+        // ① 非唯一索引不构成唯一证明
+        let catalog = orders_unique_catalog(true);
+        let report = analyze_opts(
+            Dialect::Postgres,
+            "SELECT id FROM orders ORDER BY created LIMIT 10",
+            Some(&catalog),
+            &AdvisoryOptions::default(),
+        )
+        .advisory;
+        assert!(
+            count_rule(&report, "PERF.033") >= 1,
+            "非唯一索引排序键应报 PERF.033（实际 {:?}）",
+            codes_of(&report)
+        );
+
+        // ② 全列非空的唯一索引覆盖排序键 → 可证明唯一，放行
+        let catalog = orders_unique_catalog(false);
+        let report = analyze_opts(
+            Dialect::Postgres,
+            "SELECT id FROM orders ORDER BY customer_id LIMIT 10",
+            Some(&catalog),
+            &AdvisoryOptions::default(),
+        )
+        .advisory;
+        assert_eq!(
+            count_rule(&report, "PERF.033"),
+            0,
+            "非空唯一索引应证明唯一（实际 {:?}）",
+            codes_of(&report)
+        );
+
+        // ③ 可空列的唯一索引证明不了唯一 → 报
+        let catalog = orders_unique_catalog(true);
+        let report = analyze_opts(
+            Dialect::Postgres,
+            "SELECT id FROM orders ORDER BY customer_id LIMIT 10",
+            Some(&catalog),
+            &AdvisoryOptions::default(),
+        )
+        .advisory;
+        assert!(
+            count_rule(&report, "PERF.033") >= 1,
+            "可空唯一索引证明不了唯一（实际 {:?}）",
+            codes_of(&report)
+        );
+    }
+
+    /// 杀 131:46 skip_once 去重 `==`→`!=`：同一次分析里同一规则同一原因恰登记
+    /// 一次；不同原因各自登记。
+    #[test]
+    fn perf_023_skip_once_lists_each_missing_reason_once() {
+        let catalog = ghost_join_catalog();
+        let report = analyze_opts(
+            Dialect::Postgres,
+            "SELECT * FROM ghost g JOIN orders o ON g.id = o.id JOIN users u ON u.id = o.id",
+            Some(&catalog),
+            &AdvisoryOptions::default(),
+        )
+        .advisory;
+        let p23: Vec<_> = report
+            .skipped_rules
+            .iter()
+            .filter(|s| s.rule == "PERF.023")
+            .collect();
+        assert_eq!(
+            p23.len(),
+            2,
+            "PERF.023 的 skipped 恰两条（实际 {:?}）",
+            report.skipped_rules
+        );
+        assert_eq!(
+            p23.iter().filter(|s| s.missing == MISSING_COLUMNS).count(),
+            1,
+            "columns_complete 原因恰一次"
+        );
+        assert_eq!(
+            p23.iter().filter(|s| s.missing == MISSING_INDEXES).count(),
+            1,
+            "indexes_complete 原因恰一次（重复即 skip_once 去重失效）"
+        );
+    }
+
+    /// 杀 508:13 字面量在左臂删除：`WHERE 5 = name` 归不了列 → 不报 PERF.008；
+    /// 现有 perf_008 全是列在左。同族放行对照：`5 = id` 不报。
+    #[test]
+    fn perf_008_literal_on_left_side_hits_too() {
+        let catalog = perf_catalog();
+        for sql in [
+            "SELECT * FROM t WHERE 5 = name",
+            "SELECT * FROM t WHERE 'x' = id",
+        ] {
+            let report = analyze_opts(
+                Dialect::Postgres,
+                sql,
+                Some(&catalog),
+                &AdvisoryOptions::default(),
+            )
+            .advisory;
+            assert!(
+                count_rule(&report, "PERF.008") >= 1,
+                "{sql}（实际 {:?}）",
+                codes_of(&report)
+            );
+        }
+        let report = analyze_opts(
+            Dialect::Postgres,
+            "SELECT * FROM t WHERE 5 = id",
+            Some(&catalog),
+            &AdvisoryOptions::default(),
+        )
+        .advisory;
+        assert_eq!(count_rule(&report, "PERF.008"), 0, "同族不报");
+    }
+
+    /// 杀 224:9 type_family bool 臂删除：现有 perf_008 用 `price = TRUE`（bool
+    /// 字面量对 numeric 列），不经过该臂。两种类型拼写都覆盖；`= TRUE` 同族放行。
+    #[test]
+    fn perf_008_boolean_column_family_branch() {
+        let catalog = boolean_family_catalog();
+        for sql in [
+            "SELECT * FROM tf WHERE flag_b = 1",
+            "SELECT * FROM tf WHERE flag_bool = 1",
+        ] {
+            let report = analyze_opts(
+                Dialect::Postgres,
+                sql,
+                Some(&catalog),
+                &AdvisoryOptions::default(),
+            )
+            .advisory;
+            assert!(
+                count_rule(&report, "PERF.008") >= 1,
+                "{sql} 应判类型族不匹配（实际 {:?}）",
+                codes_of(&report)
+            );
+        }
+        for sql in [
+            "SELECT * FROM tf WHERE flag_b = TRUE",
+            "SELECT * FROM tf WHERE flag_bool = TRUE",
+        ] {
+            let report = analyze_opts(
+                Dialect::Postgres,
+                sql,
+                Some(&catalog),
+                &AdvisoryOptions::default(),
+            )
+            .advisory;
+            assert_eq!(count_rule(&report, "PERF.008"), 0, "{sql} 同族不报");
+        }
+    }
+
+    /// 杀 795:13 `|| shape.group_by` → `&&`：GROUP BY 门户失效，DISTINCT +
+    /// GROUP BY 进入单表唯一键推断 → 误报 PERF.016。
+    #[test]
+    fn perf_016_distinct_with_group_by_never_inferred() {
+        let catalog = perf_catalog();
+        let report = analyze_opts(
+            Dialect::Postgres,
+            "SELECT DISTINCT id FROM orders GROUP BY id",
+            Some(&catalog),
+            &AdvisoryOptions::default(),
+        )
+        .advisory;
+        assert_eq!(
+            count_rule(&report, "PERF.016"),
+            0,
+            "GROUP BY 不得参与单表唯一性推断（实际 {:?}）",
+            codes_of(&report)
+        );
+    }
+
+    /// 杀 877:17 星号臂删除：`DISTINCT *, id` 的星号不进投影集合 → 只剩 id
+    /// 覆盖主键 → 误报。注意 `SELECT DISTINCT *` 杀不死它（空投影 covers_pk
+    /// 恒假与正确行为同向）。
+    #[test]
+    fn perf_016_wildcard_projection_blocks_inference() {
+        let catalog = perf_catalog();
+        let report = analyze_opts(
+            Dialect::Postgres,
+            "SELECT DISTINCT *, id FROM orders",
+            Some(&catalog),
+            &AdvisoryOptions::default(),
+        )
+        .advisory;
+        assert_eq!(
+            count_rule(&report, "PERF.016"),
+            0,
+            "星号在场看不出列集合，不得推断（实际 {:?}）",
+            codes_of(&report)
+        );
+    }
+
+    /// 杀（待单点验证）1299:31 FK 分支去重 `&&`→`||`：两条无前导索引外键各报
+    /// 一次共 2 条；同列以连接列身份报过后，外键身份不重复报。若该变异体在本
+    /// 测试下存活（FK 分支与连接分支共享 resolve_table/leading_index_on 门，
+    /// `||` 只会多跳过已报过的键），改判 B 等价登记，不硬凑场景。
+    #[test]
+    fn perf_023_fk_and_join_identity_reported_once() {
+        let catalog = double_fk_catalog();
+        let report = analyze_opts(
+            Dialect::Postgres,
+            "SELECT * FROM orders o JOIN users u ON o.customer_id = u.id \
+             JOIN regions r ON o.region_id = r.id",
+            Some(&catalog),
+            &AdvisoryOptions::default(),
+        )
+        .advisory;
+        assert_eq!(
+            count_rule(&report, "PERF.023"),
+            2,
+            "两条无前导索引外键各报一次（实际 {:?}）",
+            codes_of(&report)
+        );
+        let fk_dupes = report
+            .advisories
+            .iter()
+            .filter(|a| a.rule == "PERF.023" && a.message.contains("Foreign key column"))
+            .count();
+        assert_eq!(fk_dupes, 0, "外键身份不得与连接列身份重复报");
     }
 }

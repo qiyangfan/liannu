@@ -1,0 +1,17 @@
+[package]
+name = "sqlformat-contrast"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# 对照对象 mini-crate（028 任务 2.1）：sqlformat 0.5.1 比「一条语句格式化一遍」。
+# 独立构建（仓外 target），不进本仓依赖树（machete / deny / mcp_gates 面不受扰动）。
+
+[dependencies]
+sqlformat = "0.5.1"
+
+[profile.release]
+debug = false
+
+# 独立 workspace：不进本仓 workspace（对照对象不进依赖树），构建走仓外 target
+[workspace]

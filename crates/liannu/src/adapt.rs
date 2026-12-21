@@ -348,6 +348,43 @@ impl<'a> ModelBuilder<'a> {
         })
     }
 
+    /// 集合体位置的 TABLE 简写补记基表引用：沿体树递归（集合运算叶子里的
+    /// 简写不构成独立 Query 节点，pre_visit_query 的钩子看不到）。Select/
+    /// Query 分支的表由 TableFactor 钩子与递归 pre_visit_query 各自管，
+    /// 这里不重复。CTE 名分类要查 pending 队列——宿主 WITH 的别名在其定义体
+    /// 的 pre_visit_query 才进 self.ctes，本补记发生在那之前。
+    fn record_body_tables(&mut self, body: &SetExpr) {
+        match body {
+            SetExpr::Table(table) => {
+                if let Some(name) = &table.table_name {
+                    let mut parts = Vec::new();
+                    if let Some(schema) = &table.schema_name {
+                        parts.push(sqlparser::ast::ObjectNamePart::Identifier(schema.clone()));
+                    }
+                    parts.push(sqlparser::ast::ObjectNamePart::Identifier(name.clone()));
+                    let mut r = table_ref_of(&sqlparser::ast::ObjectName(parts));
+                    if r.schema.is_none() && self.is_shorthand_cte_name(&r.name) {
+                        r.kind = TableKind::Cte;
+                    }
+                    self.tables.push(r);
+                }
+            }
+            SetExpr::SetOperation { left, right, .. } => {
+                self.record_body_tables(left);
+                self.record_body_tables(right);
+            }
+            _ => {}
+        }
+    }
+
+    /// CTE 名判定（简写补记口径）：已消费的定义体别名 + 尚未消费的宿主 WITH
+    /// 别名（pending 队列），与 TableFactor 钩子处的 is_cte_name 在产物侧
+    /// 对齐。
+    fn is_shorthand_cte_name(&self, ident: &Ident) -> bool {
+        let same = |c: &Ident| c.text == ident.text && c.quoted == ident.quoted;
+        self.ctes.iter().any(same) || self.pending_cte_bodies.iter().any(|(_, a)| same(a))
+    }
+
     /// 集合运算分支里的写节点：分支不走 pre_visit_query（只有 Query 才走），
     /// 在语句级显式补一遍。这是容器展开，不是下钻：分支里的 Query 仍由遍历器照常
     /// 走到，写体内部的语句还会经 `visit` 全树覆盖。
@@ -430,6 +467,11 @@ impl Visitor for ModelBuilder<'_> {
                 LockType::Share => LockStrength::Share,
             })
             .collect();
+        // 集合体位置的 TABLE 简写不是 TableFactor，遍历器的表钩子看不到——
+        // 在查询块登记处补记基表引用（026 评审：逐表注入把简写包装成真
+        // FROM 因子，模型漏记会让 same_tables 把产物判成表集合变化）。
+        // 沿体树递归收集合运算叶子：联合分支的简写不构成独立 Query 节点。
+        self.record_body_tables(&query.body);
         self.query_depth += 1;
         // 查询块级审核事实：排序/分页/集合运算/规范文本（017 D2）
         let (dedup_set_op, set_op) = match &*query.body {
@@ -1927,4 +1969,790 @@ mod tests {
             assert_eq!(correlated, expect_correlated, "{sql}");
         }
     }
+}
+
+#[cfg(test)]
+mod adapt_mutant_tests {
+    use super::*;
+    use crate::dialect::Dialect;
+    use crate::model::{ColumnSide, LiteralValue, Operand, OrderItem, PredicateForm, WindowUse};
+    use sqlparser::parser::Parser;
+
+    /// 现有测试解析样板的收拢（方言 → 结构模型）。
+    fn model_of(dialect: Dialect, sql: &str) -> StatementModel {
+        let stmt = Parser::parse_sql(crate::parse::parser_for(dialect), sql)
+            .expect("parses")
+            .into_iter()
+            .next()
+            .expect("one statement");
+        build_model(&stmt, dialect.pack())
+    }
+
+    fn side(qualifier: &str, name: &str) -> ColumnSide {
+        ColumnSide {
+            qualifier: Some(qualifier.to_string()),
+            name: name.to_string(),
+        }
+    }
+
+    fn bare(name: &str) -> ColumnSide {
+        ColumnSide {
+            qualifier: None,
+            name: name.to_string(),
+        }
+    }
+
+    // ── MERGE → upsert_form ────────────────────────────────────────────────
+
+    #[test]
+    fn merge_root_sets_upsert_form() {
+        // 杀 crates/liannu/src/adapt.rs:839:9: delete match arm Statement::Merge{..}
+        // in write_audit（adapt.txt #6；TRIAGE A-1）。臂删除后 upsert_form 落空，
+        // PERF.028 对整类 MERGE 失明；此处模型级断言直杀，perf_028 的集成侧
+        // 补 case 见本文件末尾 perf.rs 草稿（双保险）。
+        // MERGE 语法为 corpus/adversarial.jsonl adv_024 同款（postgres 已证可解析）。
+        let model = model_of(
+            Dialect::Postgres,
+            "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a",
+        );
+        assert_eq!(model.kind, StmtKind::Merge, "{model:?}");
+        assert_eq!(model.audit.upsert_form, Some("merge"), "{model:?}");
+    }
+
+    // ── equijoin：AND 扁平化簇 ─────────────────────────────────────────────
+
+    #[test]
+    fn equijoin_and_chain_flattened() {
+        // 杀 crates/liannu/src/adapt.rs:1695:47: replace match guard
+        // `*op == BinaryOperator::And` with false in collect_equijoin_pairs
+        // （adapt.txt #45；TRIAGE A-2）。guard 恒假后 AND 链不再摊平，多条件 ON
+        // 的等值对整体清零，喂 profile.equijoin_pairs 与三条 perf 规则。
+        let model = model_of(
+            Dialect::Postgres,
+            "SELECT * FROM a JOIN b ON a.id = b.id AND a.k = b.k",
+        );
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.joins[0].equijoin,
+            vec![
+                (side("a", "id"), side("b", "id")),
+                (side("a", "k"), side("b", "k")),
+            ],
+            "{:?}",
+            shape.joins[0]
+        );
+    }
+
+    #[test]
+    fn equijoin_nested_on_descends() {
+        // 杀 crates/liannu/src/adapt.rs:1708:9: delete match arm Expr::Nested(expr)
+        // in collect_equijoin_pairs（adapt.txt #44；TRIAGE A-2 同簇）。
+        // 臂删除后括号包裹的 ON 等值落入 `_ => {}`，收集为空。
+        // 注：TRIAGE 草案把此 case 写成断言 is_empty()，方向反了——正确行为是
+        // Nested 下降后仍收集到 1 对，断言 len==1 才杀本变异（is_empty 断言在
+        // 变异下同样成立，杀不了）。
+        let model = model_of(Dialect::Postgres, "SELECT * FROM a JOIN b ON (a.id = b.id)");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.joins[0].equijoin,
+            vec![(side("a", "id"), side("b", "id"))],
+            "{:?}",
+            shape.joins[0]
+        );
+    }
+
+    #[test]
+    fn equijoin_unqualified_sides_kept() {
+        // 杀 crates/liannu/src/adapt.rs:1715:9: delete match arm Expr::Identifier(id)
+        // in column_side_of（adapt.txt #46；TRIAGE A-2 同簇）。
+        // 裸列等值（qualifier None）必须记成一对；臂删除后两侧皆 None → 无对。
+        // 注：TRIAGE 草案写 is_empty()，同上方向反了——正确行为恰是有一对
+        // （qualifier 均为 None），断言精确形态才杀。
+        let model = model_of(Dialect::Postgres, "SELECT * FROM a JOIN b ON a_id = b_id");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.joins[0].equijoin,
+            vec![(bare("a_id"), bare("b_id"))],
+            "{:?}",
+            shape.joins[0]
+        );
+    }
+
+    #[test]
+    fn equijoin_three_part_sides_rejected() {
+        // 杀 crates/liannu/src/adapt.rs:1719:44: replace match guard
+        // `parts.len() == 2` with true in column_side_of（adapt.txt #47；TRIAGE A-2
+        // 同簇 / A-11）。三段限定名不是连接列对：guard 恒真后变异取 parts[0]/
+        // parts[1] 拼出假对，正确行为为空。
+        let model = model_of(Dialect::Postgres, "SELECT * FROM a JOIN b ON x.y.z = p.q.r");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert!(
+            shape.joins[0].equijoin.is_empty(),
+            "三段限定名不得进等值对：{:?}",
+            shape.joins[0].equijoin
+        );
+    }
+
+    // ── values_row_count：模型级行数事实 ───────────────────────────────────
+
+    #[test]
+    fn values_row_count_distinguishes_set_select_rows() {
+        // 杀 crates/liannu/src/adapt.rs:854:8: delete ! in values_row_count
+        // （adapt.txt #8；TRIAGE A-3）。变异把 `!insert.assignments.is_empty()`
+        // 翻成 `assignments.is_empty()`：INSERT…SELECT（source 非 Values、
+        // assignments 空）原版 None、变异 Some(1)——本测试的主杀点。
+        // MySQL SET 形态实测：sqlparser 0.64 将其解析为 source=None，函数在
+        // 849 行提前返回 None，854 分支对 SET 语法不可达（原版/变异同 None），
+        // 断言保留守正确行为；该分支的可达性 caveat 在基线文档登记。
+        let set_form = model_of(Dialect::Mysql, "INSERT INTO t SET a = 1");
+        let insert = set_form.audit.insert.as_ref().expect("insert shape");
+        assert_eq!(insert.values_rows, None, "{insert:?}");
+
+        let select_form = model_of(Dialect::Postgres, "INSERT INTO t SELECT * FROM u");
+        let insert = select_form.audit.insert.as_ref().expect("insert shape");
+        assert_eq!(insert.values_rows, None, "{insert:?}");
+
+        // VALUES 行数照常（非变异目标，守正确行为不回退）。
+        let values_form = model_of(Dialect::Postgres, "INSERT INTO t (a) VALUES (1), (2)");
+        let insert = values_form.audit.insert.as_ref().expect("insert shape");
+        assert_eq!(insert.values_rows, Some(2), "{insert:?}");
+    }
+
+    // ── sem005：DISTINCT 排序项归属 ────────────────────────────────────────
+
+    #[test]
+    fn sem005_drop_order_checks_alias_projection() {
+        // 杀 crates/liannu/src/adapt.rs:787:13: delete match arm
+        // SelectItem::ExprWithAlias{expr:e, ..} in root_sem005_drop_order
+        // 杀 crates/liannu/src/adapt.rs:787:76: replace == with != in
+        // root_sem005_drop_order（adapt.txt #4/#5；TRIAGE A-4）。
+        // 两变异都让「排序项命中别名投影」失配：正确为 false（排序项在选择列表
+        // 内，不给修法），变异下误判 true。
+        let aliased = model_of(
+            Dialect::Postgres,
+            "SELECT DISTINCT a AS x FROM t ORDER BY a",
+        );
+        assert!(
+            !aliased.sem005_drop_order,
+            "排序项命中 ExprWithAlias 投影时不得给修法：{aliased:?}"
+        );
+        let unnamed = model_of(Dialect::Postgres, "SELECT DISTINCT a FROM t ORDER BY a");
+        assert!(!unnamed.sem005_drop_order, "{unnamed:?}");
+        // 排序项确实不在选择列表：字段为 true（守正确行为）。
+        let nonmember = model_of(
+            Dialect::Postgres,
+            "SELECT DISTINCT a AS x FROM t ORDER BY b",
+        );
+        assert!(nonmember.sem005_drop_order, "{nonmember:?}");
+    }
+
+    // ── 负 OFFSET ──────────────────────────────────────────────────────────
+
+    #[test]
+    fn negative_offset_kept_as_constant() {
+        // 杀 crates/liannu/src/adapt.rs:869:9: delete match arm Expr::UnaryOp{Minus}
+        // in const_i64
+        // 杀 crates/liannu/src/adapt.rs:872:38: delete - in const_i64
+        // （adapt.txt #9/#10；TRIAGE A-5）。臂删除 → 负 OFFSET 记 None；
+        // 负号删除 → 记成 +1。精确断言 Some(-1) 双杀。
+        let model = model_of(Dialect::Postgres, "SELECT * FROM t LIMIT 1 OFFSET -1");
+        assert!(model.queries[0].has_limit, "{:?}", model.queries[0]);
+        assert_eq!(
+            model.queries[0].offset,
+            Some(-1),
+            "{:?}",
+            model.queries[0].offset
+        );
+    }
+
+    // ── Oracle 序列伪列 ────────────────────────────────────────────────────
+
+    #[test]
+    fn oracle_sequence_pseudo_column_funcs() {
+        // 杀 crates/liannu/src/adapt.rs:674:37: replace == with != in
+        // pre_visit_expr 的伪列匹配 `.any(|p| *p == folded)`（adapt.txt #3；
+        // TRIAGE A-6）。!= 后 any() 恒真（包内多个伪列名必有一个不等），
+        // 普通复合列 t.amount 被误记为函数——funcs 空断言直杀。
+        // （正向 case seq.NEXTVAL 在变异下仍会记函数，杀不了本变异，但守住
+        // 归一路径不回退。）
+        let plain = model_of(Dialect::Oracle, "SELECT t.amount FROM t");
+        assert!(
+            plain.funcs.is_empty(),
+            "普通列不得记成函数：{:?}",
+            plain.funcs
+        );
+
+        let pseudo = model_of(Dialect::Oracle, "SELECT seq.NEXTVAL FROM dual");
+        assert_eq!(pseudo.funcs.len(), 1, "{:?}", pseudo.funcs);
+        let path: Vec<&str> = pseudo.funcs[0]
+            .path
+            .iter()
+            .map(|i| i.text.as_str())
+            .collect();
+        assert_eq!(path, ["seq", "NEXTVAL"], "{:?}", pseudo.funcs[0]);
+    }
+
+    // ── 排序项三段限定形态 ─────────────────────────────────────────────────
+
+    #[test]
+    fn order_items_three_part_column_unknown() {
+        // 杀 crates/liannu/src/adapt.rs:906:56: replace match guard
+        // `parts.len() == 2` with true in order_items（adapt.txt #11；TRIAGE A-11）。
+        // guard 恒真后三段排序键被记成简单列名（parts.last()），正确行为是
+        // column=None（PERF.033 不猜测）。
+        let model = model_of(Dialect::Postgres, "SELECT * FROM t ORDER BY s.t.c");
+        assert_eq!(
+            model.queries[0].order_by,
+            vec![OrderItem {
+                random_function: None,
+                column: None,
+            }],
+            "{:?}",
+            model.queries[0].order_by
+        );
+        // 两段/一列照常记名（守正确行为）。
+        let qualified = model_of(Dialect::Postgres, "SELECT * FROM t ORDER BY t.a");
+        assert_eq!(
+            qualified.queries[0].order_by,
+            vec![OrderItem {
+                random_function: None,
+                column: Some("a".to_string()),
+            }],
+            "{:?}",
+            qualified.queries[0].order_by
+        );
+    }
+
+    // ── SEMI JOIN ──────────────────────────────────────────────────────────
+
+    #[test]
+    fn semi_join_kind_and_condition() {
+        // 杀 crates/liannu/src/adapt.rs:1066:17: delete match arm
+        // JoinOperator::LeftSemi(c) | RightSemi(c) in select_shape
+        // （adapt.txt #12；TRIAGE A-12）。臂删除后落入 `_ => ("other", …)`。
+        // LEFT SEMI JOIN 在 sqlparser 0.64 无方言门（parser/mod.rs LEFT/RIGHT
+        // 分支直产 LeftSemi），postgres 可解析。
+        let model = model_of(
+            Dialect::Postgres,
+            "SELECT * FROM a LEFT SEMI JOIN b ON a.id = b.id",
+        );
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(shape.joins[0].kind, "semi", "{:?}", shape.joins[0]);
+        assert!(shape.joins[0].has_condition, "{:?}", shape.joins[0]);
+        assert_eq!(
+            shape.joins[0].equijoin,
+            vec![(side("a", "id"), side("b", "id"))],
+            "{:?}",
+            shape.joins[0]
+        );
+    }
+
+    // ── 投影项三段限定形态 ─────────────────────────────────────────────────
+
+    #[test]
+    fn projection_three_part_is_expression() {
+        // 杀 crates/liannu/src/adapt.rs:1173:44: replace match guard
+        // `parts.len() == 2` with true in projection_kind（adapt.txt #13；
+        // TRIAGE A-11）。三段投影不是简单列引用。
+        let model = model_of(Dialect::Postgres, "SELECT s.t.c FROM t");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.projection[0].kind,
+            crate::model::ProjectionKind::Expression,
+            "{:?}",
+            shape.projection[0]
+        );
+        // 两段照常记列（守正确行为）。
+        let qualified = model_of(Dialect::Postgres, "SELECT t.a FROM t");
+        let shape = qualified.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.projection[0].kind,
+            crate::model::ProjectionKind::Column {
+                table: Some("t".to_string()),
+                name: "a".to_string(),
+                name_quoted: false,
+            },
+            "{:?}",
+            shape.projection[0]
+        );
+    }
+
+    // ── COUNT(字面量) ──────────────────────────────────────────────────────
+
+    #[test]
+    fn count_literal_argument_is_expression() {
+        // 杀 crates/liannu/src/adapt.rs:1217:16: replace match guard
+        // matches!(e, Identifier|CompoundIdentifier|BinaryOp|Function) with true
+        // in count_column_argument（adapt.txt #14；TRIAGE A-13）。
+        // guard 恒真后 COUNT(1) 被记成 CountColumn{"1"}，正确行为 Expression
+        // （STY.013 与 COUNT DISTINCT 不在此列）。
+        let model = model_of(Dialect::Postgres, "SELECT COUNT(1) FROM t");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.projection[0].kind,
+            crate::model::ProjectionKind::Expression,
+            "{:?}",
+            shape.projection[0]
+        );
+        // COUNT(列) 照常记 CountColumn（守正确行为）。
+        let by_column = model_of(Dialect::Postgres, "SELECT COUNT(a) FROM t");
+        let shape = by_column.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.projection[0].kind,
+            crate::model::ProjectionKind::CountColumn {
+                argument: "a".to_string(),
+            },
+            "{:?}",
+            shape.projection[0]
+        );
+    }
+
+    // ── 窗口：别名投影与具名查找 ───────────────────────────────────────────
+
+    #[test]
+    fn window_in_aliased_projection_collected() {
+        // 杀 crates/liannu/src/adapt.rs:1251:13: delete match arm
+        // SelectItem::ExprWithAlias{expr, ..} in collect_windows（adapt.txt #15；
+        // TRIAGE A-13）。别名投影里的 OVER 丢失 → windows 空。
+        let model = model_of(
+            Dialect::Postgres,
+            "SELECT row_number() OVER (PARTITION BY a) AS rn FROM t",
+        );
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.windows,
+            vec![WindowUse {
+                function: "row_number".to_string(),
+                partitioned: true,
+            }],
+            "{:?}",
+            shape.windows
+        );
+    }
+
+    #[test]
+    fn named_window_lookup_by_exact_name() {
+        // 杀 crates/liannu/src/adapt.rs:1283:39: replace == with != in
+        // WindowCollector::pre_visit_expr 的具名窗口查找
+        // `.find(|(n, _)| *n == ident.value.to_ascii_lowercase())`
+        // （adapt.txt #16；TRIAGE A-13）。!= 后单窗口场景被 unwrap_or(true)
+        // 掩盖，必须两个具名窗口分区标志不同才能暴露：OVER w0 应查到 false、
+        // OVER w1 应查到 true，变异下两者互换。
+        let model = model_of(
+            Dialect::Postgres,
+            "SELECT sum(x) OVER w0, avg(y) OVER w1 FROM t \
+             WINDOW w0 AS (ORDER BY x), w1 AS (PARTITION BY d)",
+        );
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.windows,
+            vec![
+                WindowUse {
+                    function: "sum".to_string(),
+                    partitioned: false,
+                },
+                WindowUse {
+                    function: "avg".to_string(),
+                    partitioned: true,
+                },
+            ],
+            "{:?}",
+            shape.windows
+        );
+    }
+
+    // ── 用量记录三段限定形态 ───────────────────────────────────────────────
+
+    #[test]
+    fn usage_note_three_part_qualifier_ignored() {
+        // 杀 crates/liannu/src/adapt.rs:1312:48: replace match guard
+        // `parts.len() == 2` with true in UsageNote::pre_visit_expr
+        // （adapt.txt #17；TRIAGE A-11）。三段限定名的首段不是别名，不得进
+        // qualifiers_outside_joins（PERF.034 不猜测）。
+        let model = model_of(Dialect::Postgres, "SELECT 1 FROM t WHERE s.t.c = 1");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert!(
+            shape.qualifiers_outside_joins.is_empty(),
+            "三段限定名不得记限定词：{:?}",
+            shape.qualifiers_outside_joins
+        );
+        assert_eq!(shape.unqualified_refs, 0, "{shape:?}");
+        // 两段照常记限定词（守正确行为）。
+        let qualified = model_of(Dialect::Postgres, "SELECT 1 FROM t WHERE u.a = 1");
+        let shape = qualified.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(shape.qualifiers_outside_joins, ["u"], "{shape:?}");
+    }
+
+    // ── 谓词操作数形态簇 ───────────────────────────────────────────────────
+
+    #[test]
+    fn operand_cast_over_column() {
+        // 杀 crates/liannu/src/adapt.rs:1389:9: delete match arm Expr::Cast{..}
+        // in operand_of（adapt.txt #18；TRIAGE A-7 簇）。臂删除后 CAST(b) 侧记
+        // Other，类型族规则失去「列上函数」事实。
+        let model = model_of(
+            Dialect::Postgres,
+            "SELECT * FROM t WHERE a = CAST(b AS INT)",
+        );
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Comparison {
+                operator: "=".to_string(),
+                left: Operand::Column {
+                    table: None,
+                    name: "a".to_string(),
+                },
+                right: Operand::FunctionOverColumn {
+                    function: "cast".to_string(),
+                    column: "b".to_string(),
+                },
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+    }
+
+    #[test]
+    fn operand_compound_identifier_two_vs_three_parts() {
+        // 杀 crates/liannu/src/adapt.rs:1331:44: replace match guard
+        // `parts.len() == 2` with true in operand_of（adapt.txt #19）
+        // 杀 crates/liannu/src/adapt.rs:1331:44: replace match guard with false
+        // （adapt.txt #20）
+        // 杀 crates/liannu/src/adapt.rs:1331:56: replace == with != in operand_of
+        // （adapt.txt #22；TRIAGE A-7 簇）。guard→false 与 != 都让两段限定列
+        // 失去 Column 形态（落 Other）；guard→true 让三段被记成假 Column。
+        let two_part = model_of(Dialect::Postgres, "SELECT * FROM t WHERE t.a = 1");
+        let shape = two_part.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Comparison {
+                operator: "=".to_string(),
+                left: Operand::Column {
+                    table: Some("t".to_string()),
+                    name: "a".to_string(),
+                },
+                right: Operand::Literal(LiteralValue::Int(1)),
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+        let three_part = model_of(Dialect::Postgres, "SELECT * FROM t WHERE x.y.z = 1");
+        let shape = three_part.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Comparison {
+                operator: "=".to_string(),
+                left: Operand::Other,
+                right: Operand::Literal(LiteralValue::Int(1)),
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+    }
+
+    #[test]
+    fn operand_string_concat_is_not_arithmetic() {
+        // 杀 crates/liannu/src/adapt.rs:1379:47: replace match guard
+        // is_arithmetic(op) with true in operand_of（adapt.txt #21）
+        // 杀 crates/liannu/src/adapt.rs:1401:5: replace is_arithmetic -> bool
+        // with true（adapt.txt #26；TRIAGE A-15）。两变异都让 `||` 串接被当成
+        // 列上算术；正确行为 Other（StringConcat 不是算术）。
+        let model = model_of(Dialect::Postgres, "SELECT * FROM t WHERE x = a || b");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Comparison {
+                operator: "=".to_string(),
+                left: Operand::Column {
+                    table: None,
+                    name: "x".to_string(),
+                },
+                right: Operand::Other,
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+        // 真算术照常记 ArithmeticOverColumn（守正确行为）。
+        let arith = model_of(Dialect::Postgres, "SELECT * FROM t WHERE x = a + 1");
+        let shape = arith.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Comparison {
+                operator: "=".to_string(),
+                left: Operand::Column {
+                    table: None,
+                    name: "x".to_string(),
+                },
+                right: Operand::ArithmeticOverColumn {
+                    operator: "+".to_string(),
+                    column: "a".to_string(),
+                },
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+    }
+
+    #[test]
+    fn operand_typed_timestamp_literal() {
+        // 杀 crates/liannu/src/adapt.rs:1341:17: delete match arm D::Timestamp(_,_)
+        // in operand_of（adapt.txt #23；TRIAGE A-7 簇）。臂删除落 `_ => Other`，
+        // Timestamp 字面量族丢失。
+        let model = model_of(
+            Dialect::Postgres,
+            "SELECT * FROM t WHERE a = TIMESTAMP '2024-01-01 00:00:00'",
+        );
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Comparison {
+                operator: "=".to_string(),
+                left: Operand::Column {
+                    table: None,
+                    name: "a".to_string(),
+                },
+                right: Operand::Literal(LiteralValue::Timestamp),
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+    }
+
+    #[test]
+    fn operand_function_over_compound_column() {
+        // 杀 crates/liannu/src/adapt.rs:1367:60: replace match guard
+        // `!parts.is_empty()` with false in operand_of（adapt.txt #24）
+        // 杀 crates/liannu/src/adapt.rs:1367:60: delete ! in operand_of
+        // （adapt.txt #25；TRIAGE A-7 簇）。两变异都让复合列参数的函数包裹形态
+        // 记不出来（落 Other）。
+        let model = model_of(Dialect::Postgres, "SELECT * FROM t WHERE x = lower(t.a)");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Comparison {
+                operator: "=".to_string(),
+                left: Operand::Column {
+                    table: None,
+                    name: "x".to_string(),
+                },
+                right: Operand::FunctionOverColumn {
+                    function: "lower".to_string(),
+                    column: "a".to_string(),
+                },
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+    }
+
+    // ── IS NULL 目标形态 ───────────────────────────────────────────────────
+
+    #[test]
+    fn null_test_qualified_target() {
+        // 杀 crates/liannu/src/adapt.rs:1415:56: replace == with != in
+        // qualified_column_of
+        // 杀 crates/liannu/src/adapt.rs:1415:44: replace match guard
+        // `parts.len() == 2` with false in qualified_column_of
+        // （adapt.txt #27/#28；TRIAGE A-14）。两变异都让限定列的 NullTest 目标
+        // 变 None（形态不明即不触发，语义检查失明）。
+        let model = model_of(Dialect::Postgres, "SELECT * FROM t WHERE t.a IS NULL");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::NullTest {
+                negated: false,
+                target: Some((Some("t".to_string()), "a".to_string())),
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+        let negated = model_of(Dialect::Postgres, "SELECT * FROM t WHERE t.a IS NOT NULL");
+        let shape = negated.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::NullTest {
+                negated: true,
+                target: Some((Some("t".to_string()), "a".to_string())),
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+    }
+
+    // ── LIKE 目标列形态 ────────────────────────────────────────────────────
+
+    #[test]
+    fn like_target_compound_column() {
+        // 杀 crates/liannu/src/adapt.rs:1427:44: replace match guard
+        // `!parts.is_empty()` with false in column_of（adapt.txt #29）
+        // 杀 crates/liannu/src/adapt.rs:1427:44: delete ! in column_of
+        // （adapt.txt #30；TRIAGE A-7 簇）。两变异都让复合列目标丢失（None）。
+        let model = model_of(Dialect::Postgres, "SELECT * FROM t WHERE t.a LIKE 'x%'");
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Like {
+                negated: false,
+                pattern: Some("x%".to_string()),
+                escape: None,
+                target: Some("a".to_string()),
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+    }
+
+    // ── NULL / 占位符字面量 ────────────────────────────────────────────────
+
+    #[test]
+    fn literal_null_and_placeholder_forms() {
+        // 杀 crates/liannu/src/adapt.rs:1446:9: delete match arm V::Null in
+        // literal_of（adapt.txt #31；TRIAGE A-7 簇）——落 `_ => Other`。
+        let null_case = model_of(Dialect::Postgres, "SELECT * FROM t WHERE a = NULL");
+        let shape = null_case.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Comparison {
+                operator: "=".to_string(),
+                left: Operand::Column {
+                    table: None,
+                    name: "a".to_string(),
+                },
+                right: Operand::Literal(LiteralValue::Null),
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+        // 杀 crates/liannu/src/adapt.rs:1447:9: delete match arm V::Placeholder(_)
+        // in literal_of（adapt.txt #32；TRIAGE A-7 簇）——同上落 Other。
+        let placeholder = model_of(Dialect::Postgres, "SELECT * FROM t WHERE a = $1");
+        let shape = placeholder.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Comparison {
+                operator: "=".to_string(),
+                left: Operand::Column {
+                    table: None,
+                    name: "a".to_string(),
+                },
+                right: Operand::Literal(LiteralValue::Placeholder),
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+    }
+
+    // ── 谓词文本截断边界 ───────────────────────────────────────────────────
+
+    #[test]
+    fn predicate_text_truncated_over_120_bytes() {
+        // 杀 crates/liannu/src/adapt.rs:1500:19: replace > with == in truncate_text
+        // 杀 crates/liannu/src/adapt.rs:1502:31: replace && with || in truncate_text
+        // 杀 crates/liannu/src/adapt.rs:1502:34: delete ! in truncate_text
+        // （adapt.txt #33/#35/#37；TRIAGE A-9）。
+        // - `&&`→`||`：循环条件恒真，pop 到空，输出只剩 "…"；
+        // - 删第二个 !（is_char_boundary）：条件恒真，同样 pop 到空；
+        // - `>`→`==`：135 字节文本不再截断（只有恰 120 才截）。
+        // 三者都被「前 120 字节 + …」的精确断言杀害。全 ASCII 构造，避开
+        // text[..120] 非字符边界切片 panic 的预存行为。
+        let value = "v".repeat(130);
+        let sql = format!("SELECT * FROM t WHERE a = '{value}'");
+        let model = model_of(Dialect::Postgres, &sql);
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        let full = format!("a = '{value}'");
+        // "a = '" 5 字节 + 130 + 闭引号 1 = 136
+        assert_eq!(full.len(), 136, "构造前提：渲染文本超 120 字节");
+        let expected = format!("{}…", &full[..120]);
+        let text = &shape.where_predicates[0].text;
+        assert_eq!(text, &expected, "截断须保留前 120 字节并补省略号");
+        // 120 字节 + "…"（3 字节 UTF-8）= 123
+        assert_eq!(text.len(), 123, "{text}");
+        assert!(text.ends_with('…'), "{text}");
+    }
+
+    #[test]
+    fn predicate_text_untouched_at_exactly_120_bytes() {
+        // 杀 crates/liannu/src/adapt.rs:1500:19: replace > with >= in truncate_text
+        // （adapt.txt #34；TRIAGE A-9）。恰 120 字节不得截断：>= 变异会追加 …。
+        // （> → == 的变异也在此被害：同样会截断。）
+        let value = "v".repeat(114);
+        let sql = format!("SELECT * FROM t WHERE a = '{value}'");
+        let model = model_of(Dialect::Postgres, &sql);
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        let full = format!("a = '{value}'");
+        assert_eq!(full.len(), 120, "构造前提：渲染文本恰 120 字节");
+        assert_eq!(
+            shape.where_predicates[0].text, full,
+            "恰 120 字节的谓词原文不得截断"
+        );
+        assert!(!shape.where_predicates[0].text.contains('…'));
+    }
+
+    // ── 比较运算符四臂 ─────────────────────────────────────────────────────
+
+    #[test]
+    fn comparison_operator_words_four_arms() {
+        // 杀 crates/liannu/src/adapt.rs:1561:17: delete match arm BinaryOperator::Lt
+        //     in predicate_form
+        // 杀 crates/liannu/src/adapt.rs:1562:17: delete match arm Gt
+        // 杀 crates/liannu/src/adapt.rs:1563:17: delete match arm LtEq
+        // 杀 crates/liannu/src/adapt.rs:1564:17: delete match arm GtEq
+        // （adapt.txt #38/#39/#41/#40；TRIAGE A-8）。任一臂删除后该运算符落
+        // `_ => Other`，比较形态丢失。AND 链摊平顺序：左先右后 → <, >, <=, >=。
+        let model = model_of(
+            Dialect::Postgres,
+            "SELECT * FROM t WHERE a < 1 AND a > 1 AND a <= 1 AND a >= 1",
+        );
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        let column = Operand::Column {
+            table: None,
+            name: "a".to_string(),
+        };
+        let one = Operand::Literal(LiteralValue::Int(1));
+        let expected = [("<", 0), (">", 1), ("<=", 2), (">=", 3)];
+        for (operator, index) in expected {
+            assert_eq!(
+                shape.where_predicates[index].form,
+                PredicateForm::Comparison {
+                    operator: operator.to_string(),
+                    left: column.clone(),
+                    right: one.clone(),
+                },
+                "第 {index} 个谓词应为 {operator}",
+            );
+        }
+    }
+
+    // ── LIKE ESCAPE ────────────────────────────────────────────────────────
+
+    #[test]
+    fn like_escape_char_extracted() {
+        // 杀 crates/liannu/src/adapt.rs:1595:17: delete match arm Expr::Value(ws)
+        //     in predicate_form 的 escape 匹配
+        // 杀 crates/liannu/src/adapt.rs:1596:21: delete match arm
+        //     Value::SingleQuotedString(s)（adapt.txt #42/#43；TRIAGE A-10）。
+        // 两变异都让 escape 落 None；用 '!' 避免 '\' 的转义歧义。
+        let model = model_of(
+            Dialect::Postgres,
+            "SELECT * FROM t WHERE a LIKE 'x!%' ESCAPE '!'",
+        );
+        let shape = model.queries[0].shape.as_ref().expect("select shape");
+        assert_eq!(
+            shape.where_predicates[0].form,
+            PredicateForm::Like {
+                negated: false,
+                pattern: Some("x!%".to_string()),
+                escape: Some('!'),
+                target: Some("a".to_string()),
+            },
+            "{:?}",
+            shape.where_predicates[0]
+        );
+    }
+
+    // ── 覆盖自检 ───────────────────────────────────────────────────────────
+    // adapt.txt 47 条：B 类 4 条（#1/#2/#7/#36）登记不测；A 类 43 条全部被
+    // 上列测试直接杀害（#33 由两个截断测试共同杀害；#6 另有 perf.rs 集成侧
+    // 补 case）。无挑拣、无遗漏。
 }

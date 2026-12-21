@@ -29,6 +29,7 @@ fn policy_doc_strategy() -> impl Strategy<Value = PolicyDoc> {
             allow_nondeterministic: false,
             allowed_functions: vec![],
             column_rules: vec![],
+            row_rules: vec![],
             max_complexity: None,
             max_in_values: None,
         })

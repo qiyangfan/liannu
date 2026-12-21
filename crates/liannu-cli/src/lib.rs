@@ -11,6 +11,7 @@ pub mod mcp;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use liannu::{Dialect, Engine, EngineOptions, Guarded, Policy, PolicyDoc, RowFilter, Verdict};
+use serde::Deserialize;
 
 /// 命令行参数（clap 派生；库函数 `run` 消费它）。
 #[derive(Debug, Parser)]
@@ -281,6 +282,11 @@ pub enum PolicyAction {
         /// 策略 JSON 文件路径。
         policy_file: String,
     },
+    /// 执行策略回归用例（JSON 文件或包含 JSON 文件的目录）。
+    Test {
+        /// 用例文件或目录路径。
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -425,6 +431,7 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 run_policy_show_default(dialect.to_dialect(), *json, out, err)
             }
             PolicyAction::Validate { policy_file } => run_policy_validate(policy_file, out, err),
+            PolicyAction::Test { path } => run_policy_test(path, out, err),
         },
         Command::Dialects { json } => {
             run_dialects(*json, out);
@@ -963,9 +970,21 @@ fn run_guard(
         Ok(c) => c,
         Err(()) => return 2,
     };
-    let guarded = match row_filter.as_ref() {
-        Some(rf) => engine.guard_with_catalog(&sql, &policy, rf, catalog.as_ref()),
-        None => engine.release_with_catalog(&sql, &policy, catalog.as_ref()),
+    // 含行级规则的策略走逐表注入路径（guard_with_principal 的过滤条件可选）
+    // ——无 --filter 时静默 release 会把显式传入的行级规则整个跳过（fail-open）
+    let guarded = if policy.has_row_rules() {
+        engine.guard_with_principal(
+            &sql,
+            &policy,
+            &liannu::SubjectBindings::default(),
+            row_filter.as_ref(),
+            catalog.as_ref(),
+        )
+    } else {
+        match row_filter.as_ref() {
+            Some(rf) => engine.guard_with_catalog(&sql, &policy, rf, catalog.as_ref()),
+            None => engine.release_with_catalog(&sql, &policy, catalog.as_ref()),
+        }
     };
     match guarded {
         Ok(guarded) => {
@@ -975,7 +994,7 @@ fn run_guard(
                 let _ = writeln!(out, "{}", guarded.to_canonical_json());
             } else {
                 match &guarded {
-                    Guarded::Execute { sql, params } => {
+                    Guarded::Execute { sql, params, .. } => {
                         let _ = writeln!(out, "execute");
                         let _ = writeln!(out, "sql: {sql}");
                         let _ = writeln!(out, "params: {}", params.join(", "));
@@ -1070,6 +1089,353 @@ fn run_policy_validate(policy_file: &str, out: &mut dyn Write, err: &mut dyn Wri
             2
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PolicyTestFile {
+    cases: Vec<PolicyTestCase>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PolicyTestCase {
+    name: String,
+    dialect: String,
+    sql: String,
+    #[serde(default)]
+    policy: PolicyDoc,
+    #[serde(default)]
+    overlays: Vec<PolicyDoc>,
+    #[serde(default)]
+    locked: Vec<liannu::PolicySection>,
+    filter: Option<String>,
+    catalog: Option<serde_json::Value>,
+    expect: PolicyTestExpectation,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum PolicyTestExpectation {
+    Pass,
+    Blocked {
+        code: Option<String>,
+    },
+    Error {
+        code: Option<String>,
+    },
+    Execute {
+        #[serde(default)]
+        sql_contains: Vec<String>,
+        params: Option<Vec<String>>,
+        max_rows: Option<u64>,
+        timeout_ms: Option<u64>,
+    },
+}
+
+/// Runs sorted JSON policy fixtures and reports stable per-case results.
+fn run_policy_test(path: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let paths = match policy_test_paths(path) {
+        Ok(paths) => paths,
+        Err(message) => {
+            let _ = writeln!(err, "error: {message}");
+            return 2;
+        }
+    };
+    let mut cases = Vec::new();
+    for case_path in &paths {
+        let text = match std::fs::read_to_string(case_path) {
+            Ok(text) => text,
+            Err(error) => {
+                let _ = writeln!(
+                    err,
+                    "error: cannot read policy test file \"{}\": {error}",
+                    case_path.display()
+                );
+                return 2;
+            }
+        };
+        let file: PolicyTestFile = match serde_json::from_str(&text) {
+            Ok(file) => file,
+            Err(error) => {
+                let _ = writeln!(out, "ERROR {}: {error}", case_path.display());
+                return 2;
+            }
+        };
+        if file.cases.is_empty() {
+            let _ = writeln!(
+                out,
+                "ERROR {}: field \"cases\" must contain at least one case",
+                case_path.display()
+            );
+            return 2;
+        }
+        for case in &file.cases {
+            if let Err(field) = validate_policy_test_case(case) {
+                let _ = writeln!(
+                    out,
+                    "ERROR {}:{}: invalid field \"{field}\"",
+                    case_path.display(),
+                    case.name
+                );
+                return 2;
+            }
+        }
+        cases.extend(file.cases.into_iter().map(|case| (case_path.clone(), case)));
+    }
+
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    for (case_path, case) in cases {
+        let label = format!("{}:{}", case_path.display(), case.name);
+        let result = run_policy_test_case(&case);
+        match result {
+            Ok(()) => {
+                passed += 1;
+                let _ = writeln!(out, "PASS {label}");
+            }
+            Err(difference) => {
+                failed += 1;
+                let _ = writeln!(out, "FAIL {label}: {difference}");
+            }
+        }
+    }
+    let _ = writeln!(out, "{passed} passed; {failed} failed");
+    if failed == 0 {
+        0
+    } else {
+        1
+    }
+}
+
+/// Validates all input-only case fields before any test case is executed.
+fn validate_policy_test_case(case: &PolicyTestCase) -> Result<(), &'static str> {
+    if case.name.trim().is_empty() {
+        return Err("name");
+    }
+    if case.sql.trim().is_empty() {
+        return Err("sql");
+    }
+    if parse_policy_test_dialect(&case.dialect).is_none() {
+        return Err("dialect");
+    }
+    if let Some(filter) = &case.filter {
+        if parse_filter(filter).is_err() {
+            return Err("filter");
+        }
+    }
+    if parse_policy_test_catalog(&case.catalog).is_err() {
+        return Err("catalog");
+    }
+    if matches!(case.expect, PolicyTestExpectation::Execute { .. }) && case.filter.is_none() {
+        return Err("filter");
+    }
+    Ok(())
+}
+
+/// Resolves one file or a directory's direct JSON children in lexical order.
+fn policy_test_paths(path: &str) -> Result<Vec<std::path::PathBuf>, String> {
+    let root = std::path::Path::new(path);
+    if root.is_file() {
+        return Ok(vec![root.to_path_buf()]);
+    }
+    let entries = std::fs::read_dir(root)
+        .map_err(|error| format!("cannot read policy test path \"{path}\": {error}"))?;
+    let mut paths = entries
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("cannot read policy test directory \"{path}\": {error}"))?;
+    paths.retain(|entry| {
+        entry
+            .extension()
+            .is_some_and(|extension| extension == "json")
+    });
+    paths.sort();
+    if paths.is_empty() {
+        return Err(format!(
+            "policy test directory \"{path}\" has no JSON files"
+        ));
+    }
+    Ok(paths)
+}
+
+/// Executes one case using only the in-process analysis and guard APIs.
+fn run_policy_test_case(case: &PolicyTestCase) -> Result<(), String> {
+    if case.name.trim().is_empty() {
+        return Err("invalid field \"name\": must not be empty".to_string());
+    }
+    if case.sql.trim().is_empty() {
+        return Err("invalid field \"sql\": must not be empty".to_string());
+    }
+    let dialect = parse_policy_test_dialect(&case.dialect).ok_or_else(|| {
+        format!(
+            "invalid field \"dialect\": unknown dialect \"{}\"",
+            case.dialect
+        )
+    })?;
+    let merged = PolicyDoc::merge_layers(&case.policy, &case.overlays, &case.locked)
+        .map_err(|error| format!("policy construction failed: {}", error.message))?;
+    let policy = Policy::new(merged, dialect)
+        .map_err(|error| format!("policy construction failed: {}", error.message))?;
+    let engine = Engine::new(dialect, EngineOptions::default())
+        .map_err(|error| format!("engine construction failed: {}", error.message))?;
+
+    match &case.expect {
+        PolicyTestExpectation::Execute {
+            sql_contains,
+            params,
+            max_rows,
+            timeout_ms,
+        } => {
+            let filter = case.filter.as_deref().ok_or_else(|| {
+                "field \"filter\" is required for execute expectation".to_string()
+            })?;
+            let filter = parse_filter(filter)?;
+            let catalog = parse_policy_test_catalog(&case.catalog)?;
+            let guarded = engine
+                .guard_with_catalog(&case.sql, &policy, &filter, catalog.as_ref())
+                .map_err(|error| error.to_string())?;
+            let plan: serde_json::Value = serde_json::from_str(&guarded.to_canonical_json())
+                .map_err(|error| format!("cannot decode generated plan: {error}"))?;
+            let Guarded::Execute {
+                sql,
+                params: actual_params,
+                ..
+            } = guarded
+            else {
+                return Err("expected execute plan; actual verdict was blocked".to_string());
+            };
+            for fragment in sql_contains {
+                if !sql.contains(fragment) {
+                    return Err(format!(
+                        "expected SQL to contain {fragment:?}; actual SQL was {sql:?}"
+                    ));
+                }
+            }
+            if params
+                .as_ref()
+                .is_some_and(|expected| expected != &actual_params)
+            {
+                return Err(format!(
+                    "expected params {:?}; actual params {:?}",
+                    params.as_ref().expect("checked"),
+                    actual_params
+                ));
+            }
+            if max_rows.is_some_and(|expected| plan["max_rows"] != expected) {
+                return Err(format!(
+                    "expected max_rows {}; actual {}",
+                    max_rows.expect("checked"),
+                    plan["max_rows"]
+                ));
+            }
+            if timeout_ms.is_some_and(|expected| plan["timeout_ms"] != expected) {
+                return Err(format!(
+                    "expected timeout_ms {}; actual {}",
+                    timeout_ms.expect("checked"),
+                    plan["timeout_ms"]
+                ));
+            }
+            Ok(())
+        }
+        expected => {
+            let (actual, actual_code) = if matches!(expected, PolicyTestExpectation::Blocked { .. })
+                && case.filter.is_some()
+            {
+                let filter = parse_filter(case.filter.as_deref().expect("checked"))?;
+                let catalog = parse_policy_test_catalog(&case.catalog)?;
+                match engine
+                    .guard_with_catalog(&case.sql, &policy, &filter, catalog.as_ref())
+                    .map_err(|error| error.to_string())?
+                {
+                    Guarded::Execute { .. } => ("execute".to_string(), None),
+                    Guarded::Blocked(report) => (
+                        report.verdict.word().to_ascii_lowercase(),
+                        report.code.map(|code| code.to_string()),
+                    ),
+                }
+            } else {
+                let report = engine.check(&case.sql, &policy);
+                (
+                    report.verdict.word().to_ascii_lowercase(),
+                    report.code.map(|code| code.to_string()),
+                )
+            };
+            let expected_kind = match expected {
+                PolicyTestExpectation::Pass => "pass",
+                PolicyTestExpectation::Blocked { .. } => "blocked",
+                PolicyTestExpectation::Error { .. } => "error",
+                PolicyTestExpectation::Execute { .. } => unreachable!(),
+            };
+            if actual != expected_kind {
+                let code = match expected {
+                    PolicyTestExpectation::Blocked { code }
+                    | PolicyTestExpectation::Error { code } => code
+                        .as_deref()
+                        .map(|code| format!(" with code {code}"))
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let actual_code = actual_code
+                    .as_deref()
+                    .map(|code| format!(" with code {code}"))
+                    .unwrap_or_default();
+                return Err(format!(
+                    "expected {expected_kind}{code}; actual {actual}{actual_code}"
+                ));
+            }
+            let expected_code = match expected {
+                PolicyTestExpectation::Blocked { code } | PolicyTestExpectation::Error { code } => {
+                    code.as_deref()
+                }
+                _ => None,
+            };
+            if let Some(expected_code) = expected_code {
+                if actual_code.as_deref() != Some(expected_code) {
+                    return Err(format!(
+                        "expected code {expected_code}; actual {}",
+                        actual_code.as_deref().unwrap_or("none")
+                    ));
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Parses the optional catalog included in a case.
+fn parse_policy_test_catalog(
+    value: &Option<serde_json::Value>,
+) -> Result<Option<liannu::catalog::Catalog>, String> {
+    value
+        .as_ref()
+        .map(|catalog| {
+            let text = serde_json::to_string(catalog)
+                .map_err(|error| format!("invalid catalog: {error}"))?;
+            liannu::catalog::Catalog::from_json(&text)
+                .map_err(|error| format!("invalid catalog: {error}"))
+        })
+        .transpose()
+}
+
+fn parse_policy_test_dialect(name: &str) -> Option<Dialect> {
+    Some(match name {
+        "postgres" => Dialect::Postgres,
+        "mysql" => Dialect::Mysql,
+        "oracle" => Dialect::Oracle,
+        "mssql" => Dialect::Mssql,
+        "sqlite" => Dialect::Sqlite,
+        "clickhouse" => Dialect::Clickhouse,
+        "duckdb" => Dialect::Duckdb,
+        "snowflake" => Dialect::Snowflake,
+        "bigquery" => Dialect::Bigquery,
+        "redshift" => Dialect::Redshift,
+        "hive" => Dialect::Hive,
+        "spark" => Dialect::Spark,
+        "databricks" => Dialect::Databricks,
+        "teradata" => Dialect::Teradata,
+        _ => return None,
+    })
 }
 
 fn load_sql(sql_arg: Option<String>, stdin: &str, err: &mut dyn Write) -> Option<String> {

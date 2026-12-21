@@ -6,6 +6,7 @@ pub(crate) mod depth;
 pub(crate) mod fix_scan;
 pub(crate) mod gate;
 pub(crate) mod render;
+pub(crate) mod row_scope;
 
 use crate::dialect::Dialect;
 use sqlparser::tokenizer::TokenWithSpan;

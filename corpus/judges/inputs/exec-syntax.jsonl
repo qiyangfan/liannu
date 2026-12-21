@@ -1,0 +1,36 @@
+{"dialect":"postgres","id":"exec-postgres-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"postgres","id":"exec-postgres-readonly","sql":"BEGIN READ ONLY"}
+{"dialect":"postgres","id":"exec-postgres-timeout","sql":"SET LOCAL statement_timeout = 5000"}
+{"dialect":"postgres","id":"exec-postgres-negative","sql":"SELECT FROM WHERE"}
+{"dialect":"mysql","id":"exec-mysql-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"mysql","id":"exec-mysql-readonly","sql":"START TRANSACTION READ ONLY"}
+{"dialect":"mysql","id":"exec-mysql-timeout","sql":"SET SESSION max_execution_time = 5000"}
+{"dialect":"mysql","id":"exec-mysql-negative","sql":"SELECT a FORM t"}
+{"dialect":"oracle","id":"exec-oracle-row-limit","sql":"SELECT a FROM t FETCH FIRST 10 ROWS ONLY"}
+{"dialect":"oracle","id":"exec-oracle-readonly","sql":"SET TRANSACTION READ ONLY"}
+{"dialect":"oracle","id":"exec-oracle-negative","sql":"SELECT a FROM t BY"}
+{"dialect":"mssql","id":"exec-mssql-row-limit","sql":"SELECT TOP 10 a FROM t"}
+{"dialect":"mssql","id":"exec-mssql-negative","sql":"SELECT TOP a FROM t BY"}
+{"dialect":"sqlite","id":"exec-sqlite-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"sqlite","id":"exec-sqlite-negative","sql":"SELECT a FROM t GROUP"}
+{"dialect":"clickhouse","id":"exec-clickhouse-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"clickhouse","id":"exec-clickhouse-timeout","sql":"SET max_execution_time = 5000"}
+{"dialect":"clickhouse","id":"exec-clickhouse-negative","sql":"SELECT a FROM t WHERE"}
+{"dialect":"duckdb","id":"exec-duckdb-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"duckdb","id":"exec-duckdb-negative","sql":"SELECT a FROM t WHERE WHERE"}
+{"dialect":"snowflake","id":"exec-snowflake-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"snowflake","id":"exec-snowflake-timeout","sql":"ALTER SESSION SET STATEMENT_TIMEOUT_IN_SECONDS = 5"}
+{"dialect":"snowflake","id":"exec-snowflake-negative","sql":"SELECT a FROM t WHERE WHERE"}
+{"dialect":"bigquery","id":"exec-bigquery-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"bigquery","id":"exec-bigquery-negative","sql":"SELECT a FROM t WHERE WHERE"}
+{"dialect":"redshift","id":"exec-redshift-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"redshift","id":"exec-redshift-readonly","sql":"BEGIN READ ONLY"}
+{"dialect":"redshift","id":"exec-redshift-negative","sql":"SELECT FROM WHERE"}
+{"dialect":"hive","id":"exec-hive-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"hive","id":"exec-hive-negative","sql":"SELECT a FROM t WHERE WHERE"}
+{"dialect":"spark","id":"exec-spark-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"spark","id":"exec-spark-negative","sql":"SELECT a FROM t WHERE ("}
+{"dialect":"databricks","id":"exec-databricks-row-limit","sql":"SELECT a FROM t LIMIT 10"}
+{"dialect":"databricks","id":"exec-databricks-negative","sql":"SELECT a FROM t WHERE WHERE"}
+{"dialect":"teradata","id":"exec-teradata-row-limit","sql":"SELECT TOP 10 a FROM t"}
+{"dialect":"teradata","id":"exec-teradata-negative","sql":"SELCT a FROM t"}

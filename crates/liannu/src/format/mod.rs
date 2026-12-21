@@ -67,7 +67,9 @@ pub(crate) fn format_statement(
     };
     // ② 打印
     let printed = print(&doc, options);
-    // ③ 词流门禁：词令牌序列相同（忽略大小写由词归一承担，忽略空白与注释）
+    // ③ 词流门禁：词令牌序列相同（规格「只重排输入里已有的词」：忽略纯空白、
+    //    注释的位置、关键字大小写与逗号位置；注释保留门禁——翻译器不携带注释，
+    //    含注释语句必对不上 → 原样返回保注释）
     if !token_sequences_equal(original_sql, &printed) {
         return FormatOutcome::Passthrough {
             reason: PassthroughReason::UnsupportedConstruct,
@@ -80,12 +82,19 @@ pub(crate) fn format_statement(
 /// 词令牌归一：词折叠小写（引号标识符保留引号形态）、字符串按形态定界、
 /// 其余令牌（操作符/标点/占位符）用 Display 作规范形——门禁不丢弃任何
 /// 有语义的令牌（评审发现 D-1：此前操作符/逗号/括号/占位符全被丢弃，
-/// 两条活输入产出「格式化成功」的非法 SQL）。
+/// 两条活输入产出「格式化成功」的非法 SQL）。纯空白由调用方过滤（规格
+/// 「忽略空白」）；注释是 Whitespace 子类型，由调用方保留门禁。
 fn canonical_token(token: &sqlparser::tokenizer::Token) -> String {
     use sqlparser::tokenizer::Token;
     match token {
         Token::Word(w) => match w.quote_style {
-            Some(q) if q == '`' || q == '"' || q == '[' => format!("{q}{}{q}", w.value),
+            // 引号形态回排：反引号/双引号两侧同符；方括号（MSSQL）闭侧是
+            // ]——规范形必须与裸词可区分（tripwire 的单射性；闭侧若也用
+            // [，裸词 "[x[" 会与引词 x 撞形）
+            Some(q @ ('`' | '"' | '[')) => {
+                let close = if q == '[' { ']' } else { q };
+                format!("{q}{}{close}", w.value)
+            }
             _ => w.value.to_lowercase(),
         },
         Token::Number(n, _) => n.clone(),
@@ -94,9 +103,7 @@ fn canonical_token(token: &sqlparser::tokenizer::Token) -> String {
         Token::DollarQuotedString(s) => s.value.clone(),
         Token::NationalStringLiteral(s) => s.clone(),
         Token::EscapedStringLiteral(s) => s.clone(),
-        // 空白与注释（0.64 里注释是 Whitespace 子类型）不参与比较；
         // 其余一律 Display 规范形——不静默丢弃任何令牌
-        Token::Whitespace(_) => String::new(),
         other => other.to_string(),
     }
 }
@@ -106,7 +113,24 @@ fn token_sequences_equal(a: &str, b: &str) -> bool {
     fn tokens(sql: &str) -> Option<Vec<String>> {
         let dialect = sqlparser::dialect::GenericDialect {};
         let list = Tokenizer::new(&dialect, sql).tokenize().ok()?;
-        Some(list.into_iter().map(|t| canonical_token(&t)).collect())
+        Some(
+            list.into_iter()
+                .filter_map(|t| match t {
+                    // 规格「忽略空白」：纯空白不参与词流比较（翻译器重排空白是
+                    // 本职——此前空白映射成空串仍占槽位做位置比较，紧排输入
+                    // 与 Display 译文的空白位次差被误判为词流变动，UPDATE 紧排/
+                    // 多 CTE/规格「子句各占一行」紧排场景全部被误拦，行为发现 5）
+                    RawToken::Whitespace(sqlparser::tokenizer::Whitespace::Space)
+                    | RawToken::Whitespace(sqlparser::tokenizer::Whitespace::Newline)
+                    | RawToken::Whitespace(sqlparser::tokenizer::Whitespace::Tab) => None,
+                    // 注释（0.64 里是 Whitespace 子类型）保留门禁：翻译器不携带
+                    // 注释，含注释语句必对不上 → 原样返回保注释（「注释一条不丢」
+                    // 的保守实现）
+                    RawToken::Whitespace(other) => Some(format!("<comment {other:?}>")),
+                    other => Some(canonical_token(&other)),
+                })
+                .collect(),
+        )
     }
     match (tokens(a), tokens(b)) {
         (Some(x), Some(y)) => x == y,
@@ -114,24 +138,73 @@ fn token_sequences_equal(a: &str, b: &str) -> bool {
     }
 }
 
+/// 单条语句的切片。
+struct StatementSlice {
+    text: String,
+    terminated: bool,
+    /// 切片区域含可执行注释（`/*! … */`）的语法标记——这类语句被分词器重切为
+    /// 内容令牌，门禁失明（分词同样重切，内容令牌恰好与译文对齐，如
+    /// `/*! 1 */` → `SELECT 1`），由信封直接原样返回（行为发现 6；判定见
+    /// `bearing_slice`）。
+    comment_bearing: bool,
+}
+
+/// 语句切分产物：每条语句的切片，及末尾分号之后的尾注文本。
+struct StatementSlices {
+    items: Vec<StatementSlice>,
+    /// 末尾分号之后只剩注释（或全文只有注释）时的原文——切片模型没有可依附的
+    /// 语句，由信封兜底追加（行为发现 6：注释一条不丢，多重集语义不区分位置）。
+    trailing: String,
+}
+
 /// 按语句切分原文：区间与「是否以分号终止」由分词令牌判定——行注释以 `;`
-/// 结尾不是终止符（二次评审 N5：按文本判断会被注释伪造）。
-fn statement_slices(sql: &str, dialect: crate::dialect::Dialect) -> Option<Vec<(String, bool)>> {
+/// 结尾不是终止符（二次评审 N5：按文本判断会被注释伪造）。切片起点先于首令牌
+/// （语句前有先导注释）时注释字节随切片进入门禁视野——先导注释是正常注释
+/// 令牌，门禁失配即原样返回；可执行注释形态由 comment_bearing 兜住（区域起点
+/// 定界 + `/*!` 字面标记，见 `region_begin` 与 `bearing_slice`）。
+fn statement_slices(sql: &str, dialect: crate::dialect::Dialect) -> Option<StatementSlices> {
     let toks = Tokenizer::new(crate::parse::parser_for(dialect), sql)
         .tokenize_with_location()
         .ok()?;
     let map = crate::engine::CharMap::new(sql);
-    let mut slices: Vec<(String, bool)> = Vec::new();
+    let mut slices: Vec<StatementSlice> = Vec::new();
+    // 首个非空白令牌的位置，以及它之前的语句区域注释起点（每条语句至多记第一个，
+    // 起点取第一条即可让整段注释都落进切片）
     let mut start: Option<(u64, u64)> = None;
+    let mut gap_comment: Option<(u64, u64)> = None;
+    // 上一条语句的结束字节：exec_comment_start 回溯的下界——区域外的 `/*!`
+    // 属于前一条语句（如字符串字面量内），不得劫持本语句切片起点
+    let mut floor: usize = 0;
     for tws in &toks {
         match &tws.token {
             RawToken::SemiColon => {
                 let (sl, sc) = start.take()?;
-                let begin = exec_comment_start(sql, map.offset(sl as usize, sc as usize)?);
+                let raw = match gap_comment.take() {
+                    Some((cl, cc)) => map.offset(cl as usize, cc as usize)?,
+                    None => map.offset(sl as usize, sc as usize)?,
+                };
+                let begin = region_begin(sql, raw, floor);
                 let end = map.offset(tws.span.end.line as usize, tws.span.end.column as usize)?;
-                slices.push((sql[begin..end].to_string(), true));
+                let text = sql[begin..end].to_string();
+                slices.push(StatementSlice {
+                    comment_bearing: bearing_slice(&text),
+                    text,
+                    terminated: true,
+                });
+                floor = end;
             }
-            RawToken::Whitespace(_) => {}
+            RawToken::Whitespace(w) => {
+                if start.is_none()
+                    && gap_comment.is_none()
+                    && matches!(
+                        w,
+                        sqlparser::tokenizer::Whitespace::SingleLineComment { .. }
+                            | sqlparser::tokenizer::Whitespace::MultiLineComment(_)
+                    )
+                {
+                    gap_comment = Some((tws.span.start.line, tws.span.start.column));
+                }
+            }
             _ => {
                 if start.is_none() {
                     start = Some((tws.span.start.line, tws.span.start.column));
@@ -139,30 +212,92 @@ fn statement_slices(sql: &str, dialect: crate::dialect::Dialect) -> Option<Vec<(
             }
         }
     }
+    let mut trailing = String::new();
     if let Some((sl, sc)) = start {
-        let begin = exec_comment_start(sql, map.offset(sl as usize, sc as usize)?);
-        slices.push((sql[begin..].to_string(), false));
+        let raw = match gap_comment.take() {
+            Some((cl, cc)) => map.offset(cl as usize, cc as usize)?,
+            None => map.offset(sl as usize, sc as usize)?,
+        };
+        let begin = region_begin(sql, raw, floor);
+        let text = sql[begin..].to_string();
+        slices.push(StatementSlice {
+            comment_bearing: bearing_slice(&text),
+            text,
+            terminated: false,
+        });
+    } else {
+        // 末分号后无语句：剩余区域只含注释与空白（真注释、被吞的可执行注释、
+        // 纯空白），起点即 floor——切片模型没有可依附的语句，由信封兜底追加
+        // （行为发现 6：注释一条不丢，多重集语义不区分位置）
+        trailing = sql[floor..].trim_start().to_string();
     }
-    Some(slices)
+    Some(StatementSlices {
+        items: slices,
+        trailing,
+    })
+}
+
+/// 语句区域起点定界：从首令牌/注释令牌的原始起点（raw）向前收编——
+/// ① 区域内若有已闭合 `/*!` 的头（整体被吞形态，如 `/*!*/ SELECT 1`、
+/// `/*!50110 */ SELECT 2`——sqlparser 对 `/*!…*/` 的重切产生伪 span：吞头、
+/// 跳跃缺口，首令牌起点可能落在注释之后的字节上），把起点扩到它的 `/`；
+/// ② 交给 `exec_comment_start` 救未闭合残段（adv_010：begin 落在 `/*!` 前缀
+/// 字节内）。
+fn region_begin(sql: &str, raw: usize, floor: usize) -> usize {
+    let mut b = raw.max(floor);
+    // 收编**最早**的可执行注释头（find 非 rfind）：多重集语义要求区域内全部
+    // 注释保真，起点取第一条即让整段（含后续各条）都落进切片
+    if let Some(pos) = sql[floor..b].find("/*!") {
+        b = floor + pos;
+    }
+    exec_comment_start(sql, b, floor)
+}
+
+/// 字节回退对齐到字符边界（floor 必为边界，停点不越区域下界）。
+fn align_back(sql: &str, mut p: usize, floor: usize) -> usize {
+    while p > floor && !sql.is_char_boundary(p) {
+        p -= 1;
+    }
+    p
 }
 
 /// 可执行注释（`/*! … */`）在 MySQL 方言下被分词器重切成内容令牌，内容令牌的
 /// span 指向注释内部（列口径偏移，可能落在 `/*!` 前缀字节里）——按首令牌 span
 /// 起切会把 `/*!` 前缀切掉，产出非法 SQL（adv_010：`*! DROP TABLE t */` 被
-/// MySQL 裁判判 1064）。起点向前回溯：最近的未闭合 `/*!`（含 begin 落在其前缀
-/// 字节内的情形）时，从它的 `/` 起切；已闭合的不影响（查 `*/`）。
-fn exec_comment_start(sql: &str, begin: usize) -> usize {
+/// MySQL 裁判判 1064）。起点向前回溯：本语句区域（`floor` 之上）内最近的未闭合
+/// `/*!`（含 begin 落在其前缀字节内的情形）时，从它的 `/` 起切；已闭合的不影响
+/// （查 `*/`）。floor 之下的 `/*!` 属于前一条语句（如字符串字面量内），不回扫
+/// （增量评审：无下界时劫持下一语句切片起点）。多字节字符内部不做字节切片，
+/// 回退对齐到字符边界——逐字节回退会在 `SELECT '中文'; …` 的字节 13 panic
+/// （增量评审实证），且 wasm 侧为 trap 而非可捕获 unwind。
+fn exec_comment_start(sql: &str, begin: usize, floor: usize) -> usize {
     let bound = (begin + 2).min(sql.len());
-    let mut p = bound.saturating_sub(3);
+    let mut p = align_back(sql, bound.saturating_sub(3), floor);
     loop {
-        if sql[p..].starts_with("/*!") && !sql[(p + 3).min(begin)..begin].contains("*/") {
-            return p;
-        }
-        if p == 0 {
+        if p < floor {
             return begin;
         }
-        p -= 1;
+        if sql[p..].starts_with("/*!") {
+            // 命中即证明 p..p+3 为 ASCII，p+3 必为字符边界
+            let window = (p + 3).min(begin);
+            if !sql[window..begin].contains("*/") {
+                return p;
+            }
+        }
+        if p == floor {
+            return begin;
+        }
+        p = align_back(sql, p - 1, floor);
     }
+}
+
+/// 切片的 comment_bearing 终判：区域文本含可执行注释语法标记 `/*!` 即触发
+/// 原样返回。重切形态多样（无空白紧跟 `SELECT/*!x*/`、纯版本号 `/*!50110 */`
+/// 被分词器整体吞成空白令牌、伪 span 跳跃缺口），从令牌 span 间接推断不完备；
+/// 字面标记完备覆盖全部可执行注释形态。误伤面（字符串字面量含 `/*!` 子串）
+/// 落在保真安全侧——本可格式化的语句原样返回，不产生错误输出。
+fn bearing_slice(text: &str) -> bool {
+    text.contains("/*!")
 }
 
 /// 翻译器：语句 → 文档（关键词标记）。形态度不支持的语句返回 None（005 D2）。
@@ -233,22 +368,41 @@ fn translate_statement(stmt: &sqlparser::ast::Statement, options: &FormatOptions
             Some(Doc::Concat(docs))
         }
         sqlparser::ast::Statement::Delete(delete) => {
-            let mut docs = vec![
-                kw("DELETE", options),
-                Doc::Text(" ".to_string()),
-                kw("FROM", options),
-                Doc::Text(" ".to_string()),
-            ];
-            if let Some(first) = delete.tables.first() {
-                docs.push(Doc::Text(first.to_string()));
+            let mut docs = vec![kw("DELETE", options)];
+            // MySQL 多表删除（DELETE t1, t2 FROM …）的删除目标在 tables；标准
+            // 形态表在 from——绝不再补第二个 FROM（行为发现 5：双 FROM 译文恒被
+            // 词流门禁拦下，DELETE 全形态恒 passthrough）
+            if !delete.tables.is_empty() {
+                docs.push(Doc::Text(" ".to_string()));
+                docs.push(Doc::Text(
+                    delete
+                        .tables
+                        .iter()
+                        .map(|name| name.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ));
             }
-            if let sqlparser::ast::FromTable::WithFromKeyword(from) = &delete.from {
-                docs.push(Doc::Text(" ".to_string()));
-                docs.push(kw("FROM", options));
-                docs.push(Doc::Text(" ".to_string()));
-                if let Some(first) = from.first() {
-                    docs.push(Doc::Text(first.to_string()));
+            match &delete.from {
+                sqlparser::ast::FromTable::WithFromKeyword(from) => {
+                    docs.push(Doc::Text(" ".to_string()));
+                    docs.push(kw("FROM", options));
+                    docs.push(Doc::Text(" ".to_string()));
+                    docs.push(Doc::Text(table_with_joins_list(from)));
                 }
+                sqlparser::ast::FromTable::WithoutKeyword(items) => {
+                    if !items.is_empty() {
+                        docs.push(Doc::Text(" ".to_string()));
+                        docs.push(Doc::Text(table_with_joins_list(items)));
+                    }
+                }
+            }
+            // USING（Snowflake/Postgres/MySQL）：丢弃会被词流门禁拦下
+            if let Some(using) = &delete.using {
+                docs.push(Doc::Text(" ".to_string()));
+                docs.push(kw("USING", options));
+                docs.push(Doc::Text(" ".to_string()));
+                docs.push(Doc::Text(table_with_joins_list(using)));
             }
             if let Some(selection) = &delete.selection {
                 docs.push(Doc::Text(" ".to_string()));
@@ -278,14 +432,18 @@ fn translate_query(query: &sqlparser::ast::Query, options: &FormatOptions) -> Op
                 docs.push(Doc::Text(",".to_string()));
                 docs.push(Doc::Text(" ".to_string()));
             }
-            docs.push(Doc::Text(cte.alias.name.value.clone()));
+            docs.push(Doc::Text(cte.alias.name.to_string()));
             docs.push(Doc::Text(" ".to_string()));
             docs.push(kw("AS", options));
             docs.push(Doc::Text(" ".to_string()));
             docs.push(Doc::Text("(".to_string()));
-            docs.push(translate_query(&cte.query, options)?);
+            docs.push(inline_cte_query(translate_query(&cte.query, options)?));
             docs.push(Doc::Text(")".to_string()));
         }
+        // CTE 尾括号与查询体之间的分隔：译文缺这个空格曾被空白敏感的旧门禁
+        // 掩盖（对不上 → passthrough），门禁按规格忽略空白后缺格子的译文
+        // 会成为产物（行为发现 5）
+        docs.push(Doc::Text(" ".to_string()));
     }
     // body
     docs.push(translate_body(&query.body, options)?);
@@ -300,6 +458,17 @@ fn translate_query(query: &sqlparser::ast::Query, options: &FormatOptions) -> Op
         docs.push(Doc::Text(limit_clause.to_string().trim().to_string()));
     }
     Some(Doc::Concat(docs))
+}
+
+fn inline_cte_query(doc: Doc) -> Doc {
+    match doc {
+        Doc::Text(_) => doc,
+        Doc::Concat(items) => Doc::Concat(items.into_iter().map(inline_cte_query).collect()),
+        Doc::Group(inner) => Doc::Group(Box::new(inline_cte_query(*inner))),
+        Doc::Indent(inner) => Doc::Indent(Box::new(inline_cte_query(*inner))),
+        Doc::SoftLine | Doc::HardLine => Doc::Text(" ".to_string()),
+        Doc::BreakableText(unbroken, _) => Doc::Text(unbroken),
+    }
 }
 
 fn translate_body(body: &sqlparser::ast::SetExpr, options: &FormatOptions) -> Option<Doc> {
@@ -427,6 +596,15 @@ fn translate_select(select: &sqlparser::ast::Select, options: &FormatOptions) ->
     Some(Doc::Concat(docs))
 }
 
+/// 表引用清单回排（逗号连接；TableWithJoins Display 已含 JOIN/ON 整体渲染）。
+fn table_with_joins_list(items: &[sqlparser::ast::TableWithJoins]) -> String {
+    items
+        .iter()
+        .map(|twj| twj.to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn translate_table_with_joins(
     twj: &sqlparser::ast::TableWithJoins,
     options: &FormatOptions,
@@ -443,9 +621,9 @@ fn translate_table_with_joins(
     })];
     for join in &twj.joins {
         docs.push(Doc::Text(" ".to_string()));
-        // JoinOperator 含约束（ON …），整体渲染
-        docs.push(Doc::Text(" ".to_string()));
-        docs.push(Doc::Text(join.relation.to_string()));
+        // JoinOperator 与 JoinConstraint（ON …/USING …）整体渲染：只渲染
+        // relation 会丢掉 JOIN/ON 令牌，译文必然过不了词流门禁（行为发现 5）
+        docs.push(Doc::Text(join.to_string()));
     }
     Some(Doc::Concat(docs))
 }
@@ -492,13 +670,13 @@ pub fn format_sql(
         }
     };
     // 语句区间：首词到分号（含）；对不上则整段原样返回（fail-closed）
-    let Some(slices) = statement_slices(sql, dialect) else {
+    let Some(sliced) = statement_slices(sql, dialect) else {
         return FormatOutcome::Passthrough {
             reason: PassthroughReason::UnsupportedConstruct,
             detail: "statement boundaries are not recoverable".to_string(),
         };
     };
-    if slices.len() != parsed.len() {
+    if sliced.items.len() != parsed.len() {
         return FormatOutcome::Passthrough {
             reason: PassthroughReason::UnsupportedConstruct,
             detail: "statement count does not match the source boundaries".to_string(),
@@ -506,24 +684,38 @@ pub fn format_sql(
     }
     let mut parts: Vec<String> = Vec::new();
     for (i, stmt) in parsed.iter().enumerate() {
-        let (slice, has_terminator) = &slices[i];
-        let body = slice.trim_end().trim_end_matches(';').trim_end();
-        match format_statement(stmt, body, options) {
-            FormatOutcome::Formatted(text) => {
-                let mut piece = text.trim_end().to_string();
-                if *has_terminator {
-                    piece.push(';');
+        let s = &sliced.items[i];
+        let body = s.text.trim_end().trim_end_matches(';').trim_end();
+        let piece = if s.comment_bearing {
+            // 门禁对重切内容令牌失明：信封层直接原样返回（D7：一条不影响其他）
+            None
+        } else {
+            match format_statement(stmt, body, options) {
+                FormatOutcome::Formatted(text) => {
+                    let mut piece = text.trim_end().to_string();
+                    if s.terminated {
+                        piece.push(';');
+                    }
+                    Some(piece)
                 }
-                parts.push(piece);
+                FormatOutcome::Passthrough { .. } => None,
             }
-            FormatOutcome::Passthrough { .. } => {
-                // 原样返回：该语句用原文区间（D7：一条不影响其他）
-                parts.push(slice.trim_end().to_string());
-            }
+        };
+        match piece {
+            Some(piece) => parts.push(piece),
+            None => parts.push(s.text.trim_end().to_string()),
         }
         if i + 1 < parsed.len() {
             parts.push(between_statements(options));
         }
+    }
+    // 行为发现 6：末尾分号之后的尾注没有可依附的语句，信封兜底追加（多重集语义）
+    let tail = sliced.trailing.trim_end().to_string();
+    if !tail.is_empty() {
+        if !parts.is_empty() {
+            parts.push(between_statements(options));
+        }
+        parts.push(tail);
     }
     let mut out = parts.join("");
     if !out.ends_with('\n') && !out.is_empty() {
@@ -564,5 +756,75 @@ pub fn format_report(
             detail,
             text: sql.to_string(),
         },
+    }
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::*;
+
+    /// 杀 mod.rs:235:9（delete match arm Statement::Delete in translate_statement）。
+    /// 行为发现 5 修复后 DELETE 标准形态可格式化（FROM 只出一次、译文过门禁）；
+    /// 臂被删 → `_ => None` → passthrough，与 Formatted 可观察面必异。
+    /// 钉的是 format_statement 面（tests/formatter.rs 钉 format_sql 信封字节）。
+    #[test]
+    fn delete_translate_arm_formats_byte_exact() {
+        let sql = "delete from t where x=1";
+        let parsed = sqlparser::parser::Parser::parse_sql(
+            crate::parse::parser_for(crate::dialect::Dialect::Postgres),
+            sql,
+        )
+        .expect("parses");
+        let stmt = parsed.first().expect("one statement");
+        match format_statement(stmt, sql, &FormatOptions::default()) {
+            FormatOutcome::Formatted(text) => assert_eq!(text, "DELETE FROM t WHERE x = 1"),
+            other => panic!("expected formatted, got {other:?}"),
+        }
+    }
+
+    /// 钉 canonical_token 的引号保真契约：三种引号形态与裸词的规范形两两可分
+    /// ——这是词流门禁识别「译文剥引号」的机制（评审发现 D-1 同族；CTE 别名
+    /// 修复后译文也带引号，门禁两侧对称，该分支成为防回归 tripwire）。
+    /// 杀 mod.rs:91 列的 quote 分支谓词变异（== → != / || → && / guard 恒假：
+    /// 分支废/缩 → 裸值塌缩，断言必炸）。guard 恒真经分析级等价登记：对
+    /// GenericDialect 可能产出的两种引号（`"`/`` ` ``）输出不变，分歧面只在
+    /// 永不出现的形态。
+    #[test]
+    fn canonical_token_quote_forms_are_distinct_from_bare() {
+        use sqlparser::keywords::Keyword;
+        use sqlparser::tokenizer::Word;
+        let quoted = |q: char| {
+            canonical_token(&sqlparser::tokenizer::Token::Word(Word {
+                value: "x".to_string(),
+                quote_style: Some(q),
+                keyword: Keyword::NoKeyword,
+            }))
+        };
+        assert_eq!(quoted('"'), "\"x\"");
+        assert_eq!(quoted('`'), "`x`");
+        assert_eq!(quoted('['), "[x]");
+        assert_ne!(quoted('"'), "x");
+        assert_ne!(quoted('`'), "x");
+        assert_ne!(quoted('['), "x");
+    }
+
+    /// 杀 mod.rs:40:9（impl Display for PassthroughReason 的 fmt 体被替换为
+    /// Ok(Default::default())）。Display 的消费面：CLI `format` 命令 stderr
+    /// `error: {reason}: {detail}` 与结果信封；五个原因文本逐字钉死。
+    #[test]
+    fn passthrough_reason_display_text() {
+        let cases = [
+            (
+                PassthroughReason::UnsupportedConstruct,
+                "unsupported_construct",
+            ),
+            (PassthroughReason::ParseError, "parse_error"),
+            (PassthroughReason::InvalidOptions, "invalid_options"),
+            (PassthroughReason::InputTooLarge, "input_too_large"),
+            (PassthroughReason::DepthExceeded, "depth_exceeded"),
+        ];
+        for (reason, text) in cases {
+            assert_eq!(reason.to_string(), text, "{reason:?}");
+        }
     }
 }

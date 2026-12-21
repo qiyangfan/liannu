@@ -2422,6 +2422,32 @@ pub(crate) fn content_scan(sql: &str, statement: usize, out: &mut Vec<Advisory>)
         }
         byte_offset += c.len_utf8();
     }
+    // 个人信息候选校验器（029）：号段/校验位/结构通过的命中按 CNT.006-009
+    // 报线索（级别在规则元数据上：手机号/身份证/银行卡警告、邮箱提示），
+    // 校验不通过的降级为不报。params 只带类别与位置，不回显候选值。
+    for candidate in crate::content::scan_candidates(sql) {
+        let mut params = Params::new();
+        params.insert("category".to_string(), candidate.category.word().into());
+        params.insert("offset".to_string(), (candidate.start as i64).into());
+        out.push(Advisory {
+            rule: candidate.category.rule_id(),
+            level: match candidate.category {
+                crate::content::PiiCategory::Email => AdvisoryLevel::Hint,
+                _ => AdvisoryLevel::Warning,
+            },
+            message: format!(
+                "Sensitive data candidate validated as {}.",
+                candidate.category.word()
+            ),
+            statement,
+            location: None,
+            params,
+            suggestion: Some(
+                "The value matches the format checks; handle it as personal data.".to_string(),
+            ),
+            fix: None,
+        });
+    }
     // 凭据线索（字符串字面量里的密钥前缀形态；初版保守词表）
     for prefix in ["AKIA", "sk-", "ghp_", "xoxb-"] {
         if sql.contains(prefix) {
@@ -2603,5 +2629,38 @@ fn merge_drafts(
         let mut merged = draft.clone();
         merged.level = options.level_of(meta);
         out.push(merged);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // 变异测试补漏（夜批 2026-12-20）：杀 2435:17（Email 臂删除 → 落 `_`
+    // 兜底 Warning）。集成测试 content_pii 已断言同一语义，但夜批 -p liannu
+    // 只跑库内单测、advisory.rs 此前无内联测试模块，故库内直测补齐。
+    // 对照面用 CNT.006 手机号（走 `_` 兜底臂）钉住兜底臂本身活着，防住
+    // 「整个 match 换成单一 Hint」方向的变异。
+    #[test]
+    fn content_scan_email_is_hint_not_warning() {
+        let mut out = Vec::new();
+        content_scan("SELECT 'a@example.com'", 0, &mut out);
+        let email = out
+            .iter()
+            .find(|a| a.rule == "CNT.009")
+            .expect("CNT.009 应报");
+        assert_eq!(email.level, AdvisoryLevel::Hint);
+        assert_eq!(
+            email.params.get("category").and_then(|v| v.as_str()),
+            Some("email")
+        );
+
+        let mut out = Vec::new();
+        content_scan("SELECT '13812345678'", 0, &mut out);
+        let phone = out
+            .iter()
+            .find(|a| a.rule == "CNT.006")
+            .expect("CNT.006 应报");
+        assert_eq!(phone.level, AdvisoryLevel::Warning);
     }
 }

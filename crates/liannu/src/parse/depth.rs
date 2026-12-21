@@ -282,6 +282,10 @@ mod tests {
         scan(sql, Dialect::Mysql.pack().lex)
     }
 
+    fn scan_oracle(sql: &str) -> ScanResult {
+        scan(sql, Dialect::Oracle.pack().lex)
+    }
+
     #[test]
     fn basic_counts_structural_parens() {
         assert_eq!(scan_postgres("SELECT 1").max_paren_depth, 0);
@@ -406,5 +410,88 @@ mod tests {
         // query(root) > select(root) > table_factor(derived b) > query(sub) > select(sub)
         // > table_factor(derived a) > query(sub2) > select(sub2) > table_factor(a) = 9
         assert_eq!(d, 9);
+    }
+
+    // ── 变异测试补漏（夜批 2026-12-20）───────────────────────────────
+    // B 类等价（76:29 析取同值、84:44 预扫描低估被第二层深度门兜底）与 C 类
+    // 登记（84:28 结束位平移一格）见 docs/mutation-baseline.md，不写测试。
+
+    #[test]
+    fn mysql_backslash_run_parity_distinguishes_escape_from_close() {
+        // 杀 46:27：skip_quoted 的 `k -= 1` → `k += 1`（后向游走数整段连续
+        // 反斜杠变前向单步只数到 1——引号前只要有反斜杠，变异恒得奇数 1）。
+        // raw 串实际字符序列：'a\\' = 引号 a 反斜杠 反斜杠 引号——引号前连续
+        // 2 个反斜杠 = 偶数 = 真闭合。原版：字符串在下标 11 闭合，其后 `(1)`
+        // 照常计入 → max=1；变异：视为转义吞掉闭引号与其后全部 → max=0。
+        // 与既有 A-P2-4 回归（单反斜杠=奇数分支）互补：本条钉住偶数分支
+        // 「数完整段再判奇偶」的语义。区分形态必须让结构括号出现在字符串
+        // 之后（`SELECT ('a\\')` 不可区分：`(` 先入计，变异后深度仍为 1）。
+        let sql = r"SELECT 'a\\' + (1)";
+        assert_eq!(scan_mysql(sql).max_paren_depth, 1);
+    }
+
+    #[test]
+    fn skip_quoted_backslash_run_counts_backwards_to_closing_quote() {
+        // 杀 46:27（同上，直调 Scanner 钉闭合下标双保险）。raw 串实际字符
+        // 序列：( ' a \ \ ' ) —— 开引号下标 8，闭引号下标 12；引号前连续 2 个
+        // 反斜杠为偶数 → 真闭合，返回 12。变异（k += 1 前向）只数到 1 个 →
+        // 奇数 → 视为转义一路吞到末尾，返回 n=14。原版 12 / 变异 14。
+        let sql = r"SELECT ('a\\')";
+        let chars: Vec<char> = sql.chars().collect();
+        let s = Scanner {
+            chars: &chars,
+            lex: Dialect::Mysql.pack().lex,
+            i: 8,
+        };
+        assert_eq!(s.skip_quoted('\'', true), 12);
+    }
+
+    #[test]
+    fn postgres_dollar_tag_cannot_match_across_its_own_tail() {
+        // 杀 81:34：hay 起点 `(j+1).min(n)` → `j.min(n)`（变异的 hay 多含开
+        // tag 的尾 `$`，tag 可与开 tag 自身重叠匹配而提前闭合）。SQL =
+        // SELECT $a$a$ + 33 层 `(` + $a$（开 tag 之后正文恰以 `a$` 起头，拼出
+        // 变异 hay 的首窗 `$a$`）：原版正文首查只在尾部命中 → 整体吞掉 →
+        // max=0；变异提前闭合 → 33 层括号按代码计数 → max=33（33>32 也意味着
+        // 判定层 DEPTH_EXCEEDED vs 原版 PASS）。本条在扫描层钉死 0。
+        let sql = format!("SELECT $a$a${}{}", "(".repeat(33), "$a$");
+        assert_eq!(scan_postgres(&sql).max_paren_depth, 0);
+    }
+
+    // ── 变异测试补漏（夜批 2026-12-20 续）：q-quote / 反引号边界簇 ──────
+    // （q 一律带 "SELECT " 前缀使 i=7）
+
+    #[test]
+    fn oracle_q_quote_lowercase_gate_still_opens_q_quote() {
+        // 杀 123:14（首个 `!=` → `==`：变异后门只放走大写 Q，小写 q'[…]' 退化为
+        // 普通单引号串）。原版：q-quote 吞 `can't` 全段 → `(1)` 计数 → depth 1；
+        // 变异：`'[can` 成串、t] 成代码、`'` 再开未闭合串吞掉 `]' + (1)` → depth 0。
+        // （Oracle lex backslash_escapes=false，裸 `'` 即闭合。）
+        assert_eq!(scan_oracle("SELECT q'[can't]' + (1)").max_paren_depth, 1);
+    }
+
+    #[test]
+    fn oracle_q_quote_brace_delimiter_closes_with_brace() {
+        // 杀 133:13（删 `'{'` 臂 → 落 `c if !c.is_alphanumeric()` → close='{'，
+        // 找 `{'` 找不到 `}'` 吞到尾）。原版 `}'` 闭合于 11，`(1)` 计数 → depth 1；
+        // 变异吞全串 → 0。
+        assert_eq!(scan_oracle("SELECT q'{a}' + (1)").max_paren_depth, 1);
+    }
+
+    #[test]
+    fn oracle_q_quote_close_tag_found_by_offset_addition() {
+        // 杀 139:28（`j = self.i + 3` → `self.i * 3`）：i=7 时 j=21 越过闭合 tag
+        // （`]'` 闭于 11）与 n=18 → 跳过搜索直接返回 n-1 吞全串。原版 `(1)` 计数
+        // → depth 1；变异 depth 0。
+        assert_eq!(scan_oracle("SELECT q'[]' + (1)").max_paren_depth, 1);
+    }
+
+    #[test]
+    fn mysql_backtick_scan_resumes_after_closing_quote() {
+        // 杀 189:49（反引号臂 `skip_quoted + 1` → `* 1`）：s.i 停在闭合反引号
+        // （下标 9）上，重进引号臂把「闭合反引号 → 串尾」整段当标识符吞掉。
+        // 现有用例 `SELECT `(` FROM t` 之后无括号故幸存。原版 `+ (1)` 计数
+        // → depth 1；变异吞掉 → 0。终止性：skip_quoted 最坏返回 n，s.i 单调前进。
+        assert_eq!(scan_mysql("SELECT `a` + (1)").max_paren_depth, 1);
     }
 }

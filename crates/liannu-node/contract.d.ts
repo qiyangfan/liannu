@@ -75,6 +75,8 @@ export type ColumnSelectorDoc = {
 
 export type CommaPosition = 'trailing' | 'leading';
 
+export type CompareOp = 'eq' | 'not_eq' | 'lt' | 'lt_eq' | 'gt' | 'gt_eq' | 'like';
+
 export type Completeness = 'complete' | 'partial';
 
 export type ComplexityBand = 'low' | 'medium' | 'high';
@@ -98,9 +100,19 @@ export type EdgeRelation = 'direct' | 'transform' | 'aggregate' | 'constant' | '
 export type Evidence = 'A' | 'B';
 
 export interface ExecutePlan {
+  injected: InjectedCounts;
+  max_rows?: unknown;
   params: string[];
+  plan_version: string;
+  policy_digest: string;
+  post: string[];
+  pre: string[];
+  read_only_by?: unknown;
+  row_limit_by?: unknown;
   sql: string;
-  status: string;
+  sql_digest: string;
+  timeout_by?: unknown;
+  timeout_ms?: unknown;
 }
 
 export interface Finding {
@@ -353,6 +365,7 @@ export interface PolicyDoc {
   reserved_schemas?: string[];
   reserved_table_names?: string[];
   reserved_table_prefixes?: string[];
+  row_rules?: RowRuleDoc[];
   use_dialect_defaults?: boolean;
 }
 
@@ -361,6 +374,25 @@ export interface Position {
   line: number;
   offset: number;
 }
+
+export type PredicateValue = {
+  kind: 'integer';
+  value: number;
+} | {
+  kind: 'decimal';
+  text: string;
+} | {
+  kind: 'text';
+  value: string;
+} | {
+  kind: 'boolean';
+  value: boolean;
+} | {
+  kind: 'null';
+} | {
+  kind: 'subject';
+  name: string;
+};
 
 export interface Profile {
   complexity_band: ComplexityBand;
@@ -443,6 +475,35 @@ export interface ResolvedTable {
   location?: Span | null;
   name: string;
   schema?: unknown;
+}
+
+export type RowPredicate = {
+  column: string;
+  kind: 'compare';
+  op: CompareOp;
+  value: PredicateValue;
+} | {
+  column: string;
+  kind: 'in_list';
+  values: PredicateValue[];
+} | {
+  column: string;
+  kind: 'is_null';
+  negated: boolean;
+} | {
+  children: RowPredicate[];
+  kind: 'and';
+} | {
+  children: RowPredicate[];
+  kind: 'or';
+} | {
+  kind: 'not';
+  predicate: RowPredicate;
+};
+
+export interface RowRuleDoc {
+  predicate: RowPredicate;
+  table: string;
 }
 
 export interface Schema {

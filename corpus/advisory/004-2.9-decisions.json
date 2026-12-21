@@ -1,0 +1,9 @@
+{
+  "decisions": [
+    {
+      "key": "modou:regression:TestFun001PredicateContext.test_set_assignment_not_flagged:1:PERF.040",
+      "status": "有意为之",
+      "reason": "该回归向量只验证 SET 表达式中的函数不触发 FUN.001；SQL 本身没有 UPDATE WHERE，PERF.040 对全表更新的严重提示符合其定义。"
+    }
+  ]
+}

@@ -311,12 +311,28 @@ impl Engine {
         Ok(Guarded::Execute {
             sql: product_sql,
             params: Vec::new(),
+            metadata: crate::report::PlanMetadata {
+                pre: Vec::new(),
+                post: Vec::new(),
+                max_rows: None,
+                timeout_ms: None,
+                row_limit_by: None,
+                timeout_by: None,
+                read_only_by: None,
+                row_conditions: 0,
+                masked_columns: column_targets
+                    .as_ref()
+                    .map_or(0, |targets| targets.masks.len() as u32),
+                omitted_columns: 0,
+                policy_digest: policy.digest().to_string(),
+            },
         })
     }
 
     /// 带行级过滤与列级权限的放行（006）：目录为第二个输入。策略含列级规则而
     /// 未给目录时按 CATALOG_REQUIRED 拒绝（fail-closed：看不见列就判断不了权限）；
-    /// 策略不含列级规则时与 `guard` 逐字节相同。
+    /// 策略含行级规则时走逐表注入路径（026），主体属性走缺省空绑定（规则引用
+    /// 主体属性时按输入错误拒绝）；否则与 `guard` 逐字节相同。
     pub fn guard_with_catalog(
         &self,
         sql: &str,
@@ -324,8 +340,30 @@ impl Engine {
         filter: &RowFilter,
         catalog: Option<&Catalog>,
     ) -> Result<Guarded, GuardError> {
+        self.guard_with_principal(
+            sql,
+            policy,
+            &crate::authorization::SubjectBindings::default(),
+            Some(filter),
+            catalog,
+        )
+    }
+
+    /// 逐表注入放行（026）：主体属性绑定显式带入。策略行级规则引用的主体属性
+    /// 缺失即输入错误（不产出 SQL）；过滤条件折算成主表上的临时行级规则参与
+    /// 逐表注入（006 口径）。
+    pub fn guard_with_principal(
+        &self,
+        sql: &str,
+        policy: &Policy,
+        bindings: &crate::authorization::SubjectBindings,
+        filter: Option<&RowFilter>,
+        catalog: Option<&Catalog>,
+    ) -> Result<Guarded, GuardError> {
         // ⓪ 过滤参数校验：非法参数报输入错误，不产出 SQL 文本
-        filter.validate().map_err(GuardError::Input)?;
+        if let Some(filter) = filter {
+            filter.validate().map_err(GuardError::Input)?;
+        }
         // ① 同 check 的解析门；② 判定不是 PASS → Blocked，报告与直接判定逐字节相同
         let parsed = parse_gate(sql, self.dialect, &self.limits);
         let mut findings = self.run_rules(&parsed, policy);
@@ -338,7 +376,19 @@ impl Engine {
         // ③ 行级过滤注入前置：注入不了 → 报告追加 SCOPE_NOT_APPLIED → Blocked
         //    （先于列级检查：行级过滤是本通道的授权手段，注入不了即无法放行）
         let models = Self::statement_models(&parsed);
-        if let Some(reason) = scope::why_not(&models) {
+        if policy.has_row_rules() {
+            // 逐表注入路径：多条语句拒绝；其余拒绝面（可空侧不可包装、无规则
+            // 的视图）在站点匹配后判（026）。
+            if models.len() > 1 {
+                findings.push(Finding::new(
+                    Code::ScopeNotApplied,
+                    0,
+                    scope::scope_finding_params(ScopeReason::MultiStatement),
+                ));
+                let report = self.build_report_with_extras(sql, &parsed, findings, catalog);
+                return Ok(Guarded::Blocked(Box::new(report)));
+            }
+        } else if let Some(reason) = scope::why_not_filter(&models) {
             findings.push(Finding::new(
                 Code::ScopeNotApplied,
                 0,
@@ -379,7 +429,27 @@ impl Engine {
             return Ok(Guarded::Blocked(Box::new(report)));
         }
         // ⑤ 注入计划 → 列改写 → 渲染 → 产物自检（code-design 3.4）。
-        self.inject_and_selfcheck(sql, policy, &parsed, filter, catalog, column_targets)
+        if policy.has_row_rules() {
+            self.inject_per_table(
+                sql,
+                policy,
+                bindings,
+                &parsed,
+                filter,
+                catalog,
+                column_targets,
+            )
+        } else {
+            let Some(filter) = filter else {
+                // 无过滤条件就没有注入位；策略无行级规则时「放行」由
+                // release_with_catalog 承担。guard 系入口恒带过滤条件，
+                // 此分支按不可达兜底（fail-closed）。
+                return Err(GuardError::Input(crate::error::InputError::new(
+                    "guard requires a row filter when the policy has no row rules",
+                )));
+            };
+            self.inject_and_selfcheck(sql, policy, &parsed, filter, catalog, column_targets)
+        }
     }
 
     /// 注入计划 → 列改写 → 渲染 → 产物自检（code-design 3.4）。
@@ -400,7 +470,15 @@ impl Engine {
             text: pi.value,
             quote_style: pi.quote_style,
         });
-        let plan = scope::plan(model, alias, self.dialect.pack().ident_quote, filter);
+        // 注入编号避开用户自带的 :ds_N（与逐表注入路径同一撞名避让口径）
+        let ds_offset = parse::row_scope::max_ds_placeholder_index(stmt).map_or(0, |m| m + 1);
+        let plan = scope::plan(
+            model,
+            alias,
+            self.dialect.pack().ident_quote,
+            filter,
+            ds_offset,
+        );
         // ④½ 列改写（006）：脱敏替换与星号展开在谓词注入前落到同一份副本上。
         let rewritten_stmt = match &column_targets {
             Some(targets) => {
@@ -425,7 +503,10 @@ impl Engine {
             None => Some(stmt.clone()),
         };
         // ⑤ 渲染产物（scope::why_not 已排除不可注入形态；此处 None 按 fail-closed 拒绝）
-        let Some(product_sql) = rewritten_stmt.and_then(|s| render::render(&s, &plan)) else {
+        let Some(product_sql) = rewritten_stmt
+            .as_ref()
+            .and_then(|s| render::render(s, &plan))
+        else {
             let findings = vec![Finding::new(
                 Code::ScopeNotApplied,
                 0,
@@ -439,9 +520,19 @@ impl Engine {
         //    不是 PASS，或语句类型与表引用变了 → 引擎错误，不交出 SQL
         let recheck_parsed = parse_gate(&product_sql, self.dialect, &self.limits);
         let recheck_findings = self.run_rules(&recheck_parsed, policy);
+        // 占位符增量：产物 = 列改写基线的用户 :ds_N + 注入参数（编号避让正确性
+        // 的自检；基线取列改写后副本，与逐表注入路径同口径）
+        let base_placeholders = rewritten_stmt
+            .as_ref()
+            .map_or(0, parse::row_scope::count_param_placeholders);
+        let product_placeholders = recheck_parsed
+            .statements
+            .first()
+            .map_or(0, |(s, _)| parse::row_scope::count_param_placeholders(s));
         let equivalent = recheck_findings.is_empty()
             && same_statements(parsed, &recheck_parsed)
-            && same_tables(parsed, &recheck_parsed);
+            && same_tables(parsed, &recheck_parsed)
+            && product_placeholders == base_placeholders + plan.params.len();
         if !equivalent {
             return Err(GuardError::Engine(EngineError::new(
                 "product self-check failed: the guarded SQL did not re-verify as equivalent",
@@ -450,7 +541,287 @@ impl Engine {
         Ok(Guarded::Execute {
             sql: product_sql,
             params: plan.params,
+            metadata: crate::report::PlanMetadata {
+                pre: Vec::new(),
+                post: Vec::new(),
+                max_rows: None,
+                timeout_ms: None,
+                row_limit_by: None,
+                timeout_by: None,
+                read_only_by: None,
+                row_conditions: 1,
+                masked_columns: column_targets
+                    .as_ref()
+                    .map_or(0, |targets| targets.masks.len() as u32),
+                omitted_columns: 0,
+                policy_digest: policy.digest().to_string(),
+            },
         })
+    }
+
+    /// SCOPE_NOT_APPLIED 拒绝的统一出口（逐表注入路径）。
+    fn scope_blocked(
+        &self,
+        sql: &str,
+        parsed: &Parsed,
+        reason: ScopeReason,
+        catalog: Option<&Catalog>,
+    ) -> Guarded {
+        let findings = vec![Finding::new(
+            Code::ScopeNotApplied,
+            0,
+            scope::scope_finding_params(reason),
+        )];
+        Guarded::Blocked(Box::new(
+            self.build_report_with_extras(sql, parsed, findings, catalog),
+        ))
+    }
+
+    /// 逐表注入（026）：枚举基表引用站点，按策略行级规则（与折算成主表临时
+    /// 规则的过滤条件）匹配；非空侧条件 AND 并进所在块 WHERE，可空侧包装成
+    /// 派生表。产物自检加字面量逐个保留与注入个数相等（row-injection 产物
+    /// 复核口径）。
+    #[allow(clippy::too_many_arguments)]
+    fn inject_per_table(
+        &self,
+        sql: &str,
+        policy: &Policy,
+        bindings: &crate::authorization::SubjectBindings,
+        parsed: &Parsed,
+        filter: Option<&RowFilter>,
+        catalog: Option<&Catalog>,
+        column_targets: Option<crate::columns::ColumnTargets>,
+    ) -> Result<Guarded, GuardError> {
+        let (stmt, model) = parsed
+            .statements
+            .first()
+            .expect("policy path requires at least one statement");
+        // 列改写（006）：脱敏替换与星号展开先落到同一份副本上
+        let base_stmt = self.apply_column_rewrite(stmt, column_targets.as_ref())?;
+        // 过滤条件折算成主表上的临时行级规则（006 口径）：限定名取模型主表；
+        // 带过滤条件而主表定位不到（集合运算 / VALUES 根 / 无 FROM）时过滤
+        // 条件无处安放——按 guard-cli「定位不到主表」口径拒绝（fail-closed）；
+        // 未带过滤条件时仅按策略行级规则注入。
+        let main_pattern = match (filter, model.main_table.as_ref()) {
+            (None, _) => None,
+            (_, None) => {
+                return Ok(self.scope_blocked(sql, parsed, ScopeReason::MainTableNotFound, catalog))
+            }
+            // 主表形态与 why_not_filter 同口径：CTE/函数名引用不是基表，过滤
+            // 条件注在其输出列上会被调用方的投影别名架空——按 MAIN_TABLE_NOT_FOUND
+            // 拒绝（fail-closed）
+            (Some(_), Some(t)) if t.kind != crate::model::TableKind::Base => {
+                return Ok(self.scope_blocked(sql, parsed, ScopeReason::MainTableNotFound, catalog))
+            }
+            (Some(_), Some(t)) => {
+                let mut segs = Vec::new();
+                if let Some(c) = &t.catalog {
+                    segs.push(c.clone());
+                }
+                if let Some(sc) = &t.schema {
+                    segs.push(sc.clone());
+                }
+                segs.push(t.name.clone());
+                Some(crate::policy::TablePattern::from_segments(&segs))
+            }
+        };
+        // 站点枚举 + 规则匹配 + 计划构造
+        let sites = parse::row_scope::enumerate(&base_stmt);
+        let quote = self.dialect.pack().ident_quote;
+        let mode = self.dialect.pack().identifier_matching.table_mode();
+        // 注入编号避开用户自带的 :ds_N（撞名会让调用方的绑定把两处条件绑到
+        // 同一个值上）：从用户最大序号 +1 起编，无用户占位符从 0 起编
+        let ds_offset = parse::row_scope::max_ds_placeholder_index(&base_stmt).map_or(0, |m| m + 1);
+        let mut plan_items: Vec<parse::row_scope::InjectItem> = Vec::new();
+        let mut params: Vec<String> = Vec::new();
+        for site in &sites {
+            if site.table_function {
+                continue;
+            }
+            let matched = policy.row_rules_for(&site.segments);
+            // 过滤条件折算成主表的临时规则：与主表限定名一致的站点都要过滤
+            // （同名引用逐表口径）；001 语义下占位符裸带、值由调用方绑定。
+            let filter_here = main_pattern
+                .as_ref()
+                .is_some_and(|pattern| pattern.matches(&site.segments));
+            if matched.is_empty() && !filter_here {
+                // 无规则也无过滤位：目录标视图 → VIEW_WITHOUT_RULE（目录不在
+                // 时视图与表无法区分，按表名匹配规则——已知边界）；否则保持
+                // 原样。主表站点带过滤位时不做视图拒绝（预过滤视图 + 过滤是
+                // 001 的合法场景）。
+                if let Some(catalog) = catalog {
+                    if self.catalog_is_view(catalog, &site.segments, mode) {
+                        return Ok(self.scope_blocked(
+                            sql,
+                            parsed,
+                            ScopeReason::ViewWithoutRule,
+                            Some(catalog),
+                        ));
+                    }
+                }
+                continue;
+            }
+            // 不可包装形态需要包装（可空侧）→ UNSUPPORTED_TABLE_FORM；过滤位
+            // 站点同样受此约束（过滤条件没有可落的位置即拒绝）
+            if site.nullable && site.unwrappable.is_some() {
+                return Ok(self.scope_blocked(
+                    sql,
+                    parsed,
+                    ScopeReason::UnsupportedTableForm,
+                    catalog,
+                ));
+            }
+            let qualifier = site
+                .alias
+                .as_ref()
+                .unwrap_or_else(|| site.segments.last().expect("base site has name"));
+            let action = if site.nullable {
+                parse::row_scope::InjectAction::Wrap
+            } else {
+                parse::row_scope::InjectAction::Where
+            };
+            // 同一站点的多条规则与过滤临时规则之间是与（006 D：同一张表的
+            // 多条规则之间是与）；合并成单个计划项（改写按站点对齐）。
+            let mut conditions: Vec<sqlparser::ast::Expr> = Vec::new();
+            for pred in matched {
+                let first = ds_offset + params.len();
+                let (expr, mut site_params) =
+                    parse::row_scope::predicate_expr(pred, qualifier, quote, bindings, first)
+                        .map_err(|e| {
+                            GuardError::Input(crate::error::InputError::new(&e.message))
+                        })?;
+                params.append(&mut site_params);
+                conditions.push(expr);
+            }
+            if let (true, Some(filter)) = (filter_here, filter) {
+                let (column, arity) = match filter {
+                    RowFilter::Eq { column } => (column, 1usize),
+                    RowFilter::In { column, values } => (column, *values),
+                };
+                let first = ds_offset + params.len();
+                let (expr, n) =
+                    parse::row_scope::filter_expr(column, arity, qualifier, quote, first);
+                for i in first..first + n {
+                    params.push(format!("ds_{i}"));
+                }
+                conditions.push(expr);
+            }
+            let combined = fold_and_nested(&mut conditions);
+            plan_items.push(parse::row_scope::InjectItem {
+                order: site.order,
+                action,
+                expr: combined,
+            });
+        }
+        // 零命中且无列改写（无规则站点也无过滤位、无脱敏）→ 产物 = 原文。
+        // 有列改写时产物必须来自改写副本：原文会静默丢掉脱敏，而
+        // masked_columns 已在元数据里承诺（fail-open 缺口）。命中与否看计划
+        // 项数而不是占位符数——为空判定（IsNull）等无值谓词不产占位符，注入照常
+        let product_sql = if plan_items.is_empty() && column_targets.is_none() {
+            // 语句里没有任何受保护的引用与脱敏：产物不含注入条件，原文原样放行
+            sql.to_string()
+        } else {
+            // 空计划 + 有列改写时 rewrite 返回改写副本本身（列脱敏在产物生效）
+            let product_stmt = parse::row_scope::rewrite(&base_stmt, &plan_items);
+            let product_text = product_stmt.to_string();
+            // ⑥ 产物自检：再判定 PASS + 表引用集合 + 字面量逐个（基线取列
+            // 改写后的副本——脱敏模板字面量是合法新增）+ 占位符增量（用户
+            // 自带的 :ds_N 原样保留，只计注入新增）
+            let recheck_parsed = parse_gate(&product_text, self.dialect, &self.limits);
+            let recheck_findings = self.run_rules(&recheck_parsed, policy);
+            let base_placeholders = parse::row_scope::count_param_placeholders(&base_stmt);
+            let placeholders = parse::row_scope::count_param_placeholders(&product_stmt);
+            let equivalent = recheck_findings.is_empty()
+                && same_tables(parsed, &recheck_parsed)
+                && stmt_literals(&base_stmt) == stmt_literals(&product_stmt)
+                && placeholders == base_placeholders + params.len();
+            if !equivalent {
+                return Err(GuardError::Engine(EngineError::new(
+                    "product self-check failed: the guarded SQL did not re-verify as equivalent",
+                )));
+            }
+            product_text
+        };
+        Ok(Guarded::Execute {
+            sql: product_sql,
+            params,
+            metadata: crate::report::PlanMetadata {
+                pre: Vec::new(),
+                post: Vec::new(),
+                max_rows: None,
+                timeout_ms: None,
+                row_limit_by: None,
+                timeout_by: None,
+                read_only_by: None,
+                // 行级注入条件个数 = 命中引用个数（与 001 单条件路径的
+                // row_conditions: 1 同语义；占位符个数不等于条件个数——IN
+                // 过滤一条条件带多个占位符）
+                row_conditions: plan_items.len() as u32,
+                masked_columns: column_targets
+                    .as_ref()
+                    .map_or(0, |targets| targets.masks.len() as u32),
+                omitted_columns: 0,
+                policy_digest: policy.digest().to_string(),
+            },
+        })
+    }
+
+    /// 列改写副本（006）：有列级目标时脱敏/星号展开落到克隆上；不可改写
+    /// 形态按列级通道口径 fail-closed 拒绝。
+    fn apply_column_rewrite(
+        &self,
+        stmt: &sqlparser::ast::Statement,
+        column_targets: Option<&crate::columns::ColumnTargets>,
+    ) -> Result<sqlparser::ast::Statement, GuardError> {
+        let Some(targets) = column_targets else {
+            return Ok(stmt.clone());
+        };
+        let masks: Vec<crate::parse::columns::MaskSpec> = targets
+            .masks
+            .iter()
+            .map(|(span, expr_sql, alias)| crate::parse::columns::MaskSpec {
+                span: *span,
+                expr_sql: expr_sql.clone(),
+                alias: alias.clone(),
+            })
+            .collect();
+        let star = targets
+            .star_items
+            .as_ref()
+            .map(|items| crate::parse::columns::StarSpec {
+                items_sql: items.clone(),
+            });
+        crate::parse::columns::rewrite(stmt, &masks, star.as_ref(), self.dialect).ok_or_else(|| {
+            GuardError::Engine(EngineError::new(
+                "column rewrite returned no statement for a rewritable form",
+            ))
+        })
+    }
+
+    /// 目录对象是否标为视图（tags 里的 `view`）。查找不完整 / schema 缺失等
+    /// 不下结论的形态一律按「不是视图」处理——依赖归属的检查不得对拿不准的
+    /// 归属 fail-closed（resolver Ambiguous 口径；行级规则不依赖目录）。
+    fn catalog_is_view(
+        &self,
+        catalog: &Catalog,
+        segments: &[crate::model::Ident],
+        mode: crate::dialect::pack::MatchMode,
+    ) -> bool {
+        let Some(name) = segments.last() else {
+            return false;
+        };
+        let schema = segments.len().checked_sub(2).and_then(|i| segments.get(i));
+        match catalog.find_table(
+            schema.map(|s| (s.text.as_str(), s.quoted)),
+            (name.text.as_str(), name.quoted),
+            mode,
+        ) {
+            crate::catalog::TableLookup::Found(_, table) => table
+                .tags
+                .iter()
+                .any(|tag| tag.eq_ignore_ascii_case("view")),
+            _ => false,
+        }
     }
 
     /// 统一分析入口（003）：判定 + 语义校验 + 血缘 + 画像；一次解析。
@@ -812,24 +1183,21 @@ fn main_table_ref(parsed: &Parsed) -> Option<(String, bool)> {
     }
 }
 
-/// 语句类型集合一致（按 kind 与查询体类别；比较去位置——注入谓词的括号
-/// 会平移产物中引用的 span，位置不参与等价性，对抗评审缺陷 3）。
+/// 语句类型集合一致（按根 kind；比较去位置——注入谓词的括号会平移产物中
+/// 引用的 span，位置不参与等价性，对抗评审缺陷 3）。逐表注入会在可空侧
+/// 新增包装块，查询块清单不再逐项对齐；块级结构由表引用集合与字面量清单
+/// 两道检查兜住。
 fn same_statements(a: &Parsed, b: &Parsed) -> bool {
     a.statements.len() == b.statements.len()
         && a.statements
             .iter()
             .zip(&b.statements)
-            .all(|((_, x), (_, y))| {
-                x.kind == y.kind
-                    && x.queries
-                        .iter()
-                        .zip(y.queries.iter())
-                        .all(|(qx, qy)| qx.body == qy.body)
-            })
+            .all(|((_, x), (_, y))| x.kind == y.kind)
 }
 
-/// 表引用集合一致（catalog / schema / name 的文本与引号形态、种类；顺序一致——
-/// 先序遍历稳定；位置不参与比较）。
+/// 表引用集合一致（catalog / schema / name 的文本与引号形态、种类）。比较取
+/// 多重集（按键排序后逐项比较）：逐表注入的包装与 TABLE 简写改写会平移引用
+/// 的先序位，「引用的表集合不变」才是安全不变量——顺序不参与比较。
 fn same_tables(a: &Parsed, b: &Parsed) -> bool {
     let key = |t: &crate::model::TableRef| {
         (
@@ -845,12 +1213,104 @@ fn same_tables(a: &Parsed, b: &Parsed) -> bool {
             .iter()
             .zip(&b.statements)
             .all(|((_, x), (_, y))| {
-                x.tables.len() == y.tables.len()
-                    && x.tables
-                        .iter()
-                        .zip(y.tables.iter())
-                        .all(|(tx, ty)| key(tx) == key(ty))
+                let mut xs: Vec<_> = x.tables.iter().map(&key).collect();
+                let mut ys: Vec<_> = y.tables.iter().map(&key).collect();
+                xs.sort();
+                ys.sort();
+                xs == ys
             })
+}
+
+/// 字面量逐个保留（row-injection 产物复核）：原查询与产物的字面量清单一致。
+/// 字符串按解析后的值比较（登记过的等价规整——转义形态改写——值不变）；
+/// 数字按原文比较（0.50 不许变成 0.5）；十六进制按归一化数字值比较
+/// （登记规整 0x1F ↔ X'1F'）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Literal {
+    Str(String),
+    Num(String),
+    Hex(String),
+    Bool(bool),
+    Null,
+}
+
+fn hex_normalize(text: &str) -> String {
+    let digits = text
+        .trim_start_matches("0x")
+        .trim_start_matches("0X")
+        .trim_start_matches("X'")
+        .trim_end_matches('\'')
+        .to_ascii_uppercase();
+    let trimmed = digits.trim_start_matches('0');
+    if trimmed.is_empty() {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn literal_of(value: &sqlparser::ast::Value) -> Option<Literal> {
+    use sqlparser::ast::Value as V;
+    Some(match value {
+        V::Number(text, _) => {
+            if text.starts_with("0x") || text.starts_with("0X") {
+                Literal::Hex(hex_normalize(text))
+            } else {
+                Literal::Num(text.clone())
+            }
+        }
+        V::HexStringLiteral(text) => Literal::Hex(hex_normalize(text)),
+        V::Boolean(b) => Literal::Bool(*b),
+        V::Null => Literal::Null,
+        // 占位符不进字面量清单：注入会新增 `:ds_N`，个数由专门的计数检查管
+        V::Placeholder(_) => return None,
+        V::SingleQuotedString(s)
+        | V::DoubleQuotedString(s)
+        | V::TripleSingleQuotedString(s)
+        | V::TripleDoubleQuotedString(s)
+        | V::EscapedStringLiteral(s)
+        | V::UnicodeStringLiteral(s)
+        | V::NationalStringLiteral(s)
+        | V::SingleQuotedByteStringLiteral(s)
+        | V::DoubleQuotedByteStringLiteral(s)
+        | V::TripleSingleQuotedByteStringLiteral(s)
+        | V::TripleDoubleQuotedByteStringLiteral(s)
+        | V::SingleQuotedRawStringLiteral(s)
+        | V::DoubleQuotedRawStringLiteral(s)
+        | V::TripleSingleQuotedRawStringLiteral(s)
+        | V::TripleDoubleQuotedRawStringLiteral(s) => Literal::Str(s.clone()),
+        V::DollarQuotedString(dq) => Literal::Str(dq.value.clone()),
+        _ => return None,
+    })
+}
+
+/// 字面量清单（先序，单语句；visitor 按 AST 变体穷尽生成，漏不了位置）。
+/// 字符串按解析后的值比较（登记过的等价规整——转义形态改写——值不变）；
+/// 数字按原文比较（0.50 不许变成 0.5）；十六进制按归一化数字值比较
+/// （登记规整 0x1F ↔ X'1F'）；占位符不进清单（注入新增的 `:ds_N` 由专门的
+/// 占位符增量检查管）。
+fn stmt_literals(stmt: &sqlparser::ast::Statement) -> Vec<Literal> {
+    struct LitVisitor {
+        current: Vec<Literal>,
+    }
+    impl sqlparser::ast::Visitor for LitVisitor {
+        type Break = ();
+        fn pre_visit_value(
+            &mut self,
+            value: &sqlparser::ast::ValueWithSpan,
+        ) -> std::ops::ControlFlow<()> {
+            if let Some(lit) = literal_of(&value.value) {
+                self.current.push(lit);
+            }
+            std::ops::ControlFlow::Continue(())
+        }
+    }
+    let clone = stmt.clone();
+    let mut visitor = LitVisitor {
+        current: Vec::new(),
+    };
+    let _ = sqlparser::ast::Visit::visit(&clone, &mut visitor);
+    visitor.current
 }
 
 fn expr_name(expr: &sqlparser::ast::Expr) -> (String, (Option<String>, Option<String>, bool)) {
@@ -877,6 +1337,19 @@ fn effective_body(body: &SetExpr) -> &SetExpr {
         SetExpr::Query(inner) => effective_body(&inner.body),
         other => other,
     }
+}
+
+/// 站点内多条件 AND 合并（各自加括号，不化简）；单条件原样。
+fn fold_and_nested(conditions: &mut Vec<sqlparser::ast::Expr>) -> sqlparser::ast::Expr {
+    let mut acc = conditions.remove(0);
+    for cond in conditions.drain(..) {
+        acc = sqlparser::ast::Expr::BinaryOp {
+            left: Box::new(sqlparser::ast::Expr::Nested(Box::new(acc))),
+            op: sqlparser::ast::BinaryOperator::And,
+            right: Box::new(cond),
+        };
+    }
+    acc
 }
 
 fn public_table_ref(t: &crate::model::TableRef) -> TableRef {
@@ -1015,3 +1488,28 @@ fn map_positions(findings: &mut [Finding], sql: &str) {
 // Statement 与 Span 只在测试里直接用到时才需要导入；这里保留 Params 的引用供后续扩展。
 #[allow(unused)]
 fn _assert_types(_: Params, _: Span, _: &Statement) {}
+
+// ═════════════════════════════════════════════════════════════════════════════
+
+#[cfg(test)]
+mod char_map_tests {
+    use super::CharMap;
+
+    // ---- 杀伤：engine.rs:1411:21 replace match guard
+    //          char_index == self.byte_offsets.len() with true in CharMap::offset
+    // "ab\ncd"（5 字节；行首字符 [0,3]）：end 恰落 EOF 合法返回总字节数；
+    // char_index 越过全文必须 None——guard 恒真后 (1,7) 也返回 Some(5)，被杀。
+    // 行越界与正常行内位置两钉防假绿。
+    #[test]
+    fn offset_rejects_out_of_range_positions() {
+        let m = CharMap::new("ab\ncd");
+        // end 恰落 EOF：合法，返回总字节数（排他 end，二次评审 N7 口径）
+        assert_eq!(m.offset(2, 3), Some(5));
+        // char_index 越过全文 → None（变异版 Some(5)）
+        assert_eq!(m.offset(1, 7), None);
+        // 行越界 → None
+        assert_eq!(m.offset(5, 1), None);
+        // 正常行内位置：第 2 行第 1 列 → 字节 3
+        assert_eq!(m.offset(2, 1), Some(3));
+    }
+}

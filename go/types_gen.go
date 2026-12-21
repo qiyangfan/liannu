@@ -139,6 +139,18 @@ const (
 	CommaPositionLEADING CommaPosition = "leading"
 )
 
+type CompareOp string
+
+const (
+	CompareOpEQ CompareOp = "eq"
+	CompareOpNOT_EQ CompareOp = "not_eq"
+	CompareOpLT CompareOp = "lt"
+	CompareOpLT_EQ CompareOp = "lt_eq"
+	CompareOpGT CompareOp = "gt"
+	CompareOpGT_EQ CompareOp = "gt_eq"
+	CompareOpLIKE CompareOp = "like"
+)
+
 type Completeness string
 
 const (
@@ -388,6 +400,7 @@ type PolicyDoc struct {
 	ReservedSchemas []string `json:"reserved_schemas,"`
 	ReservedTableNames []string `json:"reserved_table_names,"`
 	ReservedTablePrefixes []string `json:"reserved_table_prefixes,"`
+	RowRules []RowRuleDoc `json:"row_rules,"`
 	UseDialectDefaults *bool `json:"use_dialect_defaults,"`
 }
 
@@ -476,6 +489,11 @@ type ResolvedTable struct {
 	Location *Span `json:"location,"`
 	Name string `json:"name"`
 	Schema json.RawMessage `json:"schema,"`
+}
+
+type RowRuleDoc struct {
+	Predicate json.RawMessage `json:"predicate"`
+	Table string `json:"table"`
 }
 
 type Schema struct {

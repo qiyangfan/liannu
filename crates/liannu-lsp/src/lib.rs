@@ -1145,8 +1145,11 @@ mod tests {
         let edits = result.as_array().expect("edits");
         assert_eq!(edits.len(), 1);
         // 内核语句级处理：结构保留、自适应排版（大小写策略按配置/默认）。
+        // 行为发现 5 修复后紧排输入真正排版（此前空白敏感的词流门禁误拦，
+        // LSP 拿到的是 passthrough 原文）
         let new_text = edits[0]["newText"].as_str().expect("newText");
-        assert!(new_text.contains("a,b"), "{new_text}");
+        assert!(new_text.contains("SELECT a, b"), "{new_text}");
+        assert!(new_text.contains("\nFROM t"), "{new_text}");
     }
 
     #[test]

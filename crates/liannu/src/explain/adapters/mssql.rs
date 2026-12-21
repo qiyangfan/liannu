@@ -320,4 +320,45 @@ mod plan_mssql_tests {
             Some(crate::explain::PlanErrorCode::PlanInputMalformed)
         );
     }
+
+    #[test]
+    fn plan_mssql_index_scan_rid_lookup_and_seek_paths() {
+        // 杀: mssql.rs:65:17 delete match arm "Index Scan" | "RID Lookup" in collect_relops
+        // 杀: mssql.rs:68:17 delete match arm "Index Seek" | "Clustered Index Seek" in collect_relops
+        // 删除臂落入 `_ => None`：Index Scan/RID Lookup 丢 ReadPath（65）、
+        // Index Seek/Clustered Index Seek 丢 IndexPath（68）。必须断言 access 本身——
+        // 只看 findings 杀不动 68（access=None 同样不触发 PLAN.001，放行断言会假绿）。
+        let xml = r#"<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.561" Build="16.0.1000.6">
+<BatchSequence><Batch><Statements>
+<StmtSimple StatementText="SELECT 1" StatementEstRows="10">
+<QueryPlan DegreeOfParallelism="1">
+<RelOp NodeId="0" PhysicalOp="Index Scan" LogicalOp="Index Scan" EstimateRows="10" EstimatedTotalSubtreeCost="0.1"><OutputList /></RelOp>
+<RelOp NodeId="1" PhysicalOp="RID Lookup" LogicalOp="RID Lookup" EstimateRows="1" EstimatedTotalSubtreeCost="0.02"><OutputList /></RelOp>
+<RelOp NodeId="2" PhysicalOp="Index Seek" LogicalOp="Index Seek" EstimateRows="1" EstimatedTotalSubtreeCost="0.01"><OutputList /></RelOp>
+<RelOp NodeId="3" PhysicalOp="Clustered Index Seek" LogicalOp="Clustered Index Seek" EstimateRows="1" EstimatedTotalSubtreeCost="0.01"><OutputList /></RelOp>
+</QueryPlan></StmtSimple>
+</Statements></Batch></BatchSequence></ShowPlanXML>"#;
+        let report = run(xml, PlanSourceKind::Estimated);
+        let access_of = |id: &str| {
+            report
+                .nodes
+                .iter()
+                .find(|n| n.node_id == id)
+                .unwrap_or_else(|| panic!("RelOp {id}: {report:?}"))
+                .access
+        };
+        assert_eq!(access_of("0"), Some("read_path"), "Index Scan: {report:?}");
+        assert_eq!(access_of("1"), Some("read_path"), "RID Lookup: {report:?}");
+        assert_eq!(access_of("2"), Some("index_path"), "Index Seek: {report:?}");
+        assert_eq!(
+            access_of("3"),
+            Some("index_path"),
+            "Clustered Index Seek: {report:?}"
+        );
+        assert!(
+            report.findings.iter().any(|f| f.rule == "PLAN.001"),
+            "ReadPath 是扫描风险: {report:?}"
+        );
+        // 变异（65: delete arm）：node0/1 → None；变异（68: delete arm）：node2/3 → None
+    }
 }

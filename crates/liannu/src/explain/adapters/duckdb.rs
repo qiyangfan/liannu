@@ -282,4 +282,43 @@ mod plan_duckdb_tests {
         assert_eq!(report.nodes[1].actual_rows.as_deref(), Some("1000"));
         assert!(report.findings.iter().any(|f| f.rule == "PLAN.001"));
     }
+
+    #[test]
+    fn plan_duckdb_analyze_plan003_capability_declared() {
+        // 杀: duckdb.rs:206:9 delete field paired_estimated_actual from struct rules::RuleCapability expression
+        // duckdb-analyze-json 的 PLAN.003 能力声明删除后：配置了阈值也进 skipped_rules
+        // （format_not_applicable）且永不产 PLAN.003。现 duckdb 测试从不配置
+        // plan003_ratio_min，杀不动。
+        let payload = r#"[{"name":"SEQ_SCAN","extra_info":{"Estimated Cardinality":"10"},"cardinality":"1000","timing":"0.002","children":[]}]"#;
+        let report = run_analyze_with_threshold(payload, 10);
+        assert!(
+            report.findings.iter().any(|f| f.rule == "PLAN.003"),
+            "100/10=100 ≥ 阈值 10，必须命中: {report:?}"
+        );
+        assert!(
+            !report.skipped_rules.iter().any(|s| s.rule == "PLAN.003"),
+            "能力已声明，PLAN.003 不得进 skipped: {report:?}"
+        );
+        // 变异（206: delete paired_estimated_actual）：只有 skipped 条目、无 PLAN.003
+    }
+
+    // —— S12 追加的 helper ——
+
+    fn run_analyze_with_threshold(payload: &str, ratio_min: u64) -> crate::explain::PlanReport {
+        let input = PlanInput {
+            dialect: "duckdb".into(),
+            format_id: "duckdb-analyze-json".into(),
+            product_version: Some("1.1.0".into()),
+            source_kind: PlanSourceKind::Estimated,
+            payload: payload.to_string(),
+            sql: None,
+        };
+        explain(
+            &input,
+            &PlanOptions {
+                plan003_ratio_min: Some(ratio_min),
+                ..PlanOptions::default()
+            },
+        )
+    }
 }

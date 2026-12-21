@@ -56,6 +56,35 @@ jobs:
           cargo install cargo-llvm-cov --locked --version 0.9.1
           cargo llvm-cov --workspace --summary-only --fail-under-lines 71
 
+  # 发布门禁（027 任务 4.1，010 任务 7.5 落地）：推 v* tag 时比对上一次发布
+  # tag，七 crate 公开 API 的语义化版本破坏即红。只挂在 tag 推送与手动触发：
+  # main 分支在 3.0.0 发布前带着已知的有意破坏（023/ADR-0088），常驻比对会
+  # 常红；3.0.0 tag 发布后基线前移，破坏性变更必须配大版本号。
+  semver-checks:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: 语义化版本比对上次发布 tag（基线里已存在的公开 crate）
+        run: |
+          cargo install cargo-semver-checks --locked --version 0.52.0
+          BASE_TAG="$(git describe --abbrev=0 --tags "$(git rev-parse HEAD^)")"
+          git worktree add /tmp/semver-baseline "$BASE_TAG"
+          # 只比对基线里已存在的 crate（3.0.0 后新入的 crate 从下一个 tag 起进比对）
+          ARGS=""
+          for d in crates/*/; do
+            if [ -f "/tmp/semver-baseline/${d}Cargo.toml" ]; then
+              name="$(grep -m1 '^name = ' "${d}Cargo.toml" | sed 's/name = "\(.*\)"/\1/')"
+              ARGS="$ARGS -p $name"
+            fi
+          done
+          cargo semver-checks $ARGS --baseline-root /tmp/semver-baseline
+
   min-rust:
     runs-on: ubuntu-latest
     steps:

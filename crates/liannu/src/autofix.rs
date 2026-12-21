@@ -465,4 +465,253 @@ mod tests {
             "带空格形态漏修"
         );
     }
+
+    // ── 变异测试补漏（夜批 2026-12-20）───────────────────────────────
+    // T1-T6 覆盖分组守卫、valid_range 直测、防火墙回滚红线、交叉形态隔离、
+    // 不安全组复检分支与确定性回滚次序。B 类等价变异（119:20 invalid‖overlap、
+    // 229:18 相邻区间、279:51 稳定排序推导、294:38/53 弃组双规则）登记于
+    // docs/mutation-baseline.md，不写测试。
+
+    /// 多语句分组：每组修法的 statement 序号必须与所属语句一一对应。
+    /// 守卫翻 `!=` 或右操作数归零会把两条修法并进同一组：applied 长度塌成 1
+    /// 或 applied[1].statement 塌成 0。
+    #[test]
+    fn grouping_keeps_two_statements_in_two_groups() {
+        let engine = pg_engine();
+        let policy = pg_policy();
+        let sql = "SELECT COUNT(1) FROM orders; SELECT COUNT(1) FROM items";
+        let outcome = apply_fixes(&engine, &policy, sql, false);
+        assert!(outcome.changed);
+        assert_eq!(
+            outcome.text,
+            "SELECT COUNT(*) FROM orders; SELECT COUNT(*) FROM items"
+        );
+        assert_eq!(outcome.applied.len(), 2, "两条语句各一组，不得并组");
+        assert_eq!(outcome.applied[0].statement, 0);
+        assert_eq!(outcome.applied[1].statement, 1);
+        assert!(outcome.applied[0].rule.contains("STY.013"));
+        assert!(outcome.applied[1].rule.contains("STY.013"));
+        assert!(outcome.rolled_back.is_empty() && outcome.abandoned.is_empty());
+        assert!(outcome.skipped_unsafe.is_empty());
+    }
+
+    /// 字节区间合法性：在文本范围内、落在 UTF-8 字符边界上，四个条件缺一不可。
+    /// 基准串 "a中befg"（字节 0='a'，1..4='中'，4..8 为 ASCII，总长 8）：
+    /// 3 字节「中」使 mk(0,2) 与 mk(1,3) 同时为 false 且各杀不同 `&&`→`||` 位点。
+    #[test]
+    fn valid_range_accepts_only_in_bounds_char_boundary_spans() {
+        fn mk(start: u64, end: u64) -> bool {
+            valid_range(
+                "a中befg",
+                &FixDetail {
+                    start_byte: start,
+                    end_byte: end,
+                    replacement: String::new(),
+                    safety: FixCategory::Safe,
+                },
+            )
+        }
+        // 放行面。
+        assert!(mk(7, 8), "end 恰为 EOF 字符边界");
+        assert!(mk(5, 5), "空区间落在字符边界上合法");
+        // 拒绝面：end 越界。
+        assert!(!mk(0, 99), "end 超出文本长度");
+        // 拒绝面：start>end（两端都是合法边界，唯一败因是次序）。
+        assert!(!mk(7, 6), "start>end 且边界全成立");
+        assert!(!mk(5, 3), "start>end 常规形态");
+        // 拒绝面：端点落在「中」内部（字节 2、3 非字符边界）。
+        assert!(!mk(1, 3), "end 落在多字节字符内部");
+        assert!(!mk(0, 2), "end 落在多字节字符内部");
+        assert!(!mk(2, 5), "start 落在多字节字符内部");
+    }
+
+    /// 修法删除防火墙发现（pg_sleep）时必须整语句回滚，不得静默应用。
+    /// SEM.005 修法把 ORDER BY 整段删掉后 ForbiddenFunc 判定随之消失，
+    /// 安全结论被修法改变 → 复检必须不过。
+    #[test]
+    fn unsafe_fix_that_removes_a_forbidden_func_finding_must_rollback() {
+        let engine = pg_engine();
+        let policy = pg_policy();
+        let sql = "SELECT DISTINCT a FROM t ORDER BY pg_sleep(1)";
+        let outcome = apply_fixes(&engine, &policy, sql, true);
+        assert!(!outcome.changed, "复检不过，文本必须逐字节还原");
+        assert_eq!(outcome.text, sql);
+        assert!(outcome.applied.is_empty());
+        assert_eq!(outcome.rolled_back.len(), 1);
+        assert_eq!(outcome.rolled_back[0].statement, 0);
+        assert_eq!(outcome.rolled_back[0].rules, vec!["SEM.005"]);
+        assert_eq!(
+            outcome.rolled_back[0].reason,
+            "re-check failed after applying fixes"
+        );
+        assert!(outcome.abandoned.is_empty());
+        assert!(outcome.skipped_unsafe.is_empty());
+    }
+
+    /// 交叉形态（ORDER BY 内 COUNT(1)：SEM.005 整段区间罩住 STY.013 字面量
+    /// 区间）整组放弃后，不得污染其余语句的复检。include_unsafe 必须传 true——
+    /// false 时 SEM.005 修法先进 skipped_unsafe、根本不进组。
+    #[test]
+    fn abandoned_cross_form_does_not_poison_other_statement_recheck() {
+        let engine = pg_engine();
+        let policy = pg_policy();
+        let sql = "SELECT COUNT(1) FROM orders; SELECT DISTINCT a FROM t ORDER BY COUNT(1)";
+        let outcome = apply_fixes(&engine, &policy, sql, true);
+        assert!(outcome.changed);
+        assert_eq!(
+            outcome.text, "SELECT COUNT(*) FROM orders; SELECT DISTINCT a FROM t ORDER BY COUNT(1)",
+            "只有 stmt0 被修，stmt1 原文逐字节保留"
+        );
+        assert_eq!(outcome.applied.len(), 1);
+        assert_eq!(outcome.applied[0].statement, 0);
+        assert!(outcome.applied[0].rule.contains("STY.013"));
+        assert_eq!(outcome.abandoned.len(), 1);
+        assert_eq!(outcome.abandoned[0].statement, 1);
+        assert_eq!(outcome.abandoned[0].rules, vec!["SEM.005", "STY.013"]);
+        assert_eq!(outcome.abandoned[0].reason, "overlapping fix ranges");
+        assert!(outcome.rolled_back.is_empty());
+        assert!(outcome.skipped_unsafe.is_empty());
+    }
+
+    /// 不安全组复检走 verdict+问题清单口径：删 ORDER BY 引起的跨语句位置漂移
+    /// 不算失败。翻 `!=` 后 all_safe 恒真 → 误走逐字节比较分支 → 假回滚。
+    #[test]
+    fn unsafe_group_recheck_uses_verdict_and_codes_branch() {
+        let engine = pg_engine();
+        let policy = pg_policy();
+        let sql = "SELECT DISTINCT a FROM t ORDER BY b; SELECT pg_sleep(1)";
+        let outcome = apply_fixes(&engine, &policy, sql, true);
+        assert!(outcome.changed);
+        assert_eq!(outcome.text, "SELECT DISTINCT a FROM t; SELECT pg_sleep(1)");
+        assert_eq!(outcome.applied.len(), 1);
+        assert_eq!(outcome.applied[0].statement, 0);
+        assert_eq!(outcome.applied[0].rule, "SEM.005");
+        assert!(
+            outcome.rolled_back.is_empty(),
+            "verdict 与问题清单均不变，复检应通过"
+        );
+        assert!(outcome.abandoned.is_empty());
+        assert!(outcome.skipped_unsafe.is_empty());
+    }
+
+    /// 复检失败时的归因回滚次序确定性：每次迭代按语句序号降序回滚一组。
+    /// stmt0 安全（留下），stmt1/stmt2 各一个 pg_sleep 不安全修法（必回滚）。
+    #[test]
+    fn rollback_order_is_deterministic_by_statement_desc() {
+        let engine = pg_engine();
+        let policy = pg_policy();
+        let sql = "SELECT COUNT(1) FROM orders; SELECT DISTINCT a FROM t ORDER BY pg_sleep(1); \
+                   SELECT DISTINCT b FROM u ORDER BY pg_sleep(2)";
+        let outcome = apply_fixes(&engine, &policy, sql, true);
+        assert!(outcome.changed);
+        assert_eq!(
+            outcome.text,
+            "SELECT COUNT(*) FROM orders; SELECT DISTINCT a FROM t ORDER BY pg_sleep(1); \
+             SELECT DISTINCT b FROM u ORDER BY pg_sleep(2)",
+            "只有 stmt0 留下修正，两条 pg_sleep 语句逐字节还原"
+        );
+        assert_eq!(outcome.applied.len(), 1);
+        assert_eq!(outcome.applied[0].statement, 0);
+        assert!(outcome.applied[0].rule.contains("STY.013"));
+        assert_eq!(outcome.rolled_back.len(), 2, "一次迭代回滚一组，恰两轮");
+        assert_eq!(
+            outcome.rolled_back[0].statement, 2,
+            "首个被回滚的是语句序号最大的一组"
+        );
+        assert_eq!(outcome.rolled_back[1].statement, 1);
+        assert_eq!(outcome.rolled_back[0].rules, vec!["SEM.005"]);
+        assert_eq!(outcome.rolled_back[1].rules, vec!["SEM.005"]);
+        assert_eq!(
+            outcome.rolled_back[0].reason,
+            "re-check failed after applying fixes"
+        );
+        assert!(outcome.abandoned.is_empty());
+        assert!(outcome.skipped_unsafe.is_empty());
+    }
+
+    /// 杀 crates/liannu/src/parse/fix_scan.rs:143:17: delete match arm Token::LParen in scan_sem005
+    /// 杀 crates/liannu/src/parse/fix_scan.rs:143:46: replace += with *= in scan_sem005
+    /// 杀 crates/liannu/src/parse/fix_scan.rs:144:46: replace -= with += in scan_sem005
+    /// （143:46 -= 为疑似等价变异，见文件头「现场核对」第 1 条，两测试均不杀。）
+    /// SEM.005 括号深度：子查询内 ORDER BY 不顶替根层——只有根层 ORDER 被整段丢弃。
+    /// delete-LParen / *= 变异下深度恒 0 → 内层 ORDER 被选中 → 草稿把子查询截断 →
+    /// 复检解析失败整组回滚；-=→+= 变异下根层深度 ≥1 → 永不选中 → 无修法。
+    #[test]
+    fn sem005_ignores_order_by_inside_parens() {
+        let engine = pg_engine();
+        let policy = pg_policy();
+        let sql = "SELECT DISTINCT a FROM t WHERE x IN (SELECT y FROM u ORDER BY y) ORDER BY b";
+        let outcome = apply_fixes(&engine, &policy, sql, true);
+        assert_eq!(
+            outcome.text, "SELECT DISTINCT a FROM t WHERE x IN (SELECT y FROM u ORDER BY y)",
+            "只丢根层 ORDER BY b，子查询内 ORDER BY y 原样保留"
+        );
+        assert!(outcome.changed);
+        assert_eq!(outcome.applied.len(), 1);
+        assert_eq!(outcome.applied[0].rule, "SEM.005");
+        assert!(outcome.rolled_back.is_empty());
+        assert!(outcome.skipped_unsafe.is_empty());
+    }
+
+    /// 杀 crates/liannu/src/parse/fix_scan.rs:144:46: replace -= with /= in scan_sem005
+    /// 三层嵌套：/= 变异在第二个 ) 后深度已整除归零（3/2=1 → 1/2=0）→ 内层 ORDER
+    /// BY x 被选中 → 草稿丢掉收尾括号 → 非法 SQL → 回滚。单层括号下 /= 不露破绽
+    /// （1/2==0 恰归零），必须嵌套到第三层才杀。
+    #[test]
+    fn sem005_survives_triple_nested_subqueries() {
+        let engine = pg_engine();
+        let policy = pg_policy();
+        let sql =
+        "SELECT DISTINCT a FROM (SELECT 1 FROM (SELECT 2 FROM (SELECT 3 FROM t) p) q ORDER BY x) s ORDER BY b";
+        let outcome = apply_fixes(&engine, &policy, sql, true);
+        assert_eq!(
+        outcome.text,
+        "SELECT DISTINCT a FROM (SELECT 1 FROM (SELECT 2 FROM (SELECT 3 FROM t) p) q ORDER BY x) s",
+        "只丢根层 ORDER BY b，内层 ORDER BY x 原样保留"
+    );
+        assert!(outcome.changed);
+        assert!(outcome.rolled_back.is_empty());
+        assert!(outcome.skipped_unsafe.is_empty());
+    }
+
+    /// 杀 crates/liannu/src/parse/fix_scan.rs:146:24: replace match guard
+    ///   w.quote_style.is_none() && w.value.eq_ignore_ascii_case("order")
+    ///   && slice_depth == 0 with true in scan_sem005
+    /// 杀 crates/liannu/src/parse/fix_scan.rs:147:25: replace && with || in scan_sem005
+    /// 根层 ORDER 识别：GROUP BY 的 GROUP 词不得顶替 ORDER（guard 失效变异把草稿
+    /// 起点错到 FROM 之后 → 非法 SQL → 回滚）。
+    #[test]
+    fn sem005_root_order_found_after_group_by() {
+        let engine = pg_engine();
+        let policy = pg_policy();
+        let sql = "SELECT DISTINCT a FROM t GROUP BY a ORDER BY b";
+        let outcome = apply_fixes(&engine, &policy, sql, true);
+        assert_eq!(outcome.text, "SELECT DISTINCT a FROM t GROUP BY a");
+        assert!(outcome.changed);
+        assert_eq!(outcome.applied.len(), 1);
+        assert_eq!(outcome.applied[0].rule, "SEM.005");
+        assert!(outcome.rolled_back.is_empty());
+        assert!(outcome.skipped_unsafe.is_empty());
+    }
+
+    /// 杀 crates/liannu/src/parse/fix_scan.rs:29:13: delete match arm Token::RParen in statement_slices
+    /// 杀 crates/liannu/src/parse/fix_scan.rs:29:36: replace -= with += in statement_slices
+    /// 语句切分：括号必须归零后 ; 才切分。现有用例 `SELECT 1; SELECT COUNT(1) …`
+    /// 语句内无括号故漏。变异下第一条语句的括号深度残留 ≥1 → ; 不切分 → COUNT(1)
+    /// 的修法 statement 序号错落 0。
+    #[test]
+    fn sty013_statement_index_survives_paren_before_semicolon() {
+        let engine = pg_engine();
+        let policy = pg_policy();
+        let sql = "SELECT f(1); SELECT COUNT(1) FROM orders";
+        let outcome = apply_fixes(&engine, &policy, sql, false);
+        assert_eq!(outcome.text, "SELECT f(1); SELECT COUNT(*) FROM orders");
+        assert_eq!(outcome.applied.len(), 1);
+        assert_eq!(
+            outcome.applied[0].statement, 1,
+            "括号归零后 ; 才切分：COUNT 属第二条语句"
+        );
+        assert!(outcome.applied[0].rule.contains("STY.013"));
+        assert!(outcome.rolled_back.is_empty());
+    }
 }

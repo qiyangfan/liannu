@@ -86,16 +86,6 @@
 - **WHEN** 执行 `liannu format`
 - **THEN** 退出码为 2，不产出文本
 
-### Requirement: 占位符声明
-
-`--placeholder` SHALL 声明占位符写法；同一输入里声明的占位符 SHALL 原样保留（见 `formatter` 规格）。
-
-#### Scenario: 冒号占位符
-
-- **GIVEN** 方言为 `postgres`，`--placeholder :name`，标准输入为 `select * from users where id = :id`
-- **WHEN** 执行 `liannu format`
-- **THEN** 标准输出含 `:id`，退出码为 0
-
 ### Requirement: 逐语句结果的结构化输出
 
 `--json` SHALL 输出每条语句的结果：序号、状态（已格式化或原样返回）、原文本里的起止偏移；已格式化的带替换文本，原样返回的带原因。输出 SHALL 逐字节稳定，SHALL NOT 含耗时、路径等随调用变化的字段。

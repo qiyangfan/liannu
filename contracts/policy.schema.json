@@ -85,6 +85,13 @@
         "type": "string"
       }
     },
+    "row_rules": {
+      "description": "行级规则（006/row-injection）：按表声明的谓词，落实到语句里每一处对该表\n的基表引用上（可带 schema、可带末尾 `*` 通配）。缺省为空＝无行级规则，\n放行走「只给过滤条件」的 001 口径。",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RowRuleDoc"
+      }
+    },
     "use_dialect_defaults": {
       "description": "缺省为 true：方言通用默认清单与调用方清单合并生效。",
       "type": "boolean",
@@ -226,6 +233,19 @@
         }
       ]
     },
+    "CompareOp": {
+      "description": "比较运算符。",
+      "type": "string",
+      "enum": [
+        "eq",
+        "not_eq",
+        "lt",
+        "lt_eq",
+        "gt",
+        "gt_eq",
+        "like"
+      ]
+    },
     "FunctionMode": {
       "description": "函数判定模式（策略选项 `function_mode`；默认拒绝模式，沿用 001 语义）。",
       "oneOf": [
@@ -330,6 +350,247 @@
             "kind"
           ]
         }
+      ]
+    },
+    "PredicateValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "integer"
+            },
+            "value": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "decimal"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "text"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "boolean"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "null"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "subject"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name"
+          ]
+        }
+      ]
+    },
+    "RowPredicate": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "compare"
+            },
+            "op": {
+              "$ref": "#/$defs/CompareOp"
+            },
+            "value": {
+              "$ref": "#/$defs/PredicateValue"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "column",
+            "op",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "in_list"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PredicateValue"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "column",
+            "values"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "column": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "is_null"
+            },
+            "negated": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "column",
+            "negated"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RowPredicate"
+              }
+            },
+            "kind": {
+              "const": "and"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RowPredicate"
+              }
+            },
+            "kind": {
+              "const": "or"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "not"
+            },
+            "predicate": {
+              "$ref": "#/$defs/RowPredicate"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "predicate"
+          ]
+        }
+      ]
+    },
+    "RowRuleDoc": {
+      "description": "行级规则（006/row-injection）：按表声明的谓词。表选择器各段以 `.` 分隔，\n段可带末尾 `*` 前缀通配（如 `report_*`、`public.*`）；不带 schema 段的规则\n按表名匹配任意限定的引用，带 schema 段的规则对未限定引用只按表名匹配\n（无法证明不是同一张表时按保护处理——fail-closed）。",
+      "type": "object",
+      "properties": {
+        "predicate": {
+          "description": "行级谓词（row-predicates 规格：带类型的表达式树）。",
+          "$ref": "#/$defs/RowPredicate"
+        },
+        "table": {
+          "description": "表选择器：`goods`、`public.goods`、`report_*`、`public.*`。",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "table",
+        "predicate"
       ]
     }
   }

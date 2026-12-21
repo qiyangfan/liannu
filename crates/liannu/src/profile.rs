@@ -341,6 +341,11 @@ impl Visitor for MetricsCounter {
                 if AGGREGATES.contains(&name.as_str()) {
                     self.metrics.aggregate_functions += 1;
                 }
+                // 窗口调用计入 window_functions：评分公式与 profile/1 契约承诺该项
+                // （落位同 003「joins」先例）；内联与命名窗口引用同口径
+                if f.over.is_some() {
+                    self.metrics.window_functions += 1;
+                }
             }
             Expr::In { target, .. } => {
                 // IN 列表长度；IN (SELECT …) 计子查询
@@ -382,23 +387,11 @@ impl Visitor for MetricsCounter {
     }
 
     fn pre_visit_statement(&mut self, stmt: &Statement) -> std::ops::ControlFlow<()> {
-        // 写集合：数据修改与结构变更的目标表
-        match stmt {
-            Statement::Insert(_)
-            | Statement::Update(_)
-            | Statement::Delete(_)
-            | Statement::Merge { .. }
-            | Statement::CreateTable(_)
-            | Statement::Drop { .. }
-            | Statement::AlterTable { .. }
-            | Statement::Truncate(_) => {
-                if let Some(name) = write_target(stmt) {
-                    if !self.write_tables.contains(&name) {
-                        self.write_tables.push(name);
-                    }
-                }
+        // 写集合：数据修改与结构变更的目标表（多表形态全量收集）
+        for name in write_targets(stmt) {
+            if !name.is_empty() && !self.write_tables.contains(&name) {
+                self.write_tables.push(name);
             }
-            _ => {}
         }
         std::ops::ControlFlow::Continue(())
     }
@@ -417,33 +410,94 @@ impl MetricsCounter {
     }
 }
 
-/// 写语句的目标表名（末段）。
-fn write_target(stmt: &Statement) -> Option<String> {
+/// 写语句的目标表名列表（末段；多表形态全量收集，非写语句返回空集）。
+fn write_targets(stmt: &Statement) -> Vec<String> {
     fn last_of(name: &sqlparser::ast::ObjectName) -> String {
         crate::adapt::object_name_parts(name)
             .last()
             .map(|i| i.text.clone())
             .unwrap_or_default()
     }
+    fn factor_name(factor: &TableFactor) -> Option<String> {
+        // 与读侧同口径：表值函数不是可静态归属的基表
+        match factor {
+            TableFactor::Table {
+                name, args: None, ..
+            } => Some(last_of(name)),
+            _ => None,
+        }
+    }
     match stmt {
         Statement::Insert(insert) => match &insert.table {
-            sqlparser::ast::TableObject::TableName(name) => Some(last_of(name)),
-            _ => None,
+            sqlparser::ast::TableObject::TableName(name) => vec![last_of(name)],
+            _ => Vec::new(),
         },
-        Statement::Update(update) => match &update.table.relation {
-            TableFactor::Table { name, .. } => Some(last_of(name)),
-            _ => None,
-        },
-        Statement::Delete(delete) => delete.tables.first().map(|n| {
-            let t = last_of(n);
-            if t.is_empty() {
-                None
-            } else {
-                Some(t)
+        Statement::Update(update) => {
+            // 目标因子 + MySQL 多表更新的 JOIN 链（t1 JOIN t2 SET 两表皆可写）
+            let mut targets = Vec::new();
+            if let Some(t) = factor_name(&update.table.relation) {
+                targets.push(t);
             }
-        })?,
-        Statement::Truncate(t) => t.table_names.first().map(|n| last_of(&n.name)),
-        _ => None,
+            targets.extend(
+                update
+                    .table
+                    .joins
+                    .iter()
+                    .filter_map(|j| factor_name(&j.relation)),
+            );
+            targets
+        }
+        Statement::Delete(delete) => {
+            // 目标定位：MySQL `DELETE t1, t2 FROM src` 形态在 `tables`（此时
+            // from 全是源）；其余形态目标在 `from` 各因子——`DELETE FROM t1,
+            // t2 USING c` 的逗号多目标同样全量收集
+            if !delete.tables.is_empty() {
+                delete.tables.iter().map(last_of).collect()
+            } else {
+                let from = match &delete.from {
+                    sqlparser::ast::FromTable::WithFromKeyword(v) => v,
+                    sqlparser::ast::FromTable::WithoutKeyword(v) => v,
+                };
+                from.iter()
+                    .filter_map(|twj| factor_name(&twj.relation))
+                    .collect()
+            }
+        }
+        Statement::Merge(m) => factor_name(&m.table).into_iter().collect(),
+        Statement::CreateTable(ct) => vec![last_of(&ct.name)],
+        Statement::Drop {
+            object_type: sqlparser::ast::ObjectType::Table,
+            names,
+            ..
+        }
+        | Statement::Drop {
+            object_type: sqlparser::ast::ObjectType::ForeignTable,
+            names,
+            ..
+        } => {
+            // 仅表类对象是「结构变更」的写目标；DROP SCHEMA/SEQUENCE/VIEW/
+            // INDEX 等不是表（DROP FUNCTION 是独立语句变体，不经此臂），
+            // 落到文末 `_` 通配臂返回空集
+            names.iter().map(last_of).collect()
+        }
+        Statement::AlterTable(at) => vec![last_of(&at.name)],
+        Statement::Truncate(t) => t.table_names.iter().map(|n| last_of(&n.name)).collect(),
+        // COPY 数据装载：Postgres `COPY <table> FROM …`（to=false 是导入）的
+        // 目标表在 source；`COPY <table> TO …`（导出）与查询体导出是读，
+        // 不经此臂落到 `_` 返回空集
+        Statement::Copy {
+            source: sqlparser::ast::CopySource::Table { table_name, .. },
+            to: false,
+            ..
+        } => vec![last_of(table_name)],
+        // Snowflake `COPY INTO <table> FROM …` 是数据装载（写目标在 into）；
+        // `COPY INTO @stage`（Location 卸载）目标不是表，按非表对象口径不收
+        Statement::CopyIntoSnowflake {
+            kind: sqlparser::ast::CopyIntoSnowflakeKind::Table,
+            into,
+            ..
+        } => vec![last_of(into)],
+        _ => Vec::new(),
     }
 }
 

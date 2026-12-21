@@ -19,8 +19,15 @@ blake3 = "1.8.9"
 # 纯 Rust 解析器，无 unsafe、无 IO。
 roxmltree = "0.21.3"
 
+[[bench]]
+name = "core_workloads"
+harness = false
+
 [dev-dependencies]
 proptest.workspace = true
+# criterion 基准框架（028）：统计化基准（样本 / 噪声区间 / 基线对比），
+# 只进 benches/，不进运行时依赖树
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 # 差分裁判（ADR-0003）：只作开发期依赖，不进运行时依赖
 pg_query = "18.1.0"
 # SQLite 官方裁判（002 任务 3.2）：bundled 自带源码编译，不连系统库

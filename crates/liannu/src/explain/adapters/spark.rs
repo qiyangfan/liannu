@@ -176,4 +176,97 @@ mod plan_spark_tests {
             Some(crate::explain::PlanErrorCode::PlanInputMalformed)
         );
     }
+
+    #[test]
+    fn plan_spark_depth_budget_divides_indent_by_four() {
+        // 杀: spark.rs:75:32 replace - with + in parse
+        // 杀: spark.rs:86:28 replace / with % in parse
+        // 杀: spark.rs:86:28 replace / with * in parse
+        // 三条深度算术变异共用双 payload：
+        // ① 2 空格缩进（正确 2/4=0）：`-`→`+`（(12+10)/4=5）、`/`→`*`（2*4=8）在
+        //    max_depth=1 下报 PlanDepthExceeded，正确行为正常解析；
+        // ② 8 空格缩进（正确 8/4=2 > 1）：必须 PlanDepthExceeded，`/`→`%`（8%4=0）
+        //    则通过。默认限额 256 下全部不可观测。
+        let shallow = run_with_limits(
+            "== Physical Plan ==\n  Exchange x\n",
+            crate::explain::PlanLimits::new(64 * 1024, 1, 100),
+        );
+        assert!(shallow.error.is_none(), "{shallow:?}");
+        assert_eq!(shallow.nodes[0].operator, "Exchange");
+        let deep = run_with_limits(
+            "== Physical Plan ==\n        Exchange rangepartitioning(id), ENSURE_REQUIREMENTS\n",
+            crate::explain::PlanLimits::new(64 * 1024, 1, 100),
+        );
+        assert_eq!(
+            deep.error.as_ref().map(|e| e.code),
+            Some(crate::explain::PlanErrorCode::PlanDepthExceeded),
+            "{deep:?}"
+        );
+        // 变异（75: + / 86: *）：①报错；变异（86: %）：②不报错
+    }
+
+    #[test]
+    fn plan_spark_numbered_operator_prefix_is_stripped() {
+        // 杀: spark.rs:79:51 replace + with * in parse
+        // FORMATTED 编号形态 `(N) Op`：`operator_text[pos + 1..]`→`[pos * 1..]` 后
+        // 算子名前多出 `)`，operator 变 ")" 全 unknown → 整载荷按 no recognized
+        // operators 拒绝。
+        let report = run("== Physical Plan ==\n(1) BroadcastHashJoin\n");
+        assert!(report.error.is_none(), "{report:?}");
+        assert_eq!(report.nodes[0].operator, "BroadcastHashJoin");
+        assert_eq!(report.nodes[0].unknown, None);
+        // 变异（79: *）：operator==")" 全 unknown → ERROR
+    }
+
+    #[test]
+    fn plan_spark_scan_chain_arms_each_produce_read_path() {
+        // 杀: spark.rs:108:17 replace || with && in parse
+        // 杀: spark.rs:109:17 replace || with && in parse
+        // 扫描链 `FileScan || BatchScan || Scan || InMemoryTableScan || HiveTableScan`：
+        // 108（`Scan ||` 与 InMemoryTableScan 之间的 ||）→ `Scan && InMemoryTableScan`
+        //   对不可能为真，Scan 与 InMemoryTableScan 丢 ReadPath；
+        // 109（InMemoryTableScan 与 HiveTableScan 之间的 ||）→ `InMemoryTableScan &&
+        //   HiveTableScan` 对，两臂均丢（&& 优先级高于 ||，只影响相邻两臂）。
+        // 逐臂喂样本各自断言（现测试只有 FileScan，两臂杀不动）。
+        let text = "== Physical Plan ==\nFileScan parquet [id]\nBatchScan orc [x]\nScan parquet [y]\nInMemoryTableScan storage\nHiveTableScan t\n";
+        let report = run(text);
+        for op in [
+            "FileScan",
+            "BatchScan",
+            "Scan",
+            "InMemoryTableScan",
+            "HiveTableScan",
+        ] {
+            let node = report
+                .nodes
+                .iter()
+                .find(|n| n.operator == op)
+                .unwrap_or_else(|| panic!("missing {op}: {report:?}"));
+            assert_eq!(node.access, Some("read_path"), "{op}: {report:?}");
+        }
+        // 变异（108: &&）：Scan/InMemoryTableScan access=None；变异（109: &&）：InMemoryTableScan/HiveTableScan access=None
+    }
+
+    // —— S05 追加的 helper ——
+
+    fn run_with_limits(
+        payload: &str,
+        limits: crate::explain::PlanLimits,
+    ) -> crate::explain::PlanReport {
+        let input = PlanInput {
+            dialect: "spark".into(),
+            format_id: "spark-explain-text".into(),
+            product_version: Some("4.0.0".into()),
+            source_kind: PlanSourceKind::Estimated,
+            payload: payload.to_string(),
+            sql: None,
+        };
+        explain(
+            &input,
+            &PlanOptions {
+                limits,
+                plan003_ratio_min: None,
+            },
+        )
+    }
 }

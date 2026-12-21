@@ -318,3 +318,64 @@ mod allow_key_tests {
         assert_eq!(allow_key(NameCase::Exact, "KaTe", false), "KaTe");
     }
 }
+
+#[cfg(test)]
+mod is_certified_tests {
+    use super::*;
+
+    #[test]
+    fn every_registered_pack_is_certified() {
+        // 杀 dialect/pack.rs:205:9（is_certified → false）与 205:19（`==` → `!=`）：
+        // 002 起登记表 14 方言全 certified ⟹ `!=` 变异 ≡ false，两条变异体一条
+        // 测试。钉住「一律 certified」的登记事实。
+        for d in Dialect::all() {
+            assert!(d.pack().is_certified(), "{} 应为 certified", d.name());
+        }
+    }
+
+    #[test]
+    fn experimental_pack_is_not_certified() {
+        // 杀 dialect/pack.rs:205:9（is_certified → true）：需要非 certified 包才能
+        // 与上一条区分。DialectPack 无 Clone/Default，11 字段手工构造（字段值对
+        // 本谓词无关，只 tier 参与）。团队若认定 Experimental 按 011 弃用政策
+        // 永不落包，可整体删除本条（夜批登记）。
+        let pack = DialectPack {
+            dialect: Dialect::Mysql,
+            tier: Tier::Experimental,
+            lex: LexProfile {
+                hash_line_comment: false,
+                dash_dash_needs_space: false,
+                nested_block_comments: false,
+                exec_comments_count_code: false,
+                backslash_escapes: false,
+                backtick_region: false,
+                bracket_region: false,
+                dollar_regions: false,
+                oracle_q_quote: false,
+            },
+            name_case: NameCase::Exact,
+            identifier_matching: IdentifierMatching {
+                table: MatchMode {
+                    unquoted: UnquotedMode::Exact,
+                    quoted: QuotedMode::Exact,
+                },
+                column: MatchMode {
+                    unquoted: UnquotedMode::Exact,
+                    quoted: QuotedMode::Exact,
+                },
+            },
+            ident_quote: '"',
+            placeholders: &[],
+            defaults: Defaults {
+                forbidden_functions: &[],
+                reserved_schemas: &[],
+                reserved_table_prefixes: &[],
+                reserved_table_names: &[],
+            },
+            sequence_pseudo_columns: &[],
+            remote_marker: false,
+            lock_hints: false,
+        };
+        assert!(!pack.is_certified());
+    }
+}

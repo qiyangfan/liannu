@@ -128,7 +128,7 @@ pub struct TableRef {
     pub dynamic_name: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TableKind {
     Base,
     Cte,

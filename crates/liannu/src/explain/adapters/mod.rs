@@ -254,4 +254,114 @@ mod xml_gate_tests {
         assert_eq!(xml_nesting_depth("<!-- unterminated"), None);
         assert_eq!(xml_nesting_depth("<a b='x"), None);
     }
+
+    #[test]
+    fn scanner_comment_jump_multiplication_breaks_skip() {
+        // 杀: adapters/mod.rs:104:15 replace += with *= in xml_nesting_depth
+        // `<!--` 入口在下标 4：×4=16 越过 "-->"（11..14），find_seq 找不到 → None；
+        // 正确行为跳过注释、后续 <d/> 计第 2 层。注释在下标 0 时不杀（0*4==0 仍命中），
+        // 必须带前置元素把注释推到非零下标。
+        assert_eq!(xml_nesting_depth("<ab><!-- x --><d/>"), Some(2));
+        // 变异（104: *=）：Some(2) → None
+    }
+
+    #[test]
+    fn scanner_doctype_entry_jump_multiplication_breaks_skip() {
+        // 杀: adapters/mod.rs:111:15 replace += with *= in xml_nesting_depth
+        // PI 先行把 DOCTYPE 的 `<` 推到奇数下标 21：×2=42 越过文档（len 40），
+        // DOCTYPE 括号循环被整段跳过 → 计不到 <a/> → Some(0)；正确行为 Some(1)。
+        // （DOCTYPE 在偶数/零下标时 ×2 不一定越界，不杀。）
+        assert_eq!(
+            xml_nesting_depth("<?xml version=\"1.0\"?><!DOCTYPE html><a/>"),
+            Some(1)
+        );
+        // 变异（111: *=）：Some(1) → Some(0)
+    }
+
+    #[test]
+    fn scanner_doctype_truncation_returns_zero_not_panic() {
+        // 杀: adapters/mod.rs:113:21 replace < with <= in xml_nesting_depth
+        // 截断的 DOCTYPE 内部子集：正确行为扫到尾退出、返回 Some(0)（交给
+        // roxmltree 报 malformed）；`<`→`<=` 后循环在 i==len 处取 bytes[len] → 越界
+        // panic（测试失败即杀）。
+        assert_eq!(xml_nesting_depth("<!DOCTYPE r [<!ENTITY"), Some(0));
+        // 变异（113: <=）：panic
+    }
+
+    #[test]
+    fn scanner_doctype_internal_subset_is_not_rescanned() {
+        // 杀: adapters/mod.rs:113:21 replace < with == in xml_nesting_depth
+        // `==` 使括号循环永不执行 → 内部子集的声明在文本层被重扫：第二个 `<!ENTITY`
+        // 声明又被当成 DOCTYPE 入口（在首个 '>' 处断开），其后子集实体默认值里的
+        // `<a><b>x</b></a>`（实体默认值允许 `<`，合法 XML）按开/闭标签计数 → Some(2)；
+        // 正确行为方括号护住子集 → Some(1)。
+        assert_eq!(
+            xml_nesting_depth("<!DOCTYPE r [<!ENTITY p \"<a><b>x</b></a>\">]><c/>"),
+            Some(1)
+        );
+        // 变异（113: ==）：Some(1) → Some(2)
+    }
+
+    #[test]
+    fn scanner_doctype_bracket_counter_tracks_internal_subset() {
+        // 杀: adapters/mod.rs:115:38 replace += with *= in xml_nesting_depth
+        // `brackets *= 1` 恒 0 → 子集内实体默认值里的首个 '>'（引号内的 x>）被当成
+        // DOCTYPE 结束，`<a><b>y</b></a>` 被文本层计数 → Some(2)；正确行为方括号
+        // 护住整个子集直到 ']>' → Some(1)。
+        assert_eq!(
+            xml_nesting_depth("<!DOCTYPE r [<!ENTITY p \"x><a><b>y</b></a>\">]><c/>"),
+            Some(1)
+        );
+        // 变异（115: *=）：Some(1) → Some(2)
+    }
+
+    #[test]
+    fn scanner_pi_jump_multiplication_breaks_skip() {
+        // 杀: adapters/mod.rs:124:15 replace += with *= in xml_nesting_depth
+        // PI `<` 在下标 10：×2=20 越过文档尾（len 19），find_seq 无处可找 → None；
+        // 正确行为跳过 PI 后 `</i>` 闭合 → Some(1)。（PI 在偶数零下标时不杀，须偏移。）
+        assert_eq!(xml_nesting_depth("<abcdefgh><?x?></i>"), Some(1));
+        // 变异（124: *=）：Some(1) → None
+    }
+
+    #[test]
+    fn scanner_quote_content_is_not_scanned_for_tags() {
+        // 杀: adapters/mod.rs:139:21 delete match arm b'"' | b'\'' in xml_nesting_depth
+        // 杀: adapters/mod.rs:141:27 replace += with *= in xml_nesting_depth
+        // 属性值可含 `/>`（合法 XML）：正确行为引号臂跳过 `"/>`，标签在引号后的 '>'
+        // 才结束 → <a> 一层 + <c/> 一层 = Some(2)。
+        // 139（删引号臂）：'>' 提前结束标签且误判自闭合 → Some(1)。
+        // 141（开引号跳位 *=）：find_byte 命中开引号自身 → 跳位失效，同一失控 → Some(1)。
+        assert_eq!(xml_nesting_depth("<a b=\"/>\"><c/></a>"), Some(2));
+        // 变异（139/141）：Some(2) → Some(1)
+    }
+
+    #[test]
+    fn scanner_self_closing_backtrace_skips_whitespace_after_slash() {
+        // 杀: adapters/mod.rs:148:33 replace > with < in xml_nesting_depth
+        // 杀: adapters/mod.rs:149:31 replace -= with += in xml_nesting_depth
+        // 杀: adapters/mod.rs:149:31 replace -= with /= in xml_nesting_depth
+        // 回溯循环的职责是跳过 '/' 与 '>' 之间的空白（`<b/ >`）。输入在 XML 层面
+        // 畸形（EmptyElemTag 要求 `/>` 相邻），但预扫描器按字节工作、畸形输入本就
+        // 交给 roxmltree 拒收；这是唯一能观察到回溯行为的输入形态。
+        // 正确：<b/ > 判自闭合 → <c/> 不加深 → Some(2)。
+        // 148（j>0→j<0）与 149（-=→+=）：回溯失效，'>' 前是空白非 '/' → 不判自闭合
+        //   → <c/> 时 max=3 → Some(3)。
+        // 149（-=→/=）：j 不前进、循环体一进即死循环 → cargo-mutants 按超时捕获
+        //   （仓库测试跑正确代码，不受影响）。
+        assert_eq!(xml_nesting_depth("<a><b/ ><c/></a>"), Some(2));
+        // 变异（148/149+=）：Some(2) → Some(3)；变异（149/=）：死循环（超时杀）
+    }
+
+    #[test]
+    fn scanner_self_closing_requires_slash_before_gt() {
+        // 杀: adapters/mod.rs:151:42 replace > with == in xml_nesting_depth
+        // 杀: adapters/mod.rs:151:57 replace - with / in xml_nesting_depth
+        // 151==（j==0）：'>' 不可能在下标 0（开标签由 '<' 开启），j==0 不可达 →
+        //   self_closing 恒 false；151/（j-1→j/1）：bytes[j]=='>' 永非 '/' → 同样恒 false。
+        // 两者都使 <b/> 不再自闭合 → <c/> 时 max=3。现有 `<a><b/></a>` 杀不动
+        // （max 在失效前已计 2，单调）。必须出现「自闭合之后还有元素」的形态。
+        assert_eq!(xml_nesting_depth("<a><b/><c/></a>"), Some(2));
+        // 变异（151==/151/）：Some(2) → Some(3)
+    }
 }

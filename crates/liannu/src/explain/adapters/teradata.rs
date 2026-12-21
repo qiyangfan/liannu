@@ -252,4 +252,63 @@ mod plan_teradata_tests {
             Some(crate::explain::PlanErrorCode::PlanInputMalformed)
         );
     }
+
+    #[test]
+    fn plan_teradata_non_numeric_step_prefix_falls_back_to_sequence() {
+        // 杀: teradata.rs:42:28 replace match guard n.trim().parse::<usize>().is_ok() with true in visit_step
+        // 守卫放真后首个 `)` 前缀非数字也切走：node_id 变整段前缀文本、动词只在
+        // `)` 之后找。XML 轮廓最直接（Operation 文本无 `N)` 前缀约束）；
+        // 文本轮廓用 `->` 步（parse_text 的编号步首个 `)` 恰是编号，不受影响）。
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Plan>
+  <Operation Sequence="1">
+    <OperationDetail>The contents of Spool 1 (Last Use) are sent back to the user.</OperationDetail>
+  </Operation>
+</Plan>"#;
+        let report = run("teradata-explain-xml", xml);
+        assert!(report.error.is_none(), "{report:?}");
+        assert_eq!(
+            report.nodes[0].node_id, "0",
+            "非数字前缀回退到序号: {report:?}"
+        );
+        // 变异（42: guard→true）：node_id == "The contents of Spool 1 (Last Use"
+
+        let text = "Explanation\n\
+                    1) First, we do an all-AMPs RETRIEVE step from gdw.orders.\n\
+                    -> The contents of Spool 1 (Last Use) are sent back to the user.\n";
+        let report = run("teradata-explain-text", text);
+        assert!(report.error.is_none(), "{report:?}");
+        assert_eq!(report.nodes[0].node_id, "1", "编号步不受影响");
+        assert_eq!(report.nodes[1].node_id, "1", "-> 步回退到序号: {report:?}");
+        // 变异（42: guard→true）：nodes[1].node_id 变 "-> The contents of Spool 1 (Last Use"
+    }
+
+    #[test]
+    fn plan_teradata_index_access_phrases_both_classified() {
+        // 杀: teradata.rs:57:51 replace || with && in visit_step
+        // `"by way of an index" && "by way of a primary index"` 互斥短语 AND →
+        // IndexPath 死（还连带落入 all-AMPs 的 ReadPath）。两短语各一条、逐条精确
+        // 断言 index_path；INDEX 路径不是扫描风险，PLAN.001 不触发。
+        let text = "Explanation\n\
+                    1) First, we do an all-AMPs RETRIEVE step from gdw.orders by way of an index with no residual conditions.\n\
+                    2) Next, we do a MERGE step from gdw.orders by way of a primary index with a residual condition.\n";
+        let report = run("teradata-explain-text", text);
+        let retrieve = report
+            .nodes
+            .iter()
+            .find(|n| n.operator == "RETRIEVE")
+            .expect("step 1");
+        assert_eq!(retrieve.access, Some("index_path"), "{report:?}");
+        let merge = report
+            .nodes
+            .iter()
+            .find(|n| n.operator == "MERGE")
+            .expect("step 2");
+        assert_eq!(merge.access, Some("index_path"), "{report:?}");
+        assert!(
+            !report.findings.iter().any(|f| f.rule == "PLAN.001"),
+            "索引路径不触发扫描发现: {report:?}"
+        );
+        // 变异（57: &&）：两步 access 均失效（step1 变 read_path 且 PLAN.001 误报）
+    }
 }

@@ -1,0 +1,17 @@
+{
+  "cases": [
+    {
+      "name": "reject an oversized in-list",
+      "dialect": "postgres",
+      "sql": "SELECT * FROM goods WHERE id IN (1, 2)",
+      "filter": "tenant_id:eq",
+      "policy": {
+        "max_in_values": 1
+      },
+      "expect": {
+        "kind": "blocked",
+        "code": "LIMIT_NOT_ENFORCED"
+      }
+    }
+  ]
+}

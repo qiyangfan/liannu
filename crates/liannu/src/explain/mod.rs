@@ -668,4 +668,23 @@ mod tests {
         assert_eq!(PlanStatus::Blocked.word(), "BLOCKED");
         assert_eq!(PlanStatus::Error.word(), "ERROR");
     }
+
+    #[test]
+    fn plan_report_hard_payload_cap_is_16mib() {
+        // 杀: explain/mod.rs:178:53 replace * with +
+        // HARD_MAX_PAYLOAD_BYTES 是对外承诺的 16 MiB 硬上限（018 design）；
+        // 既有 clamp 测试断言「限额==常量自身」，对常量表达式的运算变异是同义反复，
+        // 必须按字面量钉死。
+        assert_eq!(HARD_MAX_PAYLOAD_BYTES, 16_777_216, "硬上限 16 MiB");
+    }
+
+    #[test]
+    fn plan_report_source_kind_word_mapping_documented() {
+        // 杀: explain/mod.rs:36:9 replace PlanSourceKind::word -> &'static str with "xyzzy"
+        // word() 是公开门面 API（报告序列化走 serde rename_all，不经过它，
+        // 内部无调用点）；与既有 PlanStatus::word 的词表测试镜像成对。
+        assert_eq!(PlanSourceKind::Estimated.word(), "estimated");
+        assert_eq!(PlanSourceKind::Actual.word(), "actual");
+        assert_eq!(PlanSourceKind::Dynamic.word(), "dynamic");
+    }
 }

@@ -40,14 +40,6 @@ pub struct LineageEdge {
     pub relation: EdgeRelation,
 }
 
-/// 表级血缘：读集合与写集合（口径与画像一致）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct TableLineage {
-    pub read_tables: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub write_tables: Option<Vec<String>>,
-}
-
 /// 血缘输出（契约独立版本号：lineage/1）。
 #[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct LineageOutput {
@@ -268,5 +260,61 @@ pub fn diff(before: &LineageOutput, after: &LineageOutput) -> LineageDiff {
         columns_changed,
         read_tables_added,
         read_tables_removed,
+    }
+}
+
+// 变异补漏（夜批 2026-12-20）：diff 的 unchanged 臂与表增删字段此前零覆盖
+// （既有测试只断 amount/added）。直接构造 LineageOutput/LineageEdge（pub 字段；
+// diff 为纯函数无 IO）。
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edge(target: &str, table: &str) -> LineageEdge {
+        LineageEdge {
+            target: target.to_string(),
+            target_scope: 0,
+            source_table: Some(table.to_string()),
+            source_column: Some("id".to_string()),
+            relation: EdgeRelation::Direct,
+        }
+    }
+
+    fn output(edges: Vec<LineageEdge>) -> LineageOutput {
+        LineageOutput {
+            contract_version: "lineage/1",
+            edges,
+            openlineage: None,
+            mermaid: String::new(),
+        }
+    }
+
+    #[test]
+    fn diff_identical_outputs_marks_every_column_unchanged() {
+        // 杀 lineage.rs:228:34（`before_sources == after_sources` → `!=`：把
+        // 「源相同」判进 changed 分支）。diff(&x, &x)（含一条边）：columns_changed
+        // 恰一条且 status=="unchanged"、sources_before==sources_after；变异得
+        // "changed"。
+        let x = output(vec![edge("id", "orders")]);
+        let d = diff(&x, &x);
+        assert_eq!(d.columns_changed.len(), 1, "{:?}", d.columns_changed);
+        let c = &d.columns_changed[0];
+        assert_eq!(c.column, "id");
+        assert_eq!(c.status, "unchanged");
+        assert_eq!(c.sources_before, c.sources_after);
+        assert_eq!(c.sources_before, vec!["orders:id".to_string()]);
+    }
+
+    #[test]
+    fn diff_reports_read_table_adds_and_removes() {
+        // 杀 lineage.rs:259:21（read_tables_added 过滤的 `!` 删除：added 集变成
+        // 「after 中在 before 也有的表」）。before 读 {orders}、after 读 {other}
+        // （各一条边）：原版 added==["other"]、removed==["orders"]；变异
+        // added==[]（"other" 不在 before）即死。
+        let before = output(vec![edge("id", "orders")]);
+        let after = output(vec![edge("id", "other")]);
+        let d = diff(&before, &after);
+        assert_eq!(d.read_tables_added, vec!["other".to_string()]);
+        assert_eq!(d.read_tables_removed, vec!["orders".to_string()]);
     }
 }

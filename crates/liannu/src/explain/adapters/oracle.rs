@@ -248,4 +248,78 @@ mod plan_oracle_tests {
             Some(crate::explain::PlanErrorCode::PlanInputMalformed)
         );
     }
+
+    #[test]
+    fn plan_oracle_text_index_scan_variants_are_classified() {
+        // 杀: oracle.rs:72:13 replace && with || in parse_text
+        // 杀: oracle.rs:72:50 replace || with && in parse_text
+        // `contains("INDEX") && (RANGE SCAN || UNIQUE SCAN)`：
+        // 72:13（&&→||）→ 含 INDEX 但非 RANGE/UNIQUE 扫描的算子被误标 IndexPath——
+        //   杀法用真实 Oracle 算子 `INDEX SKIP SCAN`（正确代码不标注 access 为 None；
+        //   注意不能用 INDEX FULL SCAN，它 contains("FULL SCAN") 先命中 FullScan 分支）；
+        // 72:50（||→&&）→ RANGE/UNIQUE 互斥 → IndexPath 死——RANGE 与 UNIQUE 各一条
+        //   断言 index_path。INDEX 路径不算扫描风险：不触发 PLAN.001。
+        let text = "Plan hash value: 1\n\
+                    --------------------------------------------------------------------------\n\
+                    | Id  | Operation         | Name     | Rows  | Bytes | Cost (%CPU)| Time     |\n\
+                    --------------------------------------------------------------------------\n\
+                    |   0 | SELECT STATEMENT  |          |     1 |    13 |     1   (0)| 00:00:01 |\n\
+                    |   1 |  INDEX RANGE SCAN | IDX1     |     1 |    13 |     1   (0)| 00:00:01 |\n\
+                    |   2 |  INDEX UNIQUE SCAN| IDX1     |     1 |    13 |     1   (0)| 00:00:01 |\n\
+                    |   3 |  INDEX SKIP SCAN  | IDX1     |     1 |    13 |     1   (0)| 00:00:01 |\n\
+                    --------------------------------------------------------------------------\n";
+        let report = run("oracle-dbms-xplan-text", text);
+        let access_of = |id: &str| {
+            report
+                .nodes
+                .iter()
+                .find(|n| n.node_id == id)
+                .unwrap_or_else(|| panic!("row {id}: {report:?}"))
+                .access
+        };
+        assert_eq!(access_of("1"), Some("index_path"), "RANGE SCAN 是索引路径");
+        assert_eq!(access_of("2"), Some("index_path"), "UNIQUE SCAN 是索引路径");
+        assert_eq!(access_of("3"), None, "INDEX SKIP SCAN 不标注访问路径");
+        assert_eq!(report.findings.len(), 0, "索引路径不算扫描风险: {report:?}");
+        // 变异（72:13: ||）：node3 → index_path；变异（72:50: &&）：node1/node2 → None
+    }
+
+    #[test]
+    fn plan_oracle_text_empty_operation_cell_stays_unknown() {
+        // 杀: oracle.rs:105:13 delete field unknown from struct PlanNode expression in parse_text
+        // `unknown: operation.is_empty()` 删除后空 Operation 单元格的行恒 known →
+        // 伪 Complete/PASS。空 Operation 行必须保留 unknown 位、完整度降级。
+        let text =
+            "| Id  | Operation         | Name     | Rows  | Bytes | Cost (%CPU)| Time     |\n\
+                    --------------------------------------------------------------------------\n\
+                    |   5 |  |     |     |     |     |          |\n";
+        let report = run("oracle-dbms-xplan-text", text);
+        assert_eq!(
+            report.completeness,
+            crate::explain::Completeness::Partial,
+            "{report:?}"
+        );
+        assert_eq!(report.nodes[0].operator, "");
+        assert_eq!(report.nodes[0].unknown, Some(true));
+        // 变异（105: delete unknown）：Complete
+    }
+
+    #[test]
+    fn plan_oracle_rows_index_scan_variants_are_classified() {
+        // 杀: oracle.rs:139:13 replace && with || in parse_rows
+        // 行投影 profile 的同一判定（与 parse_text 72 簇共用断言模板）。
+        let payload = r#"{"rows":[
+            {"id":0,"parent_id":null,"operation":"INDEX SKIP SCAN","object_name":null},
+            {"id":1,"parent_id":0,"operation":"INDEX RANGE SCAN","object_name":"IDX1"},
+            {"id":2,"parent_id":0,"operation":"INDEX UNIQUE SCAN","object_name":"IDX1"}
+        ]}"#;
+        let report = run("oracle-plan-rows", payload);
+        assert_eq!(report.nodes[0].access, None, "SKIP SCAN 不标注: {report:?}");
+        assert_eq!(report.nodes[1].access, Some("index_path"));
+        assert_eq!(report.nodes[2].access, Some("index_path"));
+        assert!(report.findings.is_empty(), "{report:?}");
+        // 变异（139: &&→||）：node0（SKIP SCAN）误标 index_path（实测修正：原草稿
+        // 注释称 node1/node2 → None，实算 &&→|| 只会把 INDEX 算子全收进 IndexPath，
+        // node1/node2 仍是 index_path；杀性由 node0 断言承担）
+    }
 }

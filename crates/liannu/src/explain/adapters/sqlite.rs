@@ -155,4 +155,55 @@ mod plan_sqlite_tests {
         let report = run(r#"[{"detail":"SCAN t"}]"#, "3.45.0");
         assert!(report.error.is_none(), "缺 id 用稳定兜底编号: {report:?}");
     }
+
+    #[test]
+    fn plan_sqlite_missing_detail_falls_back_to_walk_id() {
+        // 杀: sqlite.rs:14:13 delete field node_id from struct PlanNode expression in visit
+        // 无 detail 行的兜底 node_id 来自 walk 的稳定编号 `r{index}`；删除后落
+        // Default("")。既有单测 `[{"detail":"SCAN t"}]` 全行无 detail，触发的是
+        // 「EQP rows carry no detail」ERROR，读不到兜底 id——必须有 detail 行同场。
+        let payload = r#"[
+            {"id":1,"parent":0,"notused":0,"detail":"SCAN t"},
+            {"id":2,"parent":1,"notused":0}
+        ]"#;
+        let report = run(payload, "3.45.0");
+        assert!(report.error.is_none(), "{report:?}");
+        assert_eq!(report.nodes[0].node_id, "1");
+        assert_eq!(
+            report.nodes[1].node_id, "r1",
+            "无 detail 行按 walk 序号兜底"
+        );
+        assert_eq!(report.nodes[1].unknown, Some(true));
+        // 变异（14: delete node_id）：nodes[1].node_id == ""
+    }
+
+    #[test]
+    fn plan_sqlite_subquery_detail_forms_are_known() {
+        // 杀: sqlite.rs:50:9 replace || with && in visit
+        // 杀: sqlite.rs:53:9 replace || with && in visit
+        // 杀: sqlite.rs:55:9 replace || with && in visit
+        // known 链的三个 `||` 各自被换后，相邻两臂的 detail 形态丢 known：
+        // 50 → `COMPOUND SUBQUERIES && USE TEMP B-TREE`；53 → `LIST SUBQUERY &&
+        // SCALAR SUBQUERY`；55 → `CORRELATED SCALAR SUBQUERY && SUBQUERY`。
+        // 六个形态各占一行、逐行断言 known（corpus case 6 只有 SCAN/SEARCH，杀不动）。
+        let payload = r#"[
+            {"id":1,"parent":0,"notused":0,"detail":"COMPOUND SUBQUERIES (u1)"},
+            {"id":2,"parent":0,"notused":0,"detail":"USE TEMP B-TREE FOR ORDER BY"},
+            {"id":3,"parent":0,"notused":0,"detail":"LIST SUBQUERY 1"},
+            {"id":4,"parent":0,"notused":0,"detail":"SCALAR SUBQUERY 0"},
+            {"id":5,"parent":0,"notused":0,"detail":"CORRELATED SCALAR SUBQUERY 0"},
+            {"id":6,"parent":0,"notused":0,"detail":"SUBQUERY 1"}
+        ]"#;
+        let report = run(payload, "3.45.0");
+        assert!(report.error.is_none(), "{report:?}");
+        assert_eq!(
+            report.completeness,
+            crate::explain::Completeness::Complete,
+            "六种 detail 形态都必须 known: {report:?}"
+        );
+        for node in &report.nodes {
+            assert_eq!(node.unknown, None, "{}: {report:?}", node.node_id);
+        }
+        // 变异（50/53/55: &&）：对应两行 unknown=true → Partial
+    }
 }
