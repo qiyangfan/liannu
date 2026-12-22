@@ -41,6 +41,16 @@ owner 指令「好的，发布 3.0.0 吧」=全发布面授权。发布前先核
    固定 TH-01~TH-13 六字段（新增 TH-13 与 TH-05 分立，验证指向 mapper_replay）；
    `PASS` 范围写入 README 与 `mapper --help` 并实跑 fixture。门禁全家绿（llvm-cov
    87.11%、openspec 75 项 strict）。**活跃 change 清零。**
+7. **3.0.1 补丁发布（2026-12-22）**：孔明接入实测暴露 3.0.0 发布缺陷——Python 门面
+   `Engine.guard` 成功路径误抛 `BlockedError`（018 后计划序列化无 `status`，门面仍判
+   `status=="execute"`）。修复 9836200（判据改 verdict 三态 + `test_guard.py` 真引擎
+   四用例）经独立评审零缺陷后入库；版本对齐 b9c62ce+7231bcf（workspace/pyproject/
+   server.json 三处 3.0.1，语料重生成 2042 行纯 engine_version 差异甄别过，v3.0.1
+   tag 因 pyproject 补齐平移到正确提交）；发布面：crates.io 七 crate ✓ / PyPI ✓
+   （wheel 内修复实核）/ GitHub Release v3.0.1 ✓ / MCP 待 owner 设备流重登（令牌
+   短时效）/ npm 跳过（缺陷仅 Python 门面，2.1.0 先例允许面漂移，auth-log #34 记档）。
+   评审教训入坑册 #105（repo `.so` 陈旧产物让 python/tests 静默测旧行为——跑门前
+   先重建）。
 
 ## 已裁决终态（历史轮，详录见 baseline.md 与 CHANGELOG 3.0.0 四小节）
 
