@@ -127,3 +127,14 @@ cargo-deny（许可证/安全公告/来源只许 crates.io）为核心门禁；c
 
 - 初版实现：deny.toml（001 起）与 supply-chain 工作流、dependabot.yml；auditable/CycloneDX/cosign 随发布流水线（011）。
 
+
+## 边界裁决：模板插值威胁独立于策略谓词注入（2026-12-22，change 030；归属 ADR-0056）
+
+威胁模型由十二条扩为十三条（TH-01 至 TH-13 编号固定，见 `docs/security/threat-model.md`）：
+TH-05 继续覆盖策略谓词构造中的标识符校验与值绑定；新增 TH-13 登记 MyBatis mapper XML
+的运行时 `${}` 模板插值——入口为调用方提交的 Mapper XML，`DOLLAR` 保守拦截是缓解、
+Mapper 语料回放是验证（`cargo test --locked -p liannu-mapper --test mapper_replay`），
+残余风险写明不分析调用点污点、注解/Provider/其他源码拼接未覆盖（官方依据与链接见
+ADR-0074 的 030 边界裁决注记）。两者的入口、证据与防线不同，不得合并登记。
+`DOLLAR` finding 文案统一表达「来源未验证的潜在注入面」，不得表述为已证实的注入向量；
+`liannu mapper` 的 `PASS` 结论限定在本次提交且完成分析的 XML。

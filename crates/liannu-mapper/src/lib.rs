@@ -509,6 +509,20 @@ mod tests {
         analyze(Dialect::Mysql, &policy, &[src])
     }
 
+    /// 030（delta「值绑定不触发 DOLLAR」）：纯 `#{}` 值绑定是参数化形态，
+    /// 不产生 `DOLLAR`，整报告放行。
+    #[test]
+    fn bind_only_mapper_has_no_dollar_finding() {
+        let src = r#"<mapper namespace="ok"><select id="s">SELECT * FROM t WHERE id = #{id}</select></mapper>"#;
+        let report = analyze_one(src);
+        assert_eq!(report.verdict, Verdict::Pass, "{}", report.reason);
+        assert!(
+            report.findings.iter().all(|f| f.code != MapperCode::Dollar),
+            "bind-only mapper must not raise DOLLAR: {:?}",
+            report.findings
+        );
+    }
+
     #[test]
     fn file_status_and_counts_cover_mapper_structure_edges() {
         let sources = [

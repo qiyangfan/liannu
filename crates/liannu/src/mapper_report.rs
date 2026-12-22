@@ -78,23 +78,30 @@ impl MapperCode {
                 match get("context") {
                     "wrapper" => format!(
                         "`{token}` is substituted verbatim from a MyBatis-Plus Wrapper segment \
-                         (`customSqlSegment` includes WHERE, `sqlSegment` does not): the value is \
-                         concatenated into the SQL at runtime and is an SQL injection vector"
+                         (`customSqlSegment` includes WHERE, `sqlSegment` does not): the \
+                         substituted text becomes part of the SQL statement and its origin is \
+                         unverified by this scan — conservatively blocked as a potential \
+                         injection surface"
                     ),
                     "bind" => format!(
-                        "`{token}` reads a `<bind>` variable via MyBatis `${{}}` substitution: the \
-                         OGNL result is concatenated into the SQL at runtime and is an SQL \
-                         injection vector; bind the value with `#{{}}` instead"
+                        "`{token}` reads a `<bind>` variable via MyBatis `${{}}` substitution: \
+                         the OGNL result becomes part of the SQL statement and its origin is \
+                         unverified by this scan — conservatively blocked as a potential \
+                         injection surface; bind the value with `#{{}}` instead"
                     ),
                     "path" => format!(
-                        "`{token}` resolves a parameter path with MyBatis `${{}}` substitution: the \
-                         dynamic key controls which parameter is bound, so it must come from a \
-                         trusted allow-list"
+                        "`{token}` resolves a parameter path with MyBatis `${{}}` substitution: \
+                         the dynamic key selects which bound parameter is read — a dynamic \
+                         binding-path risk, not a demonstrated change of the SQL syntax; the \
+                         mapper XML cannot verify the key's origin, so it must come from a \
+                         trusted allow-list (conservatively blocked)"
                     ),
                     _ => format!(
                         "`{token}` is substituted verbatim by MyBatis `${{}}` string substitution: \
-                         the value is concatenated into the SQL at runtime and is an SQL \
-                         injection vector; pass the value as a `#{{}}` bind parameter instead"
+                         the substituted text becomes part of the SQL statement and its origin is \
+                         unverified by this scan, so untrusted data could change the SQL \
+                         structure — conservatively blocked as a potential injection surface; \
+                         pass the value as a `#{{}}` bind parameter instead"
                     ),
                 }
             }
@@ -419,6 +426,31 @@ mod tests {
         assert!(MapperCode::Dollar.render(&p).contains("customSqlSegment"));
         let p = params(&[("token", "${key}"), ("context", "path")]);
         assert!(MapperCode::Dollar.render(&p).contains("parameter path"));
+    }
+
+    /// 030（D1）：四类上下文的说明必须表达「来源未验证的潜在注入面」——静态可见
+    /// 的替换点不等于已证实的注入向量；path 上下文只声称动态绑定路径风险。
+    #[test]
+    fn dollar_copy_claims_unverified_origin_not_proven_vector() {
+        for (context, token) in [
+            ("text", "${q}"),
+            ("wrapper", "${ew.sqlSegment}"),
+            ("bind", "${pattern}"),
+        ] {
+            let p = params(&[("token", token), ("context", context)]);
+            let m = MapperCode::Dollar.render(&p);
+            assert!(m.contains("potential injection surface"), "{m}");
+            assert!(m.contains("unverified"), "{m}");
+            assert!(!m.contains("injection vector"), "{m}");
+        }
+        let p = params(&[("token", "${key}"), ("context", "path")]);
+        let m = MapperCode::Dollar.render(&p);
+        assert!(m.contains("dynamic binding-path risk"), "{m}");
+        assert!(
+            m.contains("not a demonstrated change of the SQL syntax"),
+            "{m}"
+        );
+        assert!(!m.contains("injection vector"), "{m}");
     }
 
     #[test]

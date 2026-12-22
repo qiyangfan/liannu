@@ -250,7 +250,10 @@ pub enum Command {
         #[arg(long)]
         allow_origin: Vec<String>,
     },
-    /// mapper 面扫描 MyBatis mapper XML（014）：目录递归 `*.xml`（按路径字典序）。
+    /// mapper 面扫描调用方提供的 MyBatis mapper XML（014）：目录递归 `*.xml`（按路径
+    /// 字典序）。运行时 `${}` 替换按 `DOLLAR` 保守拦截（来源未验证的潜在注入面），
+    /// `#{}` 值绑定放行。`PASS` 仅表示本次提交且完成分析的 XML 无 block/error
+    /// finding——注解、Provider 与其他源码拼接不在扫描范围内，不代表应用级注入安全。
     Mapper {
         /// mapper 文件或目录（可多个；目录递归收集 `*.xml`）。
         #[arg(value_name = "PATH")]

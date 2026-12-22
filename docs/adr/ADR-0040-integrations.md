@@ -111,6 +111,21 @@ choose 变体化）保证「每段 SQL 文本至少被一条骨架覆盖」的�
 - 骨架化时判 OGNL 条件：需要参数与运行时语义，超出确定性静态审计边界——拒绝。
 - `${}` 保留原文进骨架：每条带 `${}` 的语句都落 PARSE_ERROR，PARSE_ERROR 淹没真实信号——拒绝（化为占位符，信号由 DOLLAR finding 承载）。
 - quick-xml 流式解析：无属性级位置 API；xot：DOCTYPE 直接报错且依赖重；xml5ever：无位置且宽松解析与 fail-closed 相悖——均拒绝。
+
+**边界裁决（2026-12-22，change 030）**：`DOLLAR` 是静态可见的风险点信号，不是已证明的
+攻击者可控数据流——扫描输入只有 mapper XML，看不到 Java 调用点与值来源，故对受支持的
+运行时 `${}` 一律保守拦截（码值、级别与报告结构不变），不依据变量名、注释或 SQL 外形
+推定白名单安全。context 四类（text/bind/wrapper/param_path）的 finding 文案表达
+「来源未验证的潜在注入面」；path 类只声称动态绑定路径选择风险，不称已改变 SQL 语法。
+注解 `<script>`、Provider 与 Java DSL 是另外的源码输入面（[MyBatis 动态 SQL 文档](https://mybatis.org/mybatis-3/dynamic-sql.html)），不在 XML 扫描范围；`liannu mapper` 的
+`PASS` 仅限本次提交且完成分析的 XML。威胁模型侧独立登记为 TH-13（与 TH-05 策略谓词
+构造分立），Mapper 语料回放为机器验证（`cargo test --locked -p liannu-mapper --test
+mapper_replay`）。官方依据：`${}` 原样替换不转义且有 SQL 注入警告、`#{}` 生成
+`PreparedStatement` 参数、表名列名等结构位置无法用值参数替代，见
+[MyBatis Mapper XML 文档](https://mybatis.org/mybatis-3/sqlmap-xml.html)；查询结构与值
+分离、不可参数化位置用固定白名单并反对手工转义，见
+[OWASP SQL 注入防御速查表](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)。
+
 ## ADR-0076 MCP 服务：rmcp 3.14 采纳与 `liannu mcp` 子命令形态
 
 **状态**：已采纳（2026-12-15，change 016）

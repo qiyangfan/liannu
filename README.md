@@ -81,6 +81,19 @@ $ echo '{"dialect":"postgres","observations":[{"kind":"execution_sample",
 {"contract_version":"workload-analysis/1","status":"BLOCKED",...}
 ```
 
+MyBatis mapper XML 静态抽取（014）。扫描输入是**调用方提交的 Mapper XML**：运行时
+`${}` 替换按 `DOLLAR` 保守拦截（消息说明来源未验证，是潜在注入面而非已证实漏洞），
+`#{}` 值绑定是参数化形态、放行。**`PASS` 仅表示本次提交且完成分析的 XML 无
+block/error finding**——Java 调用点、注解 Mapper、Provider 与其他源码拼接不在扫描
+范围内，`PASS` 不代表应用级注入安全：
+
+```sh
+$ liannu mapper --dialect mysql corpus/mapper/cases/dollar_forms.xml
+{"contract_version":"2.0.0","engine_version":"3.0.0","dialect":"mysql","dialect_tier":"certified",
+ "dialect_evidence":"A","verdict":"BLOCKED","reason":"`${ew.customSqlSegment}` is substituted
+ verbatim from a MyBatis-Plus Wrapper segment ...",...}
+```
+
 `--format json` 输出规范序列化（与 Rust 库、Python 包逐字节一致）；不带时输出人读格式。
 
 ## Python 包

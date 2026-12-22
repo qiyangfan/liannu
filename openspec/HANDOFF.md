@@ -35,6 +35,12 @@ owner 指令「好的，发布 3.0.0 吧」=全发布面授权。发布前先核
 5. **收口待办**：format/{mod,doc}/profile 三文件复验实质已由 cc2532a 定稿后的干净批
    认证覆盖（mod.rs 114 变体 94.8% / doc.rs 100% / profile.rs 186 变体 0 漏抓，
    此后零代码改动），全量基线数字随下一例行夜批自然滚动，非独立待办。
+6. **030 mapper 注入范围澄清实施并归档（2026-12-22）**：`DOLLAR` 四类上下文文案改为
+   「来源未验证的潜在注入面」（path 类只称动态绑定路径风险，不称已证实语法注入；
+   先失败测试后改文案，mapper 语料 4 行同步甄别，码值/级别/结构不变）；威胁模型
+   固定 TH-01~TH-13 六字段（新增 TH-13 与 TH-05 分立，验证指向 mapper_replay）；
+   `PASS` 范围写入 README 与 `mapper --help` 并实跑 fixture。门禁全家绿（llvm-cov
+   87.11%、openspec 75 项 strict）。**活跃 change 清零。**
 
 ## 已裁决终态（历史轮，详录见 baseline.md 与 CHANGELOG 3.0.0 四小节）
 
