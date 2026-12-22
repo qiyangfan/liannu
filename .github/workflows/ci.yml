@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # semver-checks 发布门禁（下方 job）挂在 tag 比对上，但 `on.push` 此前只收
+  # main——门禁自 027 上线起从未可达（v3.0.0 tag 推送零触发实测）。先接手动
+  # 触发供随时演练；tag 触发与 pin 升级同批接（见 job 内注释）。
+  workflow_dispatch:
 
 # 动作全量钉 commit SHA（对齐 longzhong 六仓基线）；checkout v7 的运行时是 node24（ADR-0070）。
 jobs:
@@ -83,7 +87,18 @@ jobs:
               ARGS="$ARGS -p $name"
             fi
           done
-          cargo semver-checks $ARGS --baseline-root /tmp/semver-baseline
+          set -o pipefail
+          cargo semver-checks $ARGS --baseline-root /tmp/semver-baseline | tee /tmp/semver-out.txt
+          # 门禁实效守卫（2026-12-22）：上游 0.52.0 不解析 rustdoc JSON format 60/61
+          # （nightly 实测），全部检查静默 skip、pass 恒 0——门禁等于没把关却 RC=0。
+          # 实际执行 0 项检查时必须红，提示升 pin，不许假绿放行。
+          # 上游发兼容版后在同一提交里升级上方的 --version pin，并把 on.push 的
+          # `tags: ['v*']` 接上（tag 推送触发即真跑）。
+          PASS_SUM="$(grep -oE '[0-9]+ checks: [0-9]+ pass' /tmp/semver-out.txt | awk '{s+=$3} END {print s+0}')"
+          if [ "$PASS_SUM" -eq 0 ]; then
+            echo "::error::cargo-semver-checks 实际执行 0 项检查（rustdoc JSON 格式版本错位，全部 skip）——升级 pin 后重跑"
+            exit 1
+          fi
 
   min-rust:
     runs-on: ubuntu-latest
