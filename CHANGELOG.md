@@ -1,5 +1,11 @@
 # 变更日志
 
+## 未发布
+
+### 修复
+
+- **Python 门面 `Engine.guard` 成功路径误抛 `BlockedError`**（3.0.0 发布缺陷，孔明接入实测暴露）：018 迁移后执行计划序列化不再含 `status` 字段（`plan/1` 以 `plan_version` 与 `sql`/`params` 承载），门面仍按旧形态 `status == "execute"` 判定，导致任何可执行放行都被当成拒绝抛出——拒绝路径反而正常。CLI / Rust / Node 入口不受影响（共用的 `to_canonical_json` 输出本就正确），仅 Python 门面判据过期。修复后按「解析结果含 `verdict` 即拒绝、否则为执行计划」判定，同时修掉误抛时 `BlockedError` 消息呈现 `None:` 的问题。门禁缺口定性：`python/tests` 原无 guard 用例，补 `test_guard.py`（成功计划 / BLOCKED / PARSE_ERROR 三路径 + 契约版本导出）。
+
 ## 3.0.0（2026-12-22 发布；2026-12-16 起实施）
 
 ### 格式化器注释保真加固（2026-12-21 增量评审轮）

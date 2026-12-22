@@ -79,13 +79,15 @@ class Engine:
     def guard(
         self, sql: str, filter: str, policy: Policy | None = None
     ) -> dict[str, Any]:
-        """带行级过滤放行：可执行返回 {"status": "execute", ...}；拒绝抛 :class:`BlockedError`。"""
+        """带行级过滤放行：可执行返回 ``plan/1`` 计划；拒绝抛 :class:`BlockedError`。"""
         p = policy or Policy({}, dialect=self._dialect)
         text = self._inner.guard(sql, p._inner, filter)
         report = _json.loads(text)
-        if report.get("status") == "execute":
-            return report
-        raise BlockedError(text)
+        # 判定报告（guard.schema 的 Report）必有 verdict；执行计划（ExecutePlan）
+        # 从 018 迁移起不再含 status 字段，成功判据不能沿用旧形态。
+        if report.get("verdict") in ("BLOCKED", "ERROR"):
+            raise BlockedError(text)
+        return report
 
     def interpret(
         self, sql: str, policy: Policy | None = None, catalog: dict[str, Any] | None = None
