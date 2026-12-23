@@ -217,7 +217,7 @@ pub(crate) fn check(
                         mask_expression(dialect, policy, &table_lower, &column_lower, &tags_lower)
                     {
                         let filled = fill_column_ref(expr_sql, &column.text);
-                        let alias = column.qualifier.is_none().then(|| column.text.clone());
+                        let alias = Some(column_name.clone());
                         targets.masks.push((key, filled, alias));
                     }
                 } else {

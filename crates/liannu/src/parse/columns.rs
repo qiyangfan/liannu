@@ -319,31 +319,33 @@ impl VisitorMut for ColumnRewriter<'_> {
         if self.masks.iter().any(|m| m.alias.is_some()) {
             let mut projection = Vec::with_capacity(select.projection.len());
             for item in select.projection.drain(..) {
-                // 裸列项：span 命中别名替换 → 整项 ExprWithAlias（先取 span 再移动）
+                // 裸列引用或限定列引用：span 命中时把整项换成带原列名的表达式。
                 let bare_hit = match &item {
                     SelectItem::UnnamedExpr(Expr::Identifier(id)) => self
                         .masks
                         .iter()
                         .find(|m| m.alias.is_some() && Some(m.span) == adapt(id.span))
-                        .cloned(),
+                        .map(|spec| (spec.clone(), id.clone())),
+                    SelectItem::UnnamedExpr(Expr::CompoundIdentifier(parts)) => {
+                        parts.last().and_then(|id| {
+                            self.masks
+                                .iter()
+                                .find(|m| m.alias.is_some() && Some(m.span) == adapt(id.span))
+                                .map(|spec| (spec.clone(), id.clone()))
+                        })
+                    }
                     _ => None,
                 };
                 match bare_hit {
-                    Some(spec) => {
+                    Some((spec, mut alias)) => {
                         let mut expr = self
                             .parsed
                             .get(&spec.expr_sql)
                             .expect("mask expression pre-parsed")
                             .clone();
                         strip_spans(&mut expr);
-                        projection.push(SelectItem::ExprWithAlias {
-                            expr,
-                            alias: sqlparser::ast::Ident {
-                                value: spec.alias.expect("bare column carries an alias"),
-                                quote_style: None,
-                                span: Span::empty(),
-                            },
-                        });
+                        alias.span = Span::empty();
+                        projection.push(SelectItem::ExprWithAlias { expr, alias });
                     }
                     None => projection.push(item),
                 }
