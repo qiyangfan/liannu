@@ -89,6 +89,42 @@ class Engine:
             raise BlockedError(text)
         return report
 
+    def guard_with_catalog(
+        self,
+        sql: str,
+        filter: str,
+        policy: Policy | None = None,
+        catalog: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """同时应用行级过滤和列级规则；拒绝时抛 BlockedError。"""
+        p = policy or Policy({}, dialect=self._dialect)
+        text = self._inner.guard_with_catalog(sql, p._inner, filter, catalog)
+        report = _json.loads(text)
+        if report.get("verdict") in ("BLOCKED", "ERROR"):
+            raise BlockedError(text)
+        return report
+
+    def release_with_catalog(
+        self,
+        sql: str,
+        policy: Policy | None = None,
+        catalog: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """无行级过滤地应用列级规则；拒绝时抛 BlockedError。"""
+        p = policy or Policy({}, dialect=self._dialect)
+        text = self._inner.release_with_catalog(sql, p._inner, catalog)
+        report = _json.loads(text)
+        if report.get("verdict") in ("BLOCKED", "ERROR"):
+            raise BlockedError(text)
+        return report
+
+    def advisory(
+        self, sql: str, policy: Policy | None = None, catalog: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """生成 advisory/1 只读审核报告。"""
+        p = policy or Policy({}, dialect=self._dialect)
+        return _json.loads(self._inner.advisory(sql, p._inner, catalog))
+
     def interpret(
         self, sql: str, policy: Policy | None = None, catalog: dict[str, Any] | None = None
     ) -> dict[str, Any]:

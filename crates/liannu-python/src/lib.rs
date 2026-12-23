@@ -141,6 +141,69 @@ impl PyEngine {
                 })
         })
     }
+    /// 带行级过滤与目录列规则放行：可执行返回 plan/1，拒绝返回判定报告。
+    fn guard_with_catalog(
+        &self,
+        py: Python<'_>,
+        sql: &str,
+        policy: &PyPolicy,
+        filter: &str,
+        catalog: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<String> {
+        let row_filter = parse_filter_py(filter)?;
+        let catalog = catalog_from_py(py, catalog)?;
+        let inner = &self.inner;
+        let p = &policy.inner;
+        py.detach(|| {
+            inner
+                .guard_with_catalog(sql, p, &row_filter, catalog.as_ref())
+                .map(|g| g.to_canonical_json())
+                .map_err(|e| match e {
+                    liannu::GuardError::Input(i) => InputError::new_err(i.message),
+                    liannu::GuardError::Engine(x) => EngineError::new_err(x.message),
+                })
+        })
+    }
+
+    /// 无行级过滤地应用目录列规则：可执行返回 plan/1，拒绝返回判定报告。
+    fn release_with_catalog(
+        &self,
+        py: Python<'_>,
+        sql: &str,
+        policy: &PyPolicy,
+        catalog: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<String> {
+        let catalog = catalog_from_py(py, catalog)?;
+        let inner = &self.inner;
+        let p = &policy.inner;
+        py.detach(|| {
+            inner
+                .release_with_catalog(sql, p, catalog.as_ref())
+                .map(|g| g.to_canonical_json())
+                .map_err(|e| match e {
+                    liannu::GuardError::Input(i) => InputError::new_err(i.message),
+                    liannu::GuardError::Engine(x) => EngineError::new_err(x.message),
+                })
+        })
+    }
+
+    /// 输出 analyze 生成的 advisory/1 审核报告，不改变安全判定。
+    fn advisory(
+        &self,
+        py: Python<'_>,
+        sql: &str,
+        policy: &PyPolicy,
+        catalog: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<String> {
+        let catalog = catalog_from_py(py, catalog)?;
+        let inner = &self.inner;
+        let p = &policy.inner;
+        py.detach(|| {
+            let analysis = inner.analyze(sql, p, catalog.as_ref());
+            serde_json::to_string(&analysis.advisory)
+                .map_err(|e| EngineError::new_err(e.to_string()))
+        })
+    }
 }
 
 /// 策略：构造即校验，不可变，跨调用复用。
