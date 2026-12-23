@@ -1053,7 +1053,7 @@ checksum = "830d08ce1d1d941e6b30645f1a0eb5643013d835ce3779a5fc208261dbe10f55"
 
 [[package]]
 name = "liannu"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "blake3",
  "criterion",
@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "liannu-c"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "cbindgen",
  "liannu",
@@ -1078,7 +1078,7 @@ dependencies = [
 
 [[package]]
 name = "liannu-cli"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "axum",
  "clap",
@@ -1093,7 +1093,7 @@ dependencies = [
 
 [[package]]
 name = "liannu-lsp"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "gen-lsp-types",
  "liannu",
@@ -1106,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "liannu-mapper"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "liannu",
  "roxmltree",
@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "liannu-node"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "liannu",
  "napi",
@@ -1126,7 +1126,7 @@ dependencies = [
 
 [[package]]
 name = "liannu-python"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "clap",
  "liannu",
@@ -1137,7 +1137,7 @@ dependencies = [
 
 [[package]]
 name = "liannu-server"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "axum",
  "http-body-util",
@@ -1149,7 +1149,7 @@ dependencies = [
 
 [[package]]
 name = "liannu-wasm"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "js-sys",
  "liannu",
