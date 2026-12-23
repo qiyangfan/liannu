@@ -51,6 +51,16 @@ owner 指令「好的，发布 3.0.0 吧」=全发布面授权。发布前先核
    短时效）/ npm 跳过（缺陷仅 Python 门面，2.1.0 先例允许面漂移，auth-log #34 记档）。
    评审教训入坑册 #105（repo `.so` 陈旧产物让 python/tests 静默测旧行为——跑门前
    先重建）。
+8. **3.0.2 补丁发布（2026-12-23）**：孔明列级承接与理解面承接需要 Python 入口——
+   门面三入口 `guard_with_catalog`/`release_with_catalog`/`advisory`（catalog 归一与
+   detach 镜像 interpret 模式，绑定回归五用例）+ 修复限定列引用（`t.col` 形态）
+   选择列表脱敏漏改（投影改写此前只命中裸列引用，限定列不替换脱敏表达式；现按
+   最后一段标识符命中，脱敏产物输出列名恒保持原列名）。源码 216f152+39df6f6、
+   发布准备 0d3662b（三处版本 3.0.2 + 语料 2042 行纯 engine_version 差异甄别过）；
+   发布面：crates.io 七 crate ✓（sparse index 逐 crate 确认；crates.io API 轮询
+   会被限流误杀，传播确认一律走 index.crates.io）/ PyPI ✓（孔明双面 uv.lock 解析
+   3.0.2 实装）/ tag v3.0.2 + GitHub Release ✓ / MCP 待 owner 设备流（3.0.1 轮
+   遗留两轮一并补）/ npm 跳过（改动面无 npm 对应路径，#34 先例）。auth-log #35。
 
 ## 已裁决终态（历史轮，详录见 baseline.md 与 CHANGELOG 3.0.0 四小节）
 
