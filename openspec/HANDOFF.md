@@ -15,6 +15,13 @@
   Memcached 全链（042–045）、Python 分析面补齐（046）、HTTP 契约文档单一来源化
   与 429 限速、全门禁验收与三轮评审修复。**4.0.0 尚未发布**（workspace/pyproject/
   server.json 已对齐 4.0.0；3.0.2 仍是最新发布版；发布等 owner 指令）。
+- **推送与 CI 终态**：559e1e7（feat 全量）+ 9f6f011（auth-log #37）+ 87801d5
+  （CI 首红修复）已推 main；**五工作流在 87801d5 全绿**（ci/pages/supply-chain/
+  js-bindings/jvm-go-bindings）。首红两根因：js-bindings=TS2456 递归类型别名
+  `Record<string,T>` 自引用立即求值位（gen_ts_types 改内联 `{ [key: string]: T }`
+  并更新语义钉子——ts_types_sync 只钉文本一致，TS2456 只有 CI 的 tsc 严格门才红，
+  修生成器必须同步钉子）；jvm-go=macos runner 零步骤 cancelled（#29 同款抖动，
+  同矩阵新提交全绿实证非代码问题）。
 - **全门禁终态（收官实测）**：`cargo fmt --check` ✓；`cargo clippy --all-targets
   -- -D warnings` ✓；`cargo test --locked` ✓（71 test-target）；llvm-cov 行覆盖
   **87.07%**（红线 71）；`cargo machete` ✓；`cargo deny check` ✓；wasm32 双检查 ✓；
