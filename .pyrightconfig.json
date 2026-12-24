@@ -1,0 +1,6 @@
+{
+  "include": ["python/liannu"],
+  "typeCheckingMode": "strict",
+  "pythonVersion": "3.9",
+  "extraPaths": ["python"]
+}

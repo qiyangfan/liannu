@@ -38,12 +38,30 @@ cargo check --locked -p liannu --target wasm32-unknown-unknown
 # JS 生态切片（012）：契约 .d.ts 同步守卫与 wasm 导入表白名单
 cargo test --locked -p liannu --test contracts_sync --test ts_types_sync
 cargo test --locked -p liannu-wasm --test import_guard   # 前提：cd crates/liannu-wasm && wasm-pack build --target web --out-dir pkg（out-dir 以 crate 目录为基准）
-# 语料回放的 JS 入口：三运行时（wasm 绑定）与 Node 绑定
-# （node 24 的 --test 不收裸目录参数，一律显式文件路径；node 26 才支持目录形式）
+# wasm 绑定回放：Node、Bun、Deno 与浏览器；Node 24 的 --test 不收裸目录参数
 node --test packages/wasm/test/replay.test.mjs
+bun test packages/wasm/test/replay.test.mjs
+deno test --allow-read --no-check packages/wasm/test/replay.test.mjs
+node --test packages/wasm/test/browser.test.mjs   # 前提：wasm-pack build、npm ci、npx playwright install chromium
+# Node 原生绑定回放
 node --test crates/liannu-node/test/replay.test.mjs   # 前提：cd crates/liannu-node && npx napi build --platform --dts binding.d.ts
+# 语料回放的 Python 入口（037）：四模型 + SQL 语料经 pyo3 门面逐字节一致
+# （前提：uv build 后从 wheel 手动拷 .so 进仓，保证 python/tests 测的是仓内行为）
+pytest -q python/tests
 # mapper 语料回放（014）：库接口输出与冻结期望逐字节一致
 cargo test --locked -p liannu-mapper --test mapper_replay
+# 多模型证据外壳语料回放（031）：外壳序列化与三类拒绝逐字节一致
+cargo test --locked -p liannu --test envelope_replay
+# MongoDB 语料回放（032）：内核输出与冻结期望逐字节一致
+cargo test --locked -p liannu --test mongo_replay
+# Elasticsearch 语料回放（033）：内核输出与冻结期望逐字节一致
+cargo test --locked -p liannu --test es_replay
+# Redis 语料回放（034）：内核输出与冻结期望逐字节一致
+cargo test --locked -p liannu --test redis_replay
+# Milvus 语料回放（035）：内核输出与冻结期望逐字节一致
+cargo test --locked -p liannu --test milvus_replay
+# Memcached 语料回放（043）：内核输出与冻结期望逐字节一致
+cargo test --locked -p liannu --test memcached_replay
 # import_guard 的 wasm-pack 构建前提（out-dir 以 crate 目录为基准，先 cd）
 # node 24 的 --test 不收裸目录：一律显式文件路径
 cargo check --locked -p liannu-lsp --lib --target wasm32-unknown-unknown
@@ -51,7 +69,7 @@ cargo test --locked -p liannu-lsp --test replay
 # LSP 会话纪律基准（009 四退出条件 ①②度量；命令与口径见 docs/benchmarks.md）
 cargo run -p liannu-lsp --release --example bench_session
 # MCP 依赖树门禁（016）：核心库依赖树不得含 tokio / 数据库驱动；stdio 集成测试
-cargo test --locked -p liannu-cli --test mcp_gates --test mcp_stdio
+cargo test --locked -p liannu-cli --test mcp_gates --test mcp_http --test mcp_stdio
 # mapper 语料期望重生成（产出后须人工甄别再冻结）
 cargo run -p liannu-mapper --example gen_mapper_corpus
 # autofix 语料回放（021）：内核 apply_fixes 输出与冻结期望逐字节一致

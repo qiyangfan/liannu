@@ -455,7 +455,7 @@ pub unsafe extern "C" fn liannu_policy_new(
         let Some(text) = (unsafe { read_cstr(policy_json) }) else {
             return std::ptr::null_mut();
         };
-        let doc: PolicyDoc = match serde_json::from_str(text) {
+        let doc: PolicyDoc = match PolicyDoc::from_json(text) {
             Ok(doc) => doc,
             Err(_) => return std::ptr::null_mut(),
         };
@@ -1112,6 +1112,44 @@ mod tests {
         let text = unsafe { CStr::from_ptr(out) }.to_str().expect("utf8");
         assert!(text.contains("format"), "{text}");
         unsafe { liannu_string_free(out) };
+        unsafe { liannu_engine_free(engine) };
+    }
+
+    #[test]
+    fn format_engine_honors_newline_options_and_preserves_passthrough_bytes() {
+        let dialect = CString::new("postgres").expect("dialect");
+        // SAFETY: dialect is a live NUL-terminated string for the constructor call.
+        let engine = unsafe { liannu_engine_new(dialect.as_ptr()) };
+        assert!(!engine.is_null());
+        for (sql_text, options_json) in [
+            ("select 1", r#"{"newline":"crlf"}"#),
+            (
+                "select 1;\nCREATE TABLE t (\r\n  id INT\r\n);\nselect 2",
+                r#"{"newline":"auto"}"#,
+            ),
+        ] {
+            let sql = CString::new(sql_text).expect("sql");
+            let options = CString::new(options_json).expect("options");
+            let mut out: *mut c_char = std::ptr::null_mut();
+            // SAFETY: engine is live, both inputs are NUL-terminated, and out is writable.
+            let code =
+                unsafe { liannu_format_engine(engine, sql.as_ptr(), options.as_ptr(), &mut out) };
+            assert_eq!(code, LiannuErrorCode::Ok as i32);
+            // SAFETY: successful format call returns an owned NUL-terminated report.
+            let actual = unsafe { CStr::from_ptr(out) }.to_str().expect("utf8");
+            let options: FormatOptions =
+                serde_json::from_str(options_json).expect("format options");
+            let expected = serde_json::to_string(&liannu::format_report(
+                sql_text,
+                Dialect::Postgres,
+                &options,
+            ))
+            .expect("core report JSON");
+            assert_eq!(actual, expected);
+            // SAFETY: out was returned by liannu_format_engine and has not been freed.
+            unsafe { liannu_string_free(out) };
+        }
+        // SAFETY: engine was returned by liannu_engine_new and has not been freed.
         unsafe { liannu_engine_free(engine) };
     }
 

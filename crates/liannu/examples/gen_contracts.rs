@@ -32,6 +32,11 @@ fn main() {
         "workload",
         &schema_for::<liannu::workload::WorkloadReport>(),
     );
+    // 031 多模型证据外壳：payload 为透传 Value，模型负载 schema 随各模型变更登记。
+    write_schema(
+        "model-envelope",
+        &schema_for::<liannu::envelope::ModelEnvelope>(),
+    );
     write_schema("policy", &schema_for::<liannu::PolicyDoc>());
     write_schema("analysis", &schema_for::<liannu::Analysis>());
     write_schema(
@@ -57,6 +62,35 @@ fn main() {
         &schema_for::<liannu::DefaultPolicyDoc>(),
     );
     write_schema("mapper", &schema_for::<liannu::MapperReport>());
+    // 032–035：各分析入口的归一化输入与模型负载契约。
+    write_schema("mongodb-input", &schema_for::<liannu::mongo::MongoInput>());
+    write_schema(
+        "mongodb-analysis",
+        &schema_for::<liannu::mongo::MongoPayload>(),
+    );
+    write_schema("elasticsearch-input", &schema_for::<liannu::es::EsInput>());
+    write_schema(
+        "elasticsearch-analysis",
+        &schema_for::<liannu::es::EsPayload>(),
+    );
+    write_schema("redis-input", &schema_for::<liannu::redis::RedisInput>());
+    write_schema(
+        "redis-analysis",
+        &schema_for::<liannu::redis::RedisPayload>(),
+    );
+    write_schema("milvus-input", &schema_for::<liannu::milvus::MilvusInput>());
+    write_schema(
+        "milvus-analysis",
+        &schema_for::<liannu::milvus::MilvusPayload>(),
+    );
+    write_schema(
+        "memcached-input",
+        &schema_for::<liannu::memcached::MemcachedInput>(),
+    );
+    write_schema(
+        "memcached-analysis",
+        &schema_for::<liannu::memcached::MemcachedPayload>(),
+    );
 
     // guard：canonical 文本 = ExecutePlan（放行）| Report（拒绝）。运行时联合在
     // schema 层用 oneOf 表达——两支都从 Rust 类型派生。

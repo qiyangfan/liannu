@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MongoInput",
+  "description": "分析输入：来源声明 + 已解析请求。",
+  "type": "object",
+  "properties": {
+    "declared_version": {
+      "type": "string"
+    },
+    "product": {
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/MongoRequest"
+    }
+  },
+  "required": [
+    "product",
+    "declared_version",
+    "request"
+  ],
+  "$defs": {
+    "MongoCommand": {
+      "description": "支持面内的 wire 命令（弱类型壳：规则需要的字段以 Value 承载，避免在\n契约层复制 BSON 文档树类型系统）。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Find": {
+              "type": "object",
+              "properties": {
+                "collection": {
+                  "type": "string"
+                },
+                "filter": true,
+                "limit": true,
+                "projection": true
+              },
+              "required": [
+                "collection"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Find"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Aggregate": {
+              "type": "object",
+              "properties": {
+                "bypass_document_validation": {
+                  "type": "boolean"
+                },
+                "collection": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "pipeline": {
+                  "type": "array",
+                  "items": true
+                }
+              },
+              "required": [
+                "pipeline",
+                "bypass_document_validation"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Aggregate"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Count": {
+              "type": "object",
+              "properties": {
+                "collection": {
+                  "type": "string"
+                },
+                "query": true
+              },
+              "required": [
+                "collection"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Count"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Distinct": {
+              "type": "object",
+              "properties": {
+                "collection": {
+                  "type": "string"
+                },
+                "query": true
+              },
+              "required": [
+                "collection"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Distinct"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Update": {
+              "type": "object",
+              "properties": {
+                "collection": {
+                  "type": "string"
+                },
+                "updates": {
+                  "type": "array",
+                  "items": true
+                }
+              },
+              "required": [
+                "collection",
+                "updates"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Update"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Delete": {
+              "type": "object",
+              "properties": {
+                "collection": {
+                  "type": "string"
+                },
+                "deletes": {
+                  "type": "array",
+                  "items": true
+                }
+              },
+              "required": [
+                "collection",
+                "deletes"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Delete"
+          ]
+        },
+        {
+          "description": "官方点名的服务端 JS 承载面（5.0 起 deprecated 仍是合法 wire 命令）。",
+          "type": "object",
+          "properties": {
+            "MapReduce": {
+              "type": "object",
+              "properties": {
+                "collection": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "collection"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "MapReduce"
+          ]
+        }
+      ]
+    },
+    "MongoRequest": {
+      "description": "解析后的请求形态。所有失败都被捕获为变体（解析入口不返回 Result）：\n语义是「坏输入产出 ERROR 报告」，不是入口层用法错误（与 SQL 判定一致）。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Command": {
+              "$ref": "#/$defs/MongoCommand"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Command"
+          ]
+        },
+        {
+          "description": "形合法但命令键在支持面之外：fail-closed 拦截。",
+          "type": "object",
+          "properties": {
+            "Unsupported": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Unsupported"
+          ]
+        },
+        {
+          "description": "无法解析：外壳产出 ERROR 报告并携带稳定错误码。",
+          "type": "object",
+          "properties": {
+            "Invalid": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Invalid"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -14,9 +14,9 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const pkgDir = path.join(repoRoot, 'crates', 'liannu-wasm', 'pkg');
 
 const FIXTURE_HTML = `<!doctype html><html><body><script type="module">
-import init, { Engine, Policy } from '/pkg/liannu_wasm.js';
-await init('/pkg/liannu_wasm_bg.wasm');
-window.liannu = { Engine, Policy };
+import init, { Engine, Policy, mongoText, esText, redisText, milvusText } from '/pkg/liannu_wasm.js';
+await init({ module_or_path: '/pkg/liannu_wasm_bg.wasm' });
+window.liannu = { Engine, Policy, mongoText, esText, redisText, milvusText };
 window.replayReady = true;
 </script></body></html>`;
 
@@ -44,10 +44,6 @@ function startServer(port) {
 }
 
 test('browser corpus replay: corpus byte-identical in Chromium', { timeout: 300_000 }, async () => {
-  const server = await startServer(0);
-  const address = server.address();
-  const baseUrl = `http://127.0.0.1:${address.port}`;
-
   // 语料在 Node 侧装载，整包注入页面
   const expected = {};
   for (const line of readFileSync(path.join(repoRoot, 'corpus', 'expected.jsonl'), 'utf8').split('\n')) {
@@ -65,8 +61,12 @@ test('browser corpus replay: corpus byte-identical in Chromium', { timeout: 300_
     }
   }
 
-  const browser = await chromium.launch();
+  const server = await startServer(0);
+  const address = server.address();
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  let browser;
   try {
+    browser = await chromium.launch();
     const page = await browser.newPage();
     await page.goto(baseUrl);
     await page.waitForFunction(() => window.replayReady === true, { timeout: 30_000 });
@@ -91,7 +91,70 @@ test('browser corpus replay: corpus byte-identical in Chromium', { timeout: 300_
     assert.equal(result.count, cases.length, '语料数量与 corpus/cases 一致');
     console.log(`browser corpus replay: ${result.count} cases in ${result.ms.toFixed(0)} ms`);
   } finally {
-    await browser.close();
-    server.close();
+    try {
+      await browser?.close();
+    } finally {
+      await new Promise((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+      });
+    }
+  }
+});
+
+// 四模型语料的浏览器回放（037 任务 3.3）：同源 corpus/{mongo,es,redis,milvus}/
+// 经 wasm 绑定文本函数逐字节断言，与 Node/Deno/Bun 三运行时同口径。
+test('browser model corpus replay: mongo/es/redis/milvus byte-identical in Chromium', { timeout: 300_000 }, async () => {
+  const expected = {};
+  const calls = [];
+  for (const kind of ['mongo', 'es', 'redis', 'milvus']) {
+    for (const line of readFileSync(path.join(repoRoot, 'corpus', kind, 'expected.jsonl'), 'utf8').split('\n')) {
+      if (line.trim()) {
+        const e = JSON.parse(line);
+        expected[`${kind}:${e.id}`] = e.expected;
+      }
+    }
+    for (const line of readFileSync(path.join(repoRoot, 'corpus', kind, 'cases.jsonl'), 'utf8').split('\n')) {
+      if (line.trim()) calls.push({ kind, ...JSON.parse(line) });
+    }
+  }
+
+  const server = await startServer(0);
+  const address = server.address();
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  let browser;
+  try {
+    browser = await chromium.launch();
+    const page = await browser.newPage();
+    await page.goto(baseUrl);
+    await page.waitForFunction(() => window.replayReady === true, { timeout: 30_000 });
+    const result = await page.evaluate(({ calls, expected }) => {
+      const failures = [];
+      const started = performance.now();
+      for (const c of calls) {
+        let actual;
+        if (c.kind === 'mongo') actual = window.liannu.mongoText(c.raw, c.product, c.declared_version);
+        else if (c.kind === 'es') actual = window.liannu.esText(c.raw, c.product, c.declared_version, c.targets ?? null);
+        else if (c.kind === 'redis') actual = window.liannu.redisText(c.raw, c.product, c.declared_version);
+        else actual = window.liannu.milvusText(c.raw, c.endpoint, c.product, c.declared_version);
+        const key = `${c.kind}:${c.id}`;
+        if (actual !== expected[key]) failures.push({ id: key });
+      }
+      return { failures, count: calls.length, ms: performance.now() - started };
+    }, { calls, expected });
+
+    if (result.failures.length > 0) {
+      console.error('first 3 mismatches:', JSON.stringify(result.failures.slice(0, 3)));
+    }
+    assert.deepEqual(result.failures, []);
+    assert.equal(result.count, calls.length, '语料数量与四模型 cases 一致');
+    console.log(`browser model corpus replay: ${result.count} cases in ${result.ms.toFixed(0)} ms`);
+  } finally {
+    try {
+      await browser?.close();
+    } finally {
+      await new Promise((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+      });
+    }
   }
 });

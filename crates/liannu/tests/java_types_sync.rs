@@ -19,3 +19,15 @@ fn java_types_match_regeneration() {
         "LiannuTypes.java 与重新生成不一致：手改了生成物，或契约漂移未重生成"
     );
 }
+
+#[test]
+fn java_types_preserve_nullable_values_enums_and_json_payloads() {
+    let generated = gen_java_types_core::generate_java();
+    assert!(generated.contains("String product_version"));
+    assert!(generated.contains("PlanSourceKind source_kind"));
+    assert!(generated.contains("EvidenceCategory evidence"));
+    assert!(generated.contains("ModelKind model"));
+    assert!(generated.contains("Object payload"));
+    assert!(generated.contains("public enum EvidenceCategory"));
+    assert!(generated.contains("public enum PlanSourceKind"));
+}

@@ -20,22 +20,41 @@ mod columns;
 mod content;
 pub mod dialect;
 mod engine;
+/// 多模型证据外壳（031）：非 SQL 模型报告唯一共享层；字段白名单即
+/// ADR-0087 增补清单，负载整体挂载，模型专属解析与规则在各自模型模块。
+pub mod envelope;
 mod error;
 /// 查询计划分析（018）：操作名 `explain`，契约 `query-plan-analysis/1`；
 /// 只解析调用方提供的计划载荷，不连接数据库、不执行 SQL。
 pub mod explain;
 pub mod format;
+mod lint;
 pub use format::doc::FormatOptions;
 pub use format::{format_report, format_sql, FormatOutcome, FormatReport, PassthroughReason};
+/// Elasticsearch Query DSL 静态分析（033）：search body → 结构风险报告；
+/// 字段面冻结 9.6，cost 类发现 can/may 级措辞。
+pub mod es;
 pub mod interpret;
 pub mod lineage;
 pub mod mapper_report;
+/// Memcached 命令静态分析（043）：文本与 meta 协议命令 → 结构风险报告；模型负载
+/// 自带 memcached-analysis/1 标识。
+pub mod memcached;
+/// Milvus 向量检索静态分析（035）：RESTful v2 请求（camelCase 字段面）+
+/// 表达式词法；向量首产品契约（Qdrant/Weaviate/Chroma 各自独立裁决）。
+pub mod milvus;
 mod model;
+/// MongoDB 请求静态分析（032）：wire 命令文档 → 结构风险报告；模型负载
+/// 自带 mongodb-analysis/1 标识，经 031 外壳承载。
+pub mod mongo;
 mod parse;
 mod policy;
 pub mod profile;
 #[cfg(kani)]
 mod proofs;
+/// Redis 命令静态分析（034）：命令登记表（官方元数据生成物）+ 规则；
+/// 负载自带 redis-analysis/1 标识。
+pub mod redis;
 mod registry;
 mod report;
 pub mod resolve;
@@ -50,6 +69,11 @@ pub use authorization::{
 };
 pub use dialect::{dialects_json, Dialect, Evidence, Tier};
 pub use engine::{Engine, EngineOptions};
+pub use envelope::{
+    build as build_envelope, duplicate_json_key, parse_envelope, EnvelopeBuild, EnvelopeError,
+    EvidenceCategory, ModelEnvelope, ModelKind, SamplingCompleteness, TimeWindow, TimeWindowUnit,
+    CONTRACT_VERSION as MODEL_ENVELOPE_VERSION,
+};
 pub use error::{EngineError, GuardError, InputError, PolicyError};
 pub use mapper_report::{
     MapperCode, MapperFileReport, MapperFinding, MapperReport, MapperStatement,

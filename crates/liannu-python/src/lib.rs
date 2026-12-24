@@ -3,6 +3,7 @@
 //! 引擎（含方言与实验档开关）、策略、过滤条件的构造与 check / guard 调用；
 //! 异常三类：输入错误、策略错误、引擎错误；内部 panic 不外泄（pyo3 捕获后转异常）。
 
+use clap::Parser;
 use pyo3::create_exception;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
@@ -74,6 +75,81 @@ impl PyEngine {
         py.detach(|| {
             let analysis = inner.analyze(sql, p, catalog.as_ref());
             let report = liannu::interpret::interpret(&analysis);
+            serde_json::to_string(&report).map_err(|e| EngineError::new_err(e.to_string()))
+        })
+    }
+
+    /// 统一分析（023）：判定 + 审核 + 血缘 + 画像一次拿全（与 Node analyze 同口径）。
+    fn analyze(
+        &self,
+        py: Python<'_>,
+        sql: &str,
+        policy: &PyPolicy,
+        catalog: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<String> {
+        let catalog = catalog_from_py(py, catalog)?;
+        let inner = &self.inner;
+        let p = &policy.inner;
+        py.detach(|| {
+            let analysis = inner.analyze(sql, p, catalog.as_ref());
+            serde_json::to_string(&analysis).map_err(|e| EngineError::new_err(e.to_string()))
+        })
+    }
+
+    /// 血缘输出：表↔列引用图（`lineage/1`，与 CLI lineage 同一实现）。
+    fn lineage(
+        &self,
+        py: Python<'_>,
+        sql: &str,
+        policy: &PyPolicy,
+        catalog: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<String> {
+        let catalog = catalog_from_py(py, catalog)?;
+        let inner = &self.inner;
+        let p = &policy.inner;
+        py.detach(|| {
+            let analysis = inner.analyze(sql, p, catalog.as_ref());
+            serde_json::to_string(&analysis.lineage)
+                .map_err(|e| EngineError::new_err(e.to_string()))
+        })
+    }
+
+    /// 从建表语句生成目录（与 CLI catalog 同口径；输入不含 DDL 时为 `"null"`）。
+    /// DDL 解析是内核计算：与其他调用同口径，计算期间不持解释器锁。
+    fn catalog(&self, py: Python<'_>, sql: &str) -> String {
+        let dialect = self.inner.dialect().name();
+        py.detach(|| match liannu::catalog::build_from_ddl(sql, dialect) {
+            Some(c) => liannu::catalog::to_canonical_json(&c),
+            None => "null".to_string(),
+        })
+    }
+
+    /// 格式化（038/039）：结果报告的规范 JSON 文本（options 为 dict 或 None）。
+    fn format(
+        &self,
+        py: Python<'_>,
+        sql: &str,
+        options: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<String> {
+        let opts: liannu::FormatOptions = match options {
+            None => liannu::FormatOptions::default(),
+            Some(any) if any.is_none() => liannu::FormatOptions::default(),
+            Some(any) => {
+                let json_mod = py.import("json")?;
+                let dumped = json_mod
+                    .call_method1("dumps", (any,))
+                    .map_err(|_| InputError::new_err("format options are not JSON serializable"))?;
+                let dumped_str = dumped
+                    .str()
+                    .map_err(|_| InputError::new_err("format options are not JSON serializable"))?;
+                let text: std::borrow::Cow<'_, str> = dumped_str.to_cow()?;
+                serde_json::from_str(&text).map_err(|e| {
+                    InputError::new_err(format!("format options are not valid: {e}"))
+                })?
+            }
+        };
+        py.detach(|| {
+            let report = liannu::format_report(sql, self.inner.dialect(), &opts);
             serde_json::to_string(&report).map_err(|e| EngineError::new_err(e.to_string()))
         })
     }
@@ -261,6 +337,138 @@ fn dialects() -> String {
     liannu_cli::dialects_json()
 }
 
+/// MongoDB（032）：Extended JSON v2 命令文档 → model-envelope/1 规范 JSON。
+#[pyfunction]
+#[pyo3(signature = (request, product, declared_version))]
+fn mongo(py: Python<'_>, request: &str, product: &str, declared_version: &str) -> PyResult<String> {
+    let request = request.to_string();
+    let product = product.to_string();
+    let declared_version = declared_version.to_string();
+    py.detach(move || -> Result<String, String> {
+        let input = liannu::mongo::parse_input(
+            &request,
+            liannu::mongo::MongoDeclaration {
+                product,
+                declared_version,
+            },
+            &liannu::mongo::MongoOptions::default(),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(liannu::mongo::analyze(&input).to_canonical_json())
+    })
+    .map_err(InputError::new_err)
+}
+
+/// Elasticsearch（033）：search body → model-envelope/1 规范 JSON。
+/// targets 为索引目标清单（调用方从 URL 填入的纯 inventory）。
+#[pyfunction]
+#[pyo3(signature = (request, product, declared_version, targets=None))]
+fn es(
+    py: Python<'_>,
+    request: &str,
+    product: &str,
+    declared_version: &str,
+    targets: Option<Vec<String>>,
+) -> PyResult<String> {
+    let request = request.to_string();
+    let product = product.to_string();
+    let declared_version = declared_version.to_string();
+    let targets = targets.unwrap_or_default();
+    py.detach(move || -> Result<String, String> {
+        let input = liannu::es::parse_input(
+            &request,
+            liannu::es::EsDeclaration {
+                product,
+                declared_version,
+            },
+            targets,
+            &liannu::es::EsOptions::default(),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(liannu::es::analyze(&input).to_canonical_json())
+    })
+    .map_err(InputError::new_err)
+}
+
+/// Redis（034）：RESP 数组 → model-envelope/1 规范 JSON。
+#[pyfunction]
+#[pyo3(signature = (request, product, declared_version))]
+fn redis(py: Python<'_>, request: &str, product: &str, declared_version: &str) -> PyResult<String> {
+    let request = request.to_string();
+    let product = product.to_string();
+    let declared_version = declared_version.to_string();
+    py.detach(move || -> Result<String, String> {
+        let input = liannu::redis::parse_input(
+            &request,
+            liannu::redis::RedisDeclaration {
+                product,
+                declared_version,
+            },
+            &liannu::redis::RedisOptions::default(),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(liannu::redis::analyze(&input).to_canonical_json())
+    })
+    .map_err(InputError::new_err)
+}
+
+/// Milvus（035）：RESTful v2 请求 + 端点身份 → model-envelope/1 规范 JSON。
+#[pyfunction]
+#[pyo3(signature = (request, endpoint, product, declared_version))]
+fn milvus(
+    py: Python<'_>,
+    request: &str,
+    endpoint: &str,
+    product: &str,
+    declared_version: &str,
+) -> PyResult<String> {
+    let request = request.to_string();
+    let endpoint = endpoint.to_string();
+    let product = product.to_string();
+    let declared_version = declared_version.to_string();
+    py.detach(move || -> Result<String, String> {
+        let input = liannu::milvus::parse_input(
+            &endpoint,
+            &request,
+            liannu::milvus::MilvusDeclaration {
+                product,
+                declared_version,
+            },
+            &liannu::milvus::MilvusOptions::default(),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(liannu::milvus::analyze(&input).to_canonical_json())
+    })
+    .map_err(InputError::new_err)
+}
+
+/// Memcached（043）：文本与 meta 协议命令数组 → model-envelope/1 规范 JSON。
+#[pyfunction]
+#[pyo3(signature = (request, product, declared_version))]
+fn memcached(
+    py: Python<'_>,
+    request: &str,
+    product: &str,
+    declared_version: &str,
+) -> PyResult<String> {
+    let request = request.to_string();
+    let product = product.to_string();
+    let declared_version = declared_version.to_string();
+    py.detach(move || -> Result<String, String> {
+        let input = liannu::memcached::parse_input(
+            &request,
+            liannu::memcached::MemcachedDeclaration {
+                product,
+                declared_version,
+            },
+            &liannu::memcached::MemcachedOptions::default(),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(liannu::memcached::analyze(&input).to_canonical_json())
+    })
+    .map_err(InputError::new_err)
+}
+
 /// 自检：构造引擎、判定一条放行与一条拦截，验证绑定链路。
 #[pyfunction]
 fn self_check(py: Python<'_>) -> PyResult<bool> {
@@ -312,14 +520,23 @@ fn parse_filter_py(filter: &str) -> PyResult<RowFilter> {
     liannu_cli::parse_filter(filter).map_err(InputError::new_err)
 }
 
+fn parse_cli_args(args: Vec<String>) -> Result<liannu_cli::Cli, clap::Error> {
+    liannu_cli::Cli::try_parse_from(std::iter::once("liannu".to_string()).chain(args))
+}
+
+/// 共享命令解析结果，供 Python 门面按与 Rust 二进制相同的规则读取 stdin。
+#[pyfunction]
+fn cli_input_limits(args: Vec<String>) -> Option<(bool, Option<usize>)> {
+    let cli = parse_cli_args(args).ok()?;
+    Some((cli.needs_stdin(), cli.stdin_limit()))
+}
+
 /// 命令行入口（tasks.md 7.3）：转调命令行库函数，返回 (退出码, 标准输出, 标准错误)。
 /// 用法错误不抛异常——与 Rust 二进制同口径：--help/--version 退出 0，其余退出 2
 ///（评审发现 E-P1-5：0/1/2 契约跨入口一致）。
 #[pyfunction]
 fn cli_main(args: Vec<String>, stdin: String) -> PyResult<(i32, String, String)> {
-    let cli = match <liannu_cli::Cli as clap::Parser>::try_parse_from(
-        std::iter::once("liannu".to_string()).chain(args),
-    ) {
+    let cli = match parse_cli_args(args) {
         Ok(cli) => cli,
         Err(e) => {
             return Ok(match e.kind() {
@@ -351,10 +568,21 @@ fn _liannu(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(default_policy_doc, module)?)?;
     module.add_function(wrap_pyfunction!(dialects, module)?)?;
     module.add_function(wrap_pyfunction!(self_check, module)?)?;
+    module.add_function(wrap_pyfunction!(cli_input_limits, module)?)?;
     module.add_function(wrap_pyfunction!(cli_main, module)?)?;
+    module.add_function(wrap_pyfunction!(mongo, module)?)?;
+    module.add_function(wrap_pyfunction!(es, module)?)?;
+    module.add_function(wrap_pyfunction!(redis, module)?)?;
+    module.add_function(wrap_pyfunction!(milvus, module)?)?;
+    module.add_function(wrap_pyfunction!(memcached, module)?)?;
     module.add("InputError", module.py().get_type::<InputError>())?;
     module.add("PolicyError", module.py().get_type::<PolicyError>())?;
     module.add("EngineError", module.py().get_type::<EngineError>())?;
+    // CLI 标准输入有界读取与引擎 max_length 门同源（facade 的 main 用它截断）。
+    module.add(
+        "DEFAULT_MAX_SQL_LENGTH",
+        liannu::EngineOptions::DEFAULT_MAX_LENGTH,
+    )?;
     module.add("__version__", liannu::ENGINE_VERSION)?;
     Ok(())
 }

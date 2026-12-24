@@ -839,6 +839,12 @@ fn write_audit(stmt: &Statement) -> crate::model::StatementAudit {
         Statement::Merge { .. } => {
             audit.upsert_form = Some("merge");
         }
+        Statement::Drop {
+            object_type: sqlparser::ast::ObjectType::Table,
+            ..
+        } => {
+            audit.migration_action = Some(crate::model::MigrationAction::DropTable);
+        }
         _ => {}
     }
     audit

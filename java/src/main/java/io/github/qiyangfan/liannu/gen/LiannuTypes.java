@@ -23,8 +23,8 @@ public final class LiannuTypes {
 
     public record Catalog(
         Boolean case_sensitive,
-        java.util.Map<String, Object> default_schema,
-        java.util.Map<String, Object> dialect,
+        String default_schema,
+        String dialect,
         java.util.List<Schema> schemas,
         java.util.List<String> search_path,
         long version
@@ -35,6 +35,19 @@ public final class LiannuTypes {
         PolicyDoc policy,
         String registry_version,
         String tier
+    ) {}
+
+    public record EsPayload(
+        String contract_version,
+        java.util.List<EsFinding> findings,
+        java.util.List<String> targets
+    ) {}
+
+    public record EsInput(
+        String declared_version,
+        String product,
+        java.util.Map<String, Object> request,
+        java.util.List<String> targets
     ) {}
 
     public record FormatOptions(
@@ -53,24 +66,77 @@ public final class LiannuTypes {
     public record GuardResult(java.util.Map<String, Object> value) {}
 
     public record InterpretationReport(
-        java.util.Map<String, Object> code,
+        Code code,
         String contract_version,
         java.util.List<SlimFinding> findings,
         String lineage_mermaid,
         ProfileSummary profile_summary,
-        java.util.Map<String, Object> reason,
+        String reason,
         java.util.List<SlimSemantic> semantic,
         java.util.List<String> unresolved,
         Verdict verdict
+    ) {}
+
+    public record MemcachedPayload(
+        String command,
+        String contract_version,
+        java.util.List<MemcachedFinding> findings,
+        Long key_count
+    ) {}
+
+    public record MemcachedInput(
+        String declared_version,
+        String product,
+        java.util.Map<String, Object> request
+    ) {}
+
+    public record MilvusPayload(
+        String collection,
+        String contract_version,
+        String endpoint,
+        java.util.List<MilvusFinding> findings,
+        java.util.List<String> notes,
+        String target_db
+    ) {}
+
+    public record MilvusInput(
+        String declared_version,
+        String product,
+        java.util.Map<String, Object> request
+    ) {}
+
+    public record ModelEnvelope(
+        SamplingCompleteness completeness,
+        String contract_version,
+        String declared_version,
+        EvidenceCategory evidence,
+        ModelKind model,
+        Object payload,
+        String product,
+        TimeWindow time_window,
+        Verdict verdict
+    ) {}
+
+    public record MongoPayload(
+        String collection,
+        String command,
+        String contract_version,
+        java.util.List<MongoFinding> findings
+    ) {}
+
+    public record MongoInput(
+        String declared_version,
+        String product,
+        java.util.Map<String, Object> request
     ) {}
 
     public record PlanInput(
         String dialect,
         String format_id,
         String payload,
-        java.util.Map<String, Object> product_version,
-        java.util.Map<String, Object> source_kind,
-        java.util.Map<String, Object> sql
+        String product_version,
+        PlanSourceKind source_kind,
+        String sql
     ) {}
 
     public record PlanReport(
@@ -81,11 +147,26 @@ public final class LiannuTypes {
         java.util.List<PlanFinding> findings,
         String format_id,
         java.util.List<PlanNodeFact> nodes,
-        java.util.Map<String, Object> product_version,
+        String product_version,
         java.util.List<PlanSkippedRule> skipped_rules,
-        java.util.Map<String, Object> source_kind,
+        PlanSourceKind source_kind,
         boolean source_verified,
         PlanStatus status
+    ) {}
+
+    public record RedisPayload(
+        String command,
+        String complexity_band,
+        String contract_version,
+        java.util.List<RedisFinding> findings,
+        Long key_count,
+        String since
+    ) {}
+
+    public record RedisInput(
+        String declared_version,
+        String product,
+        java.util.Map<String, Object> request
     ) {}
 
     public record WorkloadReport(
@@ -95,7 +176,7 @@ public final class LiannuTypes {
         java.util.List<WorkloadFinding> findings,
         java.util.List<IdentityGroup> groups,
         java.util.List<ObservedStats> observed_stats,
-        java.util.Map<String, Object> ranking,
+        java.util.List<RankedGroup> ranking,
         long record_count,
         java.util.List<RelatedEvidence> related_evidence,
         java.util.List<WorkloadSkip> skipped,
@@ -110,7 +191,7 @@ public final class LiannuTypes {
         java.util.Map<String, Object> params,
         String rule,
         long statement,
-        java.util.Map<String, Object> suggestion
+        String suggestion
     ) {}
 
     public enum AdvisoryLevel {
@@ -125,12 +206,42 @@ public final class LiannuTypes {
         java.util.List<SkippedRule> skipped_rules
     ) {}
 
+    public enum Code {
+        PARSE_ERROR,
+        DEPTH_EXCEEDED,
+        SQL_TOO_LARGE,
+        EMPTY_STATEMENT,
+        BLOCKED_ROOT,
+        BLOCKED_INTO,
+        BLOCKED_NODE,
+        BLOCKED_LOCK,
+        FORBIDDEN_FUNC,
+        CROSS_SCHEMA,
+        RESERVED_TABLE,
+        SCOPE_NOT_APPLIED,
+        DYNAMIC_NAME,
+        COLUMN_DENIED,
+        LIMIT_NOT_ENFORCED,
+        CATALOG_REQUIRED,
+    }
+
+    public enum CollectionOpKind {
+        create,
+        drop,
+        load,
+        release,
+        flush,
+        compact,
+        create_index,
+        drop_index,
+    }
+
     public record Column(
-        java.util.Map<String, Object> comment,
+        String comment,
         String name,
         Boolean nullable,
         java.util.List<String> tags,
-        java.util.Map<String, Object> type
+        String type
     ) {}
 
     public record ColumnRuleDoc(
@@ -186,19 +297,56 @@ public final class LiannuTypes {
         teradata,
     }
 
+    public enum EdgeRelation {
+        direct,
+        transform,
+        aggregate,
+        constant,
+        unknown,
+    }
+
+    public enum EsCode {
+        INPUT_MALFORMED,
+        INPUT_TOO_LARGE,
+        UNKNOWN_FIELD,
+        UNKNOWN_QUERY_TYPE,
+        UNKNOWN_AGG_TYPE,
+        FULL_SCAN_SHAPE,
+        LEADING_WILDCARD,
+        SCRIPT_EXECUTION,
+        DEEP_PAGINATION_WINDOW,
+        UNBOUNDED_AGGREGATION,
+        PARTIAL_RESULTS,
+        FIELD_EXPOSURE,
+        EXPENSIVE_TERM_SHAPE,
+        ALL_FIELDS_QUERY,
+    }
+
+    public record EsFinding(
+        EsCode code,
+        String message
+    ) {}
+
     public enum Evidence {
         A,
         B,
     }
 
+    public enum EvidenceCategory {
+        static_request,
+        plan,
+        runtime_sample,
+        aggregate,
+    }
+
     public record Finding(
-        java.util.Map<String, Object> code,
+        Code code,
         Span location,
         String message,
         java.util.Map<String, Object> params,
-        java.util.Map<String, Object> severity,
+        Severity severity,
         long statement,
-        java.util.Map<String, Object> suggestion
+        String suggestion
     ) {}
 
     public record Fingerprint(
@@ -223,13 +371,18 @@ public final class LiannuTypes {
         String cardinality,
         java.util.List<String> columns,
         java.util.List<String> ref_columns,
-        java.util.Map<String, Object> ref_schema,
+        String ref_schema,
         String ref_table
     ) {}
 
+    public enum FunctionMode {
+        deny,
+        strict,
+    }
+
     public record IdentityGroup(
         SourceIdentity identity,
-        java.util.Map<String, Object> liannu_fingerprint
+        String liannu_fingerprint
     ) {}
 
     public enum IndentStyle {
@@ -239,7 +392,7 @@ public final class LiannuTypes {
 
     public record IndexDefinition(
         java.util.List<java.util.Map<String, Object>> key_parts,
-        java.util.Map<String, Object> method,
+        String method,
         String name,
         Boolean unique
     ) {}
@@ -264,9 +417,9 @@ public final class LiannuTypes {
     }
 
     public record LineageEdge(
-        java.util.Map<String, Object> relation,
-        java.util.Map<String, Object> source_column,
-        java.util.Map<String, Object> source_table,
+        EdgeRelation relation,
+        String source_column,
+        String source_table,
         String target,
         long target_scope
     ) {}
@@ -276,6 +429,21 @@ public final class LiannuTypes {
         java.util.List<LineageEdge> edges,
         String mermaid,
         Object openlineage
+    ) {}
+
+    public enum MemcachedCode {
+        INPUT_MALFORMED,
+        INPUT_TOO_LARGE,
+        ARITY_MISMATCH,
+        UNKNOWN_COMMAND,
+        KEYSPACE_SCAN,
+        DESTRUCTIVE_COMMAND,
+        ADMIN_COMMAND,
+    }
+
+    public record MemcachedFinding(
+        MemcachedCode code,
+        String message
     ) {}
 
     public record Metrics(
@@ -299,9 +467,61 @@ public final class LiannuTypes {
         long window_functions
     ) {}
 
+    public enum MilvusCode {
+        INPUT_MALFORMED,
+        INPUT_TOO_LARGE,
+        UNKNOWN_ENDPOINT,
+        UNKNOWN_FIELD,
+        NO_FILTER,
+        UNBOUNDED_LIMIT,
+        VECTOR_FIELD_EGRESS,
+        FULL_COLLECTION_SCOPE,
+        EMBEDDED_LITERAL,
+        EXTREME_ANN_PARAMS,
+        RANGE_INVERSION,
+        WIDE_DELETE,
+        INSERT_BULK_FACT,
+        COLLECTION_MANAGEMENT,
+    }
+
+    public record MilvusFinding(
+        MilvusCode code,
+        String message
+    ) {}
+
+    public enum ModelKind {
+        mongodb,
+        elasticsearch,
+        redis,
+        milvus,
+        memcached,
+    }
+
+    public enum MongoCode {
+        INPUT_MALFORMED,
+        INPUT_TOO_LARGE,
+        UNKNOWN_TYPE_TAG,
+        UNSUPPORTED_COMMAND,
+        SERVER_SIDE_JS,
+        UNBOUNDED_FIND,
+        FULL_SCAN_SHAPE,
+        FIELD_EXPOSURE,
+        AGGREGATION_FAN_OUT,
+        UNBOUNDED_AGGREGATION,
+        AGGREGATION_WRITE_STAGE,
+        PRIVILEGED_META_STAGE,
+        WRITE_ALL_DOCS,
+    }
+
+    public record MongoFinding(
+        MongoCode code,
+        String message
+    ) {}
+
     public enum Newline {
         lf,
-        cr_lf,
+        crlf,
+        auto,
     }
 
     public record ObservedStats(
@@ -314,6 +534,14 @@ public final class LiannuTypes {
         Decimal sum,
         String unit
     ) {}
+
+    public enum PassthroughReason {
+        unsupported_construct,
+        parse_error,
+        invalid_options,
+        input_too_large,
+        depth_exceeded,
+    }
 
     public record PlanError(
         PlanErrorCode code,
@@ -334,33 +562,39 @@ public final class LiannuTypes {
 
     public record PlanFinding(
         String message,
-        java.util.Map<String, Object> node_id,
+        String node_id,
         java.util.Map<String, Object> params,
         String rule
     ) {}
 
     public record PlanNodeFact(
-        java.util.Map<String, Object> access,
-        java.util.Map<String, Object> actual_rows,
-        java.util.Map<String, Object> actual_time_ms,
-        java.util.Map<String, Object> candidate_index_count,
-        java.util.Map<String, Object> cost,
-        java.util.Map<String, Object> estimated_rows,
-        java.util.Map<String, Object> hint_columns,
-        java.util.Map<String, Object> loops,
+        String access,
+        String actual_rows,
+        String actual_time_ms,
+        Long candidate_index_count,
+        String cost,
+        String estimated_rows,
+        Long hint_columns,
+        Long loops,
         String node_id,
         String operator,
-        java.util.Map<String, Object> partitions_assigned,
-        java.util.Map<String, Object> partitions_total,
-        java.util.Map<String, Object> selected_index,
-        java.util.Map<String, Object> spill_events,
-        java.util.Map<String, Object> unknown
+        String partitions_assigned,
+        String partitions_total,
+        Boolean selected_index,
+        String spill_events,
+        Boolean unknown
     ) {}
 
     public record PlanSkippedRule(
         String reason,
         String rule
     ) {}
+
+    public enum PlanSourceKind {
+        actual,
+        dynamic,
+        estimated,
+    }
 
     public enum PlanStatus {
         PASS,
@@ -371,12 +605,12 @@ public final class LiannuTypes {
     public record PolicyDoc(
         Boolean allow_nondeterministic,
         java.util.List<String> allowed_functions,
-        java.util.Map<String, Object> allowed_schemas,
+        java.util.List<String> allowed_schemas,
         java.util.List<ColumnRuleDoc> column_rules,
         java.util.List<String> forbidden_functions,
-        java.util.Map<String, Object> function_mode,
-        java.util.Map<String, Object> max_complexity,
-        java.util.Map<String, Object> max_in_values,
+        FunctionMode function_mode,
+        Long max_complexity,
+        Long max_in_values,
         java.util.List<String> reserved_schemas,
         java.util.List<String> reserved_table_names,
         java.util.List<String> reserved_table_prefixes,
@@ -419,6 +653,24 @@ public final class LiannuTypes {
         Decimal value
     ) {}
 
+    public enum RedisCode {
+        INPUT_MALFORMED,
+        INPUT_TOO_LARGE,
+        ARITY_MISMATCH,
+        UNKNOWN_COMMAND,
+        KEYSPACE_SCAN,
+        UNBOUNDED_READ,
+        DESTRUCTIVE_COMMAND,
+        ADMIN_COMMAND,
+        SCRIPT_EXECUTION,
+        NO_EXPIRY_WRITE,
+    }
+
+    public record RedisFinding(
+        RedisCode code,
+        String message
+    ) {}
+
     public record RelatedEvidence(
         String association_kind,
         String reference_id,
@@ -427,8 +679,8 @@ public final class LiannuTypes {
     ) {}
 
     public record Report(
-        java.util.Map<String, Object> catalog_digest,
-        java.util.Map<String, Object> code,
+        String catalog_digest,
+        Code code,
         String contract_version,
         Dialect dialect,
         Evidence dialect_evidence,
@@ -444,16 +696,23 @@ public final class LiannuTypes {
         Verdict verdict
     ) {}
 
+    public enum ResolveStatus {
+        resolved,
+        ambiguous,
+        not_found,
+        catalog_missing,
+    }
+
     public record ResolvedColumn(
-        java.util.Map<String, Object> column,
+        String column,
         long depth,
         long index,
         Span location,
-        java.util.Map<String, Object> qualifier,
+        String qualifier,
         long scope,
-        java.util.Map<String, Object> source,
-        java.util.Map<String, Object> status,
-        java.util.Map<String, Object> table,
+        SourceKind source,
+        ResolveStatus status,
+        String table,
         String text
     ) {}
 
@@ -464,11 +723,11 @@ public final class LiannuTypes {
     ) {}
 
     public record ResolvedTable(
-        java.util.Map<String, Object> catalog,
-        java.util.Map<String, Object> kind,
+        String catalog,
+        SourceKind kind,
         Span location,
         String name,
-        java.util.Map<String, Object> schema
+        String schema
     ) {}
 
     public record RowRuleDoc(
@@ -476,17 +735,28 @@ public final class LiannuTypes {
         String table
     ) {}
 
+    public enum SamplingCompleteness {
+        complete,
+        sampled,
+        unknown,
+    }
+
     public record Schema(
         Boolean complete,
         String name,
         java.util.List<Table> tables
     ) {}
 
+    public enum ScopeOrigin {
+        cte,
+        derived,
+    }
+
     public record ScopeSummary(
-        java.util.Map<String, Object> alias,
+        String alias,
         long index,
-        java.util.Map<String, Object> origin,
-        java.util.Map<String, Object> parent
+        ScopeOrigin origin,
+        Long parent
     ) {}
 
     public record SemanticFinding(
@@ -494,10 +764,21 @@ public final class LiannuTypes {
         String message,
         java.util.Map<String, Object> params,
         String rule,
-        java.util.Map<String, Object> severity,
+        SemanticSeverity severity,
         long statement,
-        java.util.Map<String, Object> suggestion
+        String suggestion
     ) {}
+
+    public enum SemanticSeverity {
+        error,
+        warning,
+        info,
+    }
+
+    public enum Severity {
+        block,
+        error,
+    }
 
     public record SkippedRule(
         String missing,
@@ -505,16 +786,16 @@ public final class LiannuTypes {
     ) {}
 
     public record SlimFinding(
-        java.util.Map<String, Object> code,
+        Code code,
         Span location,
         java.util.Map<String, Object> params,
-        java.util.Map<String, Object> severity
+        Severity severity
     ) {}
 
     public record SlimSemantic(
         java.util.Map<String, Object> params,
         String rule,
-        java.util.Map<String, Object> severity
+        SemanticSeverity severity
     ) {}
 
     public record SourceIdentity(
@@ -522,6 +803,14 @@ public final class LiannuTypes {
         String native_id,
         java.util.Map<String, Object> scope
     ) {}
+
+    public enum SourceKind {
+        table,
+        cte,
+        derived,
+        function,
+        unrecognized,
+    }
 
     public record Span(
         Position end,
@@ -536,13 +825,13 @@ public final class LiannuTypes {
 
     public record Table(
         java.util.List<Column> columns,
-        java.util.Map<String, Object> comment,
+        String comment,
         Boolean complete,
         java.util.List<ForeignKey> foreign_keys,
         java.util.List<IndexDefinition> indexes,
         Boolean indexes_complete,
         String name,
-        java.util.Map<String, Object> primary_key,
+        java.util.List<String> primary_key,
         java.util.List<String> tags
     ) {}
 
@@ -555,12 +844,26 @@ public final class LiannuTypes {
     public record TableRef(
         TableKind kind,
         String name,
-        java.util.Map<String, Object> schema
+        String schema
     ) {}
 
     public enum Tier {
         certified,
         experimental,
+    }
+
+    public record TimeWindow(
+        long end,
+        long start,
+        TimeWindowUnit unit
+    ) {}
+
+    public enum TimeWindowUnit {
+        ms,
+        s,
+        m,
+        h,
+        d,
     }
 
     public enum Verdict {
@@ -582,9 +885,9 @@ public final class LiannuTypes {
     ) {}
 
     public record WorkloadSkip(
-        java.util.Map<String, Object> identity_namespace,
-        java.util.Map<String, Object> identity_native_id,
-        java.util.Map<String, Object> metric_id,
+        String identity_namespace,
+        String identity_native_id,
+        String metric_id,
         String reason
     ) {}
 

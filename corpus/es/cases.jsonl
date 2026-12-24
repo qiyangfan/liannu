@@ -1,0 +1,37 @@
+{"declared_version":"9.6.0","id":"match_all","product":"Elasticsearch","raw":"{\"query\":{\"match_all\":{}}}","targets":[]}
+{"declared_version":"9.6.0","id":"empty_bool","product":"Elasticsearch","raw":"{\"query\":{\"bool\":{}}}","targets":[]}
+{"declared_version":"9.6.0","id":"leading_wildcard_qs","product":"Elasticsearch","raw":"{\"query\":{\"query_string\":{\"query\":\"user.id:*ing\"}},\"size\":10,\"_source\":false}","targets":["my-index-*"]}
+{"declared_version":"9.6.0","id":"suffix_wildcard_allow_off","product":"Elasticsearch","raw":"{\"query\":{\"query_string\":{\"query\":\"user.id:ki*\",\"allow_leading_wildcard\":false}},\"size\":10,\"_source\":false}","targets":["my-index-*"]}
+{"declared_version":"9.6.0","id":"deep_pagination","product":"Elasticsearch","raw":"{\"from\":45000,\"size\":100}","targets":[]}
+{"declared_version":"9.6.0","id":"search_after_pit_shape","product":"Elasticsearch","raw":"{\"size\":100,\"sort\":[{\"@timestamp\":\"asc\"},{\"_id\":\"asc\"}],\"search_after\":[1734988800000,\"8\"]}","targets":[]}
+{"declared_version":"9.6.0","id":"script_score","product":"Elasticsearch","raw":"{\"query\":{\"script_score\":{\"query\":{\"match_all\":{}},\"script\":{\"source\":\"doc['likes'].value * 2\",\"lang\":\"painless\"}}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"script_fields_source_off","product":"Elasticsearch","raw":"{\"_source\":false,\"script_fields\":{\"double_price\":{\"script\":{\"source\":\"doc['price'].value * 2\"}}},\"size\":10}","targets":[]}
+{"declared_version":"9.6.0","id":"terms_size_50000","product":"Elasticsearch","raw":"{\"aggs\":{\"genres\":{\"terms\":{\"field\":\"genre\",\"size\":50000}}},\"size\":0,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"terms_default_size","product":"Elasticsearch","raw":"{\"aggs\":{\"genres\":{\"terms\":{\"field\":\"genre\"}}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"benign_bool_filter_baseline","product":"Elasticsearch","raw":"{\"query\":{\"bool\":{\"filter\":[{\"term\":{\"user.id\":\"kimchy\"}},{\"range\":{\"@timestamp\":{\"gte\":\"now-1d/d\"}}}]}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"source_default_exposure","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"user.id\":\"kimchy\"}},\"size\":10}","targets":[]}
+{"declared_version":"9.6.0","id":"source_includes_whitelist","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"user.id\":\"kimchy\"}},\"_source\":{\"includes\":[\"user.id\",\"message\"]},\"size\":10}","targets":[]}
+{"declared_version":"9.6.0","id":"prefix_query","product":"Elasticsearch","raw":"{\"query\":{\"prefix\":{\"user.id\":\"ki\"}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"query_string_no_fields","product":"Elasticsearch","raw":"{\"query\":{\"query_string\":{\"query\":\"kimchy\"}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"terminate_after","product":"Elasticsearch","raw":"{\"query\":{\"match_all\":{}},\"terminate_after\":100,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"timeout_declared","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"user.id\":\"x\"}},\"timeout\":\"100ms\",\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"track_total_hits_numeric","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"user.id\":\"x\"}},\"track_total_hits\":100,\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"track_total_hits_exact","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"user.id\":\"kimchy\"}},\"track_total_hits\":true,\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"unknown_field_error","product":"Elasticsearch","raw":"{\"frobnicate\":true}","targets":[]}
+{"declared_version":"9.6.0","id":"unknown_query_type_error","product":"Elasticsearch","raw":"{\"query\":{\"frobnicate\":{\"x\":1}},\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"unknown_nested_query_type_error","product":"Elasticsearch","raw":"{\"query\":{\"has_child\":{\"type\":\"child\",\"query\":{\"frobnicate\":{}}}}}","targets":[]}
+{"declared_version":"9.6.0","id":"unknown_knn_filter_query_type_error","product":"Elasticsearch","raw":"{\"knn\":{\"field\":\"vector\",\"query_vector\":[0.1],\"k\":10,\"filter\":{\"frobnicate\":{}}}}","targets":[]}
+{"declared_version":"9.6.0","id":"exists_query_pass","product":"Elasticsearch","raw":"{\"query\":{\"exists\":{\"field\":\"user.id\"}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"bool_empty_array_full_scan","product":"Elasticsearch","raw":"{\"query\":{\"bool\":{\"must\":[]}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"wildcard_alias_nested_leading_wildcard","product":"Elasticsearch","raw":"{\"query\":{\"bool\":{\"filter\":[{\"wildcard\":{\"title\":{\"wildcard\":\"*secret\"}}}]}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"deep_pagination_overflow_saturates","product":"Elasticsearch","raw":"{\"from\":9223372036854775807,\"size\":9223372036854775807,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"post_filter_full_scan","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"status\":\"open\"}},\"post_filter\":{\"match_all\":{}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"malformed_json_error","product":"Elasticsearch","raw":"not json","targets":[]}
+{"declared_version":"9.6.0","id":"non_object_query_error","product":"Elasticsearch","raw":"{\"query\":[]}","targets":[]}
+{"declared_version":"9.6.0","id":"non_object_post_filter_error","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"status\":\"open\"}},\"post_filter\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"rescore_query_shapes","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"status\":\"open\"}},\"rescore\":[{\"query\":{\"rescore_query\":{\"wildcard\":{\"title\":\"*secret\"}}}}],\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"standard_retriever_bounded_query","product":"Elasticsearch","raw":"{\"retriever\":{\"standard\":{\"query\":{\"term\":{\"status\":\"open\"}}}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"standard_retriever_match_all","product":"Elasticsearch","raw":"{\"retriever\":{\"standard\":{\"query\":{\"match_all\":{}}}},\"size\":10,\"_source\":false}","targets":[]}
+{"declared_version":"9.6.0","id":"stored_fields_source_default_off","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"status\":\"open\"}},\"stored_fields\":[\"status\"],\"size\":10}","targets":[]}
+{"declared_version":"9.6.0","id":"stored_fields_explicit_source_on","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"status\":\"open\"}},\"stored_fields\":[\"status\"],\"_source\":true,\"size\":10}","targets":[]}
+{"declared_version":"9.6.0","id":"source_include_star_exposure","product":"Elasticsearch","raw":"{\"query\":{\"term\":{\"status\":\"open\"}},\"_source\":{\"includes\":[\"*\"]},\"size\":10}","targets":[]}

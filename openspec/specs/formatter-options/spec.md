@@ -61,7 +61,7 @@
 
 ### Requirement: 逗号位置
 
-`comma_position` 为 `leading` 时，断开的列表里逗号 SHALL 移到下一行的行首；为 `trailing` 时留在上一行的行尾。没断开的列表不受影响。
+`comma_position` 为 `leading` 时，断开的列表里逗号 SHALL 移到下一行的行首；为 `trailing` 时留在上一行的行尾。没断开的列表不受影响。该要求适用于 SELECT 投影列表与 WITH CTE 列表。
 
 #### Scenario: 行首逗号
 
@@ -75,15 +75,57 @@
 - **WHEN** 格式化
 - **THEN** 输出为 `SELECT`、`id,`、`customer_id,`、`amount`、`FROM t` 共五行，中间三行缩进 2 格
 
+#### Scenario: WITH 列表断开时行首逗号
+
+- **GIVEN** 方言为 `postgres`、行宽 30、`comma_position` 为 `leading`，输入 `WITH a AS (SELECT 1), b AS (SELECT 2) SELECT 1`
+- **WHEN** 格式化
+- **THEN** WITH 列表在 CTE 项之间断开，第二个 CTE 所在行的首个非空白字符为逗号，两个短 CTE 体仍保持紧凑
+
+#### Scenario: WITH 列表断开时行尾逗号
+
+- **GIVEN** 同上输入与行宽，`comma_position` 为 `trailing`
+- **WHEN** 格式化
+- **THEN** 第一个 CTE 所在行以逗号结尾，第二个 CTE 从下一行开始，两个 CTE 的输入顺序不变
+
 ### Requirement: 换行符
 
-`newline` 为 `lf` 或 `crlf` 时输出 SHALL 统一使用该换行符；为 `auto` 时 SHALL 跟随输入里第一种出现的换行符，输入没有换行符时用 LF。
+`newline` 为 `lf` 或 `crlf` 时，格式化器生成的语句文本与语句间分隔符 SHALL 统一使用所选换行符；为 `auto` 时，SHALL 使用输入中最先出现的 LF 或 CRLF 类型，输入没有换行符时用 LF。原样返回语句内部 SHALL 保留输入字节，不受换行选项改写。
 
-#### Scenario: 跟随输入
+#### Scenario: 显式 LF 只约束生成内容
 
-- **GIVEN** `newline` 为 `auto`，输入用 CRLF 换行
+- **GIVEN** `newline` 为 `lf`，输入含可格式化语句与原样返回语句，且原样返回语句内部使用 CRLF
 - **WHEN** 格式化
-- **THEN** 输出全部用 CRLF 换行
+- **THEN** 格式化语句与语句间分隔符使用 LF，原样返回语句内部的 CRLF 字节保持不变
+
+#### Scenario: 显式 CRLF 用于生成内容
+
+- **GIVEN** `newline` 为 `crlf`，输入含可格式化语句
+- **WHEN** 格式化
+- **THEN** 格式化语句与语句间分隔符中的换行均为 CRLF
+
+#### Scenario: Auto 跟随输入的首个 CRLF
+
+- **GIVEN** `newline` 为 `auto`，输入中最先出现的换行符是 CRLF，后续还出现 LF
+- **WHEN** 格式化
+- **THEN** 格式化语句与语句间分隔符全部使用 CRLF
+
+#### Scenario: Auto 跟随输入的首个 LF
+
+- **GIVEN** `newline` 为 `auto`，输入中最先出现的换行符是 LF，后续还出现 CRLF
+- **WHEN** 格式化
+- **THEN** 格式化语句与语句间分隔符全部使用 LF
+
+#### Scenario: Auto 输入没有换行符时使用 LF
+
+- **GIVEN** `newline` 为 `auto`，输入不含 LF 或 CRLF
+- **WHEN** 格式化
+- **THEN** 格式化语句与语句间分隔符使用 LF
+
+#### Scenario: Auto 不改写原样返回语句
+
+- **GIVEN** `newline` 为 `auto`，输入首个换行符是 LF，且一条原样返回语句内部含 CRLF
+- **WHEN** 格式化
+- **THEN** 生成内容使用 LF，原样返回语句内部仍与输入逐字节相同
 
 ### Requirement: 语句之间的空行
 

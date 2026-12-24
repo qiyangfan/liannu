@@ -1,4 +1,4 @@
-//! MCP stdio 集成测试（016 任务 2.x/3.x）：握手、11 工具、结果与 CLI 逐字节一致、
+//! MCP stdio 集成测试（016 任务 2.x/3.x）：握手、17 工具、结果与 CLI 逐字节一致、
 //! 错误形态（用法错误 isError 真 / 拦截与超限 isError 假）、参数路径红线。
 
 // 集成测试拉起子进程是合法的；零 IO 禁令针对核心库本体。
@@ -25,23 +25,12 @@ impl Session {
             .expect("spawn liannu mcp");
         let stdin = child.stdin.take().expect("stdin");
         let reader = BufReader::new(child.stdout.take().expect("stdout"));
-        let mut s = Self {
+        Self {
             child,
             stdin,
             reader,
             next_id: 1,
-        };
-        let init = s.request(
-            "initialize",
-            serde_json::json!({
-                "protocolVersion": "2026-07-28",
-                "capabilities": {},
-                "clientInfo": { "name": "liannu-test", "version": "0" }
-            }),
-        );
-        assert_eq!(init["result"]["serverInfo"]["name"], "liannu");
-        s.notify("notifications/initialized", serde_json::json!({}));
-        s
+        }
     }
 
     fn frame(body: &str) -> Vec<u8> {
@@ -64,9 +53,22 @@ impl Session {
         serde_json::from_str(line.trim()).expect("json line")
     }
 
-    fn request(&mut self, method: &str, params: serde_json::Value) -> serde_json::Value {
+    fn request(&mut self, method: &str, mut params: serde_json::Value) -> serde_json::Value {
         let id = self.next_id;
         self.next_id += 1;
+        let meta = serde_json::json!({
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {
+                "name": "liannu-test",
+                "version": "0"
+            },
+            "io.modelcontextprotocol/clientCapabilities": {}
+        });
+        if let Some(object) = params.as_object_mut() {
+            object.insert("_meta".to_string(), meta);
+        } else {
+            params = serde_json::json!({ "_meta": meta });
+        }
         self.send(
             serde_json::json!({
                 "jsonrpc": "2.0", "id": id, "method": method, "params": params
@@ -79,15 +81,7 @@ impl Session {
             if msg["id"] == serde_json::json!(id) {
                 return msg;
             }
-            // 服务器可能先发通知（publishDiagnostics 之类的面这里没有；跳过）。
         }
-    }
-
-    fn notify(&mut self, method: &str, params: serde_json::Value) {
-        self.send(
-            &serde_json::json!({ "jsonrpc": "2.0", "method": method, "params": params })
-                .to_string(),
-        );
     }
 
     /// 调工具并返回 (isError, structuredContent, content 文本)。
@@ -116,21 +110,18 @@ impl Session {
     }
 
     fn shutdown(mut self) {
-        let _ = self.request("shutdown", serde_json::json!(null));
-        self.notify("exit", serde_json::json!({}));
         drop(self.stdin);
         let _ = self.child.wait();
     }
 }
 
 #[test]
-fn mcp_stdio_handshake_and_tool_list() {
+fn mcp_stdio_lists_tools_and_output_schemas() {
     let mut s = Session::spawn();
     let msg = s.request("tools/list", serde_json::json!({}));
     let tools = msg["result"]["tools"].as_array().expect("tools");
     let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
-    // 规格工具清单：12 个固定工具（018：explain_sql 改名 interpret_sql，
-    // 新增 explain_plan 只吃内联计划载荷），每个都有 inputSchema 与 description。
+    // `mcp-server` 清单含 18 个固定工具（019 workload + 036 四模型 + 043 Memcached），每个都有 inputSchema、outputSchema 与 description。
     let expected = [
         "check_sql",
         "guard_sql",
@@ -145,6 +136,11 @@ fn mcp_stdio_handshake_and_tool_list() {
         "get_default_policy",
         "validate_policy",
         "workload_analyze",
+        "check_mongo",
+        "check_es",
+        "check_redis",
+        "check_milvus",
+        "check_memcached",
     ];
     assert_eq!(names.len(), expected.len(), "tool count: {names:?}");
     for name in expected {
@@ -152,7 +148,28 @@ fn mcp_stdio_handshake_and_tool_list() {
     }
     for t in tools {
         assert!(t["inputSchema"].is_object(), "inputSchema missing");
+        assert!(
+            t["outputSchema"].is_object(),
+            "outputSchema missing for {}: {t}",
+            t["name"]
+        );
         assert!(t["description"].is_string(), "description missing");
+    }
+    for name in [
+        "check_mongo",
+        "check_es",
+        "check_redis",
+        "check_milvus",
+        "check_memcached",
+    ] {
+        let tool = tools
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .expect("model tool");
+        assert_eq!(
+            tool["outputSchema"]["additionalProperties"], false,
+            "{name} envelope schema must reject unknown fields"
+        );
     }
     s.shutdown();
 }
@@ -182,6 +199,120 @@ fn check_sql_matches_cli_byte_identical() {
     let cli: serde_json::Value =
         serde_json::from_str(&String::from_utf8_lossy(&out.stdout)).expect("cli json");
     assert_eq!(content, cli, "工具结果与命令行逐字节一致");
+    s.shutdown();
+}
+
+fn load_model_case(model: &str, id: &str) -> serde_json::Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus")
+        .join(model)
+        .join("cases.jsonl");
+    let text = std::fs::read_to_string(path).expect("model corpus cases");
+    let mut case = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("case json"))
+        .find(|case| case["id"] == id)
+        .unwrap_or_else(|| panic!("missing {model} corpus case {id}"));
+    let object = case.as_object_mut().expect("case object");
+    object.remove("id");
+    let raw = object.remove("raw").expect("raw request");
+    object.insert("request".to_string(), raw);
+    case
+}
+
+#[test]
+fn model_tools_match_cli_byte_identical() {
+    let cases = [
+        ("check_mongo", "mongo", "find_where_nolimit"),
+        ("check_es", "es", "match_all"),
+        ("check_redis", "redis", "keys_blocked"),
+        ("check_milvus", "milvus", "search_unfiltered_vector_egress"),
+        ("check_memcached", "memcached", "flush_all_bare_blocked"),
+    ];
+    let mut s = Session::spawn();
+    for (tool, model, id) in cases {
+        let arguments = load_model_case(model, id);
+        let (is_error, structured, content_text) = s.call_tool(tool, arguments.clone());
+        assert!(!is_error, "{tool}: model findings are normal tool results");
+
+        let mut cli_args = vec![model.to_string()];
+        if let Some(endpoint) = arguments.get("endpoint").and_then(|v| v.as_str()) {
+            cli_args.extend(["--endpoint".to_string(), endpoint.to_string()]);
+        }
+        cli_args.extend([
+            "--product".to_string(),
+            arguments["product"].as_str().expect("product").to_string(),
+            "--declared-version".to_string(),
+            arguments["declared_version"]
+                .as_str()
+                .expect("declared_version")
+                .to_string(),
+        ]);
+        if let Some(targets) = arguments.get("targets").and_then(|v| v.as_array()) {
+            for target in targets.iter().filter_map(|v| v.as_str()) {
+                cli_args.extend(["--target".to_string(), target.to_string()]);
+            }
+        }
+        let mut cli_in = Command::new(env!("CARGO_BIN_EXE_liannu"))
+            .args(&cli_args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn cli");
+        cli_in
+            .stdin
+            .as_mut()
+            .expect("cli stdin")
+            .write_all(arguments["request"].as_str().expect("request").as_bytes())
+            .expect("write cli stdin");
+        let out = cli_in.wait_with_output().expect("run cli");
+        let cli_text = String::from_utf8(out.stdout)
+            .expect("cli stdout utf8")
+            .trim_end()
+            .to_string();
+        let result_text = content_text
+            .split_once('\n')
+            .map(|(_, json)| json)
+            .unwrap_or_else(|| panic!("{tool}: missing JSON content text: {content_text}"));
+        assert_eq!(result_text, cli_text, "{tool}: JSON text differs from CLI");
+        assert_eq!(
+            structured,
+            serde_json::from_str::<serde_json::Value>(&cli_text).expect("cli json"),
+            "{tool}: structuredContent differs from CLI JSON"
+        );
+    }
+    s.shutdown();
+}
+
+#[test]
+fn malformed_model_requests_are_tool_errors_without_request_echo() {
+    let cases = [
+        ("check_mongo", "mongo", "find_where_nolimit"),
+        ("check_es", "es", "match_all"),
+        ("check_redis", "redis", "keys_blocked"),
+        ("check_milvus", "milvus", "search_unfiltered_vector_egress"),
+        ("check_memcached", "memcached", "flush_all_bare_blocked"),
+    ];
+    let mut s = Session::spawn();
+    for (tool, model, id) in cases {
+        let mut arguments = load_model_case(model, id);
+        arguments["request"] = serde_json::json!("not json");
+        let (is_error, _, text) = s.call_tool(tool, arguments);
+        assert!(is_error, "{tool}: malformed request is a tool error");
+        assert!(!text.is_empty(), "{tool}: error has English content");
+        assert!(!text.contains("not json"), "{tool}: input is not echoed");
+    }
+    let (is_error, structured, _) = s.call_tool(
+        "check_mongo",
+        serde_json::json!({
+            "request": r#"["KEYS","*"]"#,
+            "product": "MongoDB",
+            "declared_version": "9.0"
+        }),
+    );
+    assert!(!is_error, "valid JSON in another model shape is a report");
+    assert_eq!(structured["verdict"], "ERROR");
     s.shutdown();
 }
 
@@ -261,7 +392,7 @@ fn repeated_calls_are_deterministic() {
 }
 
 /// 真实 MCP 客户端验证（016 任务 5.3）：rmcp 官方 SDK 的 client 走 stdio 连
-/// `liannu mcp`——tools/list 11 工具 + check_sql 一条判定（verdict=BLOCKED）。
+/// `liannu mcp`——tools/list 18 工具 + check_sql 一条判定（verdict=BLOCKED）。
 #[tokio::test]
 async fn real_rmcp_client_lists_tools_and_checks() {
     use rmcp::model::CallToolRequestParams;
@@ -284,11 +415,7 @@ async fn real_rmcp_client_lists_tools_and_checks() {
         serve_client((), transport).await.expect("client handshake");
 
     let tools = service.list_tools(None).await.expect("tools/list");
-    assert_eq!(
-        tools.tools.len(),
-        13,
-        "13 tools (019: interpret_sql + explain_plan + workload_analyze)"
-    );
+    assert_eq!(tools.tools.len(), 18, "18 tools (043 adds check_memcached)");
 
     let params = CallToolRequestParams::new("check_sql").with_arguments(
         serde_json::json!({ "sql": "SELECT pg_sleep(1)", "dialect": "postgres" })

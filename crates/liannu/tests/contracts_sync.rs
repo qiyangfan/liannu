@@ -32,6 +32,26 @@ fn report_schema_matches_types() {
 }
 
 #[test]
+fn format_options_schema_uses_canonical_newline_values() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../contracts/format-options.schema.json");
+    let text = std::fs::read_to_string(path).expect("format-options schema");
+    let schema: serde_json::Value = serde_json::from_str(&text).expect("valid schema");
+    assert_eq!(
+        schema["$defs"]["Newline"]["enum"],
+        serde_json::json!(["lf", "crlf", "auto"])
+    );
+    assert_eq!(schema["properties"]["indent"]["minimum"], 1);
+    assert_eq!(schema["properties"]["indent"]["maximum"], 8);
+    assert_eq!(schema["properties"]["line_width"]["minimum"], 20);
+    assert_eq!(schema["properties"]["line_width"]["maximum"], 1000);
+    assert_eq!(
+        schema["properties"]["lines_between_statements"]["maximum"],
+        5
+    );
+}
+
+#[test]
 fn policy_schema_matches_types() {
     let schema = SchemaGenerator::default().into_root_schema_for::<liannu::PolicyDoc>();
     committed("policy", &schema);
@@ -62,6 +82,136 @@ fn query_plan_analysis_schema_matches_types() {
 fn plan_input_schema_matches_types() {
     let schema = SchemaGenerator::default().into_root_schema_for::<liannu::explain::PlanInput>();
     committed("plan-input", &schema);
+}
+
+#[test]
+fn model_envelope_schema_matches_types() {
+    // 031：外壳契约由 Rust 类型派生；payload 为透传 Value，模型负载 schema 随各模型变更登记。
+    let schema =
+        SchemaGenerator::default().into_root_schema_for::<liannu::envelope::ModelEnvelope>();
+    let value = serde_json::to_value(&schema).expect("schema JSON");
+    for bound in ["start", "end"] {
+        assert_eq!(
+            value["$defs"]["TimeWindow"]["properties"][bound]["minimum"],
+            i64::MIN
+        );
+        assert_eq!(
+            value["$defs"]["TimeWindow"]["properties"][bound]["maximum"],
+            i64::MAX
+        );
+    }
+    let model_values: Vec<_> = value["$defs"]["ModelKind"]["oneOf"]
+        .as_array()
+        .expect("ModelKind oneOf")
+        .iter()
+        .filter_map(|variant| variant["const"].as_str())
+        .collect();
+    assert_eq!(
+        model_values,
+        ["mongodb", "elasticsearch", "redis", "milvus", "memcached"]
+    );
+    committed("model-envelope", &schema);
+}
+
+#[test]
+fn mongodb_analysis_schema_matches_types() {
+    // 032：模型负载契约由 Rust 类型派生。
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::mongo::MongoPayload>();
+    committed("mongodb-analysis", &schema);
+}
+
+#[test]
+fn elasticsearch_analysis_schema_matches_types() {
+    // 033：模型负载契约由 Rust 类型派生。
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::es::EsPayload>();
+    committed("elasticsearch-analysis", &schema);
+}
+
+#[test]
+fn redis_analysis_schema_matches_types() {
+    // 034：模型负载契约由 Rust 类型派生。
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::redis::RedisPayload>();
+    committed("redis-analysis", &schema);
+}
+
+#[test]
+fn milvus_analysis_schema_matches_types() {
+    // 035：模型负载契约由 Rust 类型派生。
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::milvus::MilvusPayload>();
+    committed("milvus-analysis", &schema);
+}
+
+#[test]
+fn memcached_analysis_schema_matches_types() {
+    let schema =
+        SchemaGenerator::default().into_root_schema_for::<liannu::memcached::MemcachedPayload>();
+    committed("memcached-analysis", &schema);
+}
+
+#[test]
+fn model_input_schemas_match_types() {
+    let mongo = SchemaGenerator::default().into_root_schema_for::<liannu::mongo::MongoInput>();
+    committed("mongodb-input", &mongo);
+    let es = SchemaGenerator::default().into_root_schema_for::<liannu::es::EsInput>();
+    committed("elasticsearch-input", &es);
+    let redis = SchemaGenerator::default().into_root_schema_for::<liannu::redis::RedisInput>();
+    committed("redis-input", &redis);
+    let milvus = SchemaGenerator::default().into_root_schema_for::<liannu::milvus::MilvusInput>();
+    committed("milvus-input", &milvus);
+    let memcached =
+        SchemaGenerator::default().into_root_schema_for::<liannu::memcached::MemcachedInput>();
+    committed("memcached-input", &memcached);
+}
+
+#[test]
+fn model_contract_version_schemas_use_fixed_values() {
+    for (name, version) in [
+        ("model-envelope", "model-envelope/1"),
+        ("mongodb-analysis", "mongodb-analysis/1"),
+        ("elasticsearch-analysis", "elasticsearch-analysis/1"),
+        ("redis-analysis", "redis-analysis/1"),
+        ("milvus-analysis", "milvus-analysis/1"),
+        ("memcached-analysis", "memcached-analysis/1"),
+    ] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../contracts")
+            .join(format!("{name}.schema.json"));
+        let text = std::fs::read_to_string(path).expect("model contract schema");
+        let schema: serde_json::Value = serde_json::from_str(&text).expect("valid schema");
+        assert_eq!(
+            schema["properties"]["contract_version"]["const"], version,
+            "{name} contract version must be fixed"
+        );
+    }
+}
+
+#[test]
+fn model_envelope_schema_has_no_floats() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts");
+    let text = std::fs::read_to_string(dir.join("model-envelope.schema.json")).expect("schema");
+    assert!(
+        !text.contains("\"number\""),
+        "model-envelope 契约里不允许浮点数类型"
+    );
+    let schema: serde_json::Value = serde_json::from_str(&text).expect("valid schema JSON");
+    assert_eq!(schema["additionalProperties"], false);
+    assert_eq!(schema["properties"]["product"]["pattern"], "[^\\s]");
+    assert_eq!(
+        schema["properties"]["declared_version"]["pattern"],
+        "[^\\s]"
+    );
+    assert_eq!(
+        schema["properties"]["payload"]["$ref"],
+        "#/$defs/IntegerJsonValue"
+    );
+    assert_eq!(
+        schema["$defs"]["IntegerJsonValue"]["oneOf"][2]["type"],
+        "integer"
+    );
+    assert_eq!(
+        schema["$defs"]["IntegerJsonValue"]["oneOf"][4]["items"]["$ref"],
+        "#/$defs/IntegerJsonValue"
+    );
 }
 
 #[test]

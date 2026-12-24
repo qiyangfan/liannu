@@ -1,0 +1,29 @@
+{"declared_version":"1.6.47","id":"flush_all_bare_blocked","product":"Memcached","raw":"[\"flush_all\"]"}
+{"declared_version":"1.6.47","id":"flush_all_delay_blocked","product":"Memcached","raw":"[\"flush_all\",\"120\"]"}
+{"declared_version":"1.6.47","id":"flush_all_noreply_blocked","product":"Memcached","raw":"[\"flush_all\",\"noreply\"]"}
+{"declared_version":"1.6.47","id":"flush_all_delay_noreply_blocked","product":"Memcached","raw":"[\"flush_all\",\"120\",\"noreply\"]"}
+{"declared_version":"1.6.47","id":"delete_single_key_pass","product":"Memcached","raw":"[\"delete\",\"session:42\"]"}
+{"declared_version":"1.6.47","id":"meta_delete_single_key_pass","product":"Memcached","raw":"[\"md\",\"session:42\",\"I\"]"}
+{"declared_version":"1.6.47","id":"shutdown_admin_blocked","product":"Memcached","raw":"[\"shutdown\"]"}
+{"declared_version":"1.6.47","id":"cache_memlimit_admin_blocked","product":"Memcached","raw":"[\"cache_memlimit\",\"64\"]"}
+{"declared_version":"1.6.47","id":"watch_admin_blocked","product":"Memcached","raw":"[\"watch\",\"fetchers\"]"}
+{"declared_version":"1.6.47","id":"storage_data_command_pass","product":"Memcached","raw":"[\"set\",\"user:1\",\"0\",\"3600\",\"5\"]"}
+{"declared_version":"1.6.47","id":"stats_cachedump_keyspace_blocked","product":"Memcached","raw":"[\"stats\",\"cachedump\",\"1\",\"100\"]"}
+{"declared_version":"1.6.47","id":"lru_crawler_metadump_keyspace_blocked","product":"Memcached","raw":"[\"lru_crawler\",\"metadump\",\"all\"]"}
+{"declared_version":"1.6.47","id":"lru_crawler_mgdump_keyspace_blocked","product":"Memcached","raw":"[\"lru_crawler\",\"mgdump\",\"hash\"]"}
+{"declared_version":"1.6.47","id":"stats_without_subshape_pass","product":"Memcached","raw":"[\"stats\"]"}
+{"declared_version":"1.6.47","id":"uppercase_command_unknown","product":"Memcached","raw":"[\"GET\",\"user:1\"]"}
+{"declared_version":"1.6.47","id":"unknown_stats_subshape","product":"Memcached","raw":"[\"stats\",\"sizes\"]"}
+{"declared_version":"1.6.47","id":"unknown_command","product":"Memcached","raw":"[\"new_command\",\"key\"]"}
+{"declared_version":"1.6.47","id":"get_multikey_count","product":"Memcached","raw":"[\"get\",\"k1\",\"k2\",\"k3\"]"}
+{"declared_version":"1.6.47","id":"gat_multikey_count","product":"Memcached","raw":"[\"gat\",\"60\",\"k1\",\"k2\"]"}
+{"declared_version":"1.6.47","id":"meta_noop_pass","product":"Memcached","raw":"[\"mn\"]"}
+{"declared_version":"1.6.47","id":"meta_get_single_key_pass","product":"Memcached","raw":"[\"mg\",\"k1\",\"v\"]"}
+{"declared_version":"1.6.47","id":"meta_set_declared_length_pass","product":"Memcached","raw":"[\"ms\",\"k1\",\"0\",\"T60\"]"}
+{"declared_version":"1.6.47","id":"inline_form_error","product":"Memcached","raw":"\"get user:1\""}
+{"declared_version":"1.6.47","id":"object_form_error","product":"Memcached","raw":"{\"command\":\"get\"}"}
+{"declared_version":"1.6.47","id":"arity_mismatch_error","product":"Memcached","raw":"[\"set\",\"k\"]"}
+{"declared_version":"1.6.47","id":"key_whitespace_error","product":"Memcached","raw":"[\"get\",\"key with spaces\"]"}
+{"declared_version":"1.6.47","id":"numeric_shape_error","product":"Memcached","raw":"[\"set\",\"k\",\"zero\",\"0\",\"0\"]"}
+{"declared_version":"1.6.47","id":"key_length_error","product":"Memcached","raw":"[\"get\",\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\"]"}
+{"declared_version":"1.6.30","id":"get_same_analysis_other_declared_version","product":"Memcached","raw":"[\"get\",\"k1\",\"k2\",\"k3\"]"}

@@ -5,7 +5,8 @@
 // 在此显式豁免（工作区级的 clippy 禁用清单对所有 crate 生效）。
 #![allow(clippy::disallowed_methods)]
 
-use std::io::Write;
+use std::borrow::Cow;
+use std::io::{Read, Write};
 
 pub mod mcp;
 
@@ -13,7 +14,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use liannu::{Dialect, Engine, EngineOptions, Guarded, Policy, PolicyDoc, RowFilter, Verdict};
 use serde::Deserialize;
 
-/// 命令行参数（clap 派生；库函数 `run` 消费它）。
+/// 完整命令行参数结构，供二进制、Python 门面与库调用共用。
 #[derive(Debug, Parser)]
 #[command(
     name = "liannu",
@@ -32,6 +33,7 @@ pub const VERSION_LINE: &str = concat!(
     "\ncontract 2.0.0\nc_abi 2"
 );
 
+/// 完整命令集合，由 `Cli` 解析并由 `run` 执行。
 #[derive(Debug, Clone, Subcommand)]
 pub enum Command {
     /// 判定一条 SQL：放行（0）、拦截或错误（1）、用法或输入错误（2）。
@@ -54,6 +56,27 @@ pub enum Command {
         #[arg(long)]
         max_length: Option<usize>,
     },
+    /// SQL 审核：问题项达到失败线时退出 1，输入或用法错误退出 2。
+    Lint {
+        /// SQL 文件（可多次给定）；省略时从标准输入读取。
+        #[arg(value_name = "PATH")]
+        files: Vec<String>,
+        /// 方言；可省略并从输入首行的 liannu:dialect 声明读取。
+        #[arg(long, value_enum)]
+        dialect: Option<DialectArg>,
+        /// 触发失败的最低级别（默认 warning）。
+        #[arg(long, value_enum, default_value = "warning")]
+        fail_on: LintFailLevel,
+        /// 启用迁移文件审核包。
+        #[arg(long, value_enum)]
+        profile: Option<LintProfileArg>,
+        /// 目录 JSON 文件。
+        #[arg(long)]
+        catalog: Option<String>,
+        /// 输出规范 JSON 报告。
+        #[arg(long)]
+        json: bool,
+    },
     /// 带行级过滤放行：可执行（0，输出产物 SQL 与参数名）、拒绝（1）、用法错误（2）。
     Guard {
         /// SQL 文本；省略时从标准输入读取。
@@ -71,6 +94,12 @@ pub enum Command {
         /// 目录 JSON 文件（列级权限需要：策略含列级规则而未给目录即拒绝）。
         #[arg(long)]
         catalog: Option<String>,
+        /// 主体属性 name=value（可重复；value 先按 JSON 解析）。
+        #[arg(long)]
+        principal: Vec<String>,
+        /// 主体属性 JSON 文件，与 --principal 互斥。
+        #[arg(long)]
+        principal_file: Option<String>,
         /// 输出格式（JSON 为规范序列化）。
         #[arg(long, value_enum, default_value_t = FormatArg::Json)]
         format: FormatArg,
@@ -141,6 +170,9 @@ pub enum Command {
         #[arg(long, value_enum)]
         dialect: DialectArg,
         sql: Option<String>,
+        /// 目录 JSON 文件（可选）。
+        #[arg(long)]
+        catalog: Option<String>,
         #[arg(long, value_enum, default_value_t = ExplainFormatArg::Json)]
         format: ExplainFormatArg,
     },
@@ -206,9 +238,15 @@ pub enum Command {
         /// 只检查是否需要格式化（需要时退出 1）。
         #[arg(long)]
         check: bool,
-        /// 输出形态（默认人读；json 为规范形态）。
+        /// 输出形态（默认人读；json 为逐语句规范形态）。
         #[arg(long)]
         json: bool,
+        /// 格式化范围起点（UTF-8 字节偏移，含）。
+        #[arg(long, requires = "range_end")]
+        range_start: Option<usize>,
+        /// 格式化范围终点（UTF-8 字节偏移，排他）。
+        #[arg(long, requires = "range_start")]
+        range_end: Option<usize>,
     },
     /// 从建表语句生成目录（003 任务 2.6）；解析不了的语句如实报出。
     Catalog {
@@ -241,7 +279,7 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// MCP 服务（016）：11 个只检查不执行的工具；stdio 默认，--http 显式才对外。
+    /// MCP 服务（016）：17 个只检查不执行的工具；stdio 默认，--http 显式才对外。
     Mcp {
         /// Streamable HTTP 绑定地址（缺省只跑 stdio；对外必须显式给出）。
         #[arg(long)]
@@ -268,6 +306,147 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = FormatArg::Json)]
         format: FormatArg,
     },
+    /// MongoDB 请求静态分析（032）：解析 wire 命令文档（Extended JSON v2）并
+    /// 输出 model-envelope/1 外壳报告。不连接数据库。退出码：PASS 0 /
+    /// BLOCKED 或 ERROR 1 / 用法错误 2。
+    Mongo {
+        /// 命令文档 JSON 文件；省略时从标准输入读取。
+        #[arg(long)]
+        file: Option<String>,
+        /// 产品声明（外壳来源身份；必填）。
+        #[arg(long)]
+        product: String,
+        /// 版本声明（外壳来源身份；必填）。
+        #[arg(long)]
+        declared_version: String,
+        /// 输入字节上限（默认 64 KiB）。
+        #[arg(long)]
+        max_input_bytes: Option<usize>,
+    },
+    /// Elasticsearch 查询静态分析（033）：解析 `_search` 请求体（字段面冻结
+    /// 9.6）并输出 model-envelope/1 外壳报告。索引目标清单是纯 inventory
+    /// （调用方从 URL 填入）。退出码同上。
+    Es {
+        /// 请求体 JSON 文件；省略时从标准输入读取。
+        #[arg(long)]
+        file: Option<String>,
+        /// 产品声明（外壳来源身份；必填）。
+        #[arg(long)]
+        product: String,
+        /// 版本声明（外壳来源身份；必填）。
+        #[arg(long)]
+        declared_version: String,
+        /// 索引目标清单（inventory；可多次给定）。
+        #[arg(long)]
+        target: Vec<String>,
+        /// 输入字节上限（默认 64 KiB）。
+        #[arg(long)]
+        max_input_bytes: Option<usize>,
+    },
+    /// Redis 命令静态分析（034）：命令名 + 参数数组（RESP 数组文本形式），
+    /// 输出 model-envelope/1 外壳报告。退出码同上。
+    Redis {
+        /// 命令数组 JSON 文件；省略时从标准输入读取。
+        #[arg(long)]
+        file: Option<String>,
+        /// 产品声明（外壳来源身份；必填）。
+        #[arg(long)]
+        product: String,
+        /// 版本声明（外壳来源身份；必填）。
+        #[arg(long)]
+        declared_version: String,
+        /// 输入字节上限（默认 64 KiB）。
+        #[arg(long)]
+        max_input_bytes: Option<usize>,
+    },
+    /// Milvus 向量检索静态分析（035）：RESTful v2 请求体（camelCase 字段面，
+    /// 冻结 3.0）按端点分派，输出 model-envelope/1 外壳报告。退出码同上。
+    Milvus {
+        /// 端点身份（search/query/hybrid_search/get/insert/upsert/delete/
+        /// collections/*、index/*）。
+        #[arg(long)]
+        endpoint: String,
+        /// 请求体 JSON 文件；省略时从标准输入读取。
+        #[arg(long)]
+        file: Option<String>,
+        /// 产品声明（外壳来源身份；必填）。
+        #[arg(long)]
+        product: String,
+        /// 版本声明（外壳来源身份；必填）。
+        #[arg(long)]
+        declared_version: String,
+        /// 输入字节上限（默认 64 KiB）。
+        #[arg(long)]
+        max_input_bytes: Option<usize>,
+    },
+    /// Memcached 命令静态分析（043）：文本与 meta 协议命令数组，输出 model-envelope/1。
+    Memcached {
+        /// 命令数组 JSON 文件；省略时从标准输入读取。
+        #[arg(long)]
+        file: Option<String>,
+        /// 产品声明（外壳来源身份；必填）。
+        #[arg(long)]
+        product: String,
+        /// 版本声明（外壳来源身份；必填）。
+        #[arg(long)]
+        declared_version: String,
+        /// 输入字节上限（默认 64 KiB）。
+        #[arg(long)]
+        max_input_bytes: Option<usize>,
+    },
+}
+
+impl Cli {
+    /// 当前命令是否可能从标准输入取得业务输入。
+    pub fn needs_stdin(&self) -> bool {
+        match &self.command {
+            Command::Check { sql, .. } | Command::Guard { sql, .. } => sql.is_none(),
+            Command::Lint { files, .. } => files.is_empty(),
+            Command::Analyze { sql, .. }
+            | Command::Lineage { sql, .. }
+            | Command::Interpret { sql, .. } => sql.is_none(),
+            Command::Format { sql_file, .. } | Command::Catalog { sql_file, .. } => {
+                sql_file.is_none()
+            }
+            Command::Workload { file, .. }
+            | Command::Mongo { file, .. }
+            | Command::Es { file, .. }
+            | Command::Redis { file, .. }
+            | Command::Milvus { file, .. }
+            | Command::Memcached { file, .. } => file.is_none(),
+            _ => false,
+        }
+    }
+
+    /// 标准输入读取上限；`None` 表示该命令的输入契约没有此字节上限。
+    pub fn stdin_limit(&self) -> Option<usize> {
+        match &self.command {
+            Command::Check { max_length, .. } | Command::Guard { max_length, .. } => {
+                Some(max_length.unwrap_or(liannu::EngineOptions::DEFAULT_MAX_LENGTH))
+            }
+            Command::Analyze { .. }
+            | Command::Lineage { .. }
+            | Command::Interpret { .. }
+            | Command::Format { .. }
+            | Command::Lint { .. } => Some(liannu::EngineOptions::DEFAULT_MAX_LENGTH),
+            Command::Mongo {
+                max_input_bytes, ..
+            } => Some((*max_input_bytes).unwrap_or(liannu::mongo::DEFAULT_MAX_INPUT_BYTES)),
+            Command::Es {
+                max_input_bytes, ..
+            } => Some((*max_input_bytes).unwrap_or(liannu::es::DEFAULT_MAX_INPUT_BYTES)),
+            Command::Redis {
+                max_input_bytes, ..
+            } => Some((*max_input_bytes).unwrap_or(liannu::redis::DEFAULT_MAX_INPUT_BYTES)),
+            Command::Milvus {
+                max_input_bytes, ..
+            } => Some((*max_input_bytes).unwrap_or(liannu::milvus::DEFAULT_MAX_INPUT_BYTES)),
+            Command::Memcached {
+                max_input_bytes, ..
+            } => Some((*max_input_bytes).unwrap_or(liannu::memcached::DEFAULT_MAX_INPUT_BYTES)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -357,6 +536,18 @@ impl CategoryArg {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum LintFailLevel {
+    Error,
+    Warning,
+    Hint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum LintProfileArg {
+    Migration,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum FormatArg {
     Json,
     Text,
@@ -388,7 +579,11 @@ pub struct CliInput {
 
 /// 库函数入口：输出写到给定句柄，返回退出码（0 放行/可执行，1 拒绝，2 用法或输入错误）。
 pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    match &input.command {
+    run_parsed(&input.command, &input.stdin, out, err)
+}
+
+fn run_parsed(command: &Command, stdin: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    match command {
         Command::Check {
             sql,
             dialect,
@@ -398,12 +593,30 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             max_length,
         } => run_check(
             sql.as_deref().map(str::to_string),
-            &input.stdin,
+            stdin,
             dialect.to_dialect(),
             policy_file.clone(),
             *format == FormatArg::Json,
             *max_depth,
             *max_length,
+            out,
+            err,
+        ),
+        Command::Lint {
+            files,
+            dialect,
+            fail_on,
+            profile,
+            catalog,
+            json,
+        } => run_lint(
+            files,
+            *dialect,
+            *fail_on,
+            *profile == Some(LintProfileArg::Migration),
+            catalog.as_deref(),
+            *json,
+            stdin,
             out,
             err,
         ),
@@ -413,16 +626,20 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             filter,
             policy_file,
             catalog,
+            principal,
+            principal_file,
             format,
             max_depth,
             max_length,
         } => run_guard(
             sql.as_deref().map(str::to_string),
-            &input.stdin,
+            stdin,
             dialect.to_dialect(),
             filter.as_deref(),
             policy_file.clone(),
             catalog.clone(),
+            principal,
+            principal_file.as_deref(),
             *format == FormatArg::Json,
             *max_depth,
             *max_length,
@@ -453,7 +670,7 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         } => run_analyze(
             dialect.to_dialect(),
             sql.as_deref().map(str::to_string),
-            &input.stdin,
+            stdin,
             policy_file.clone(),
             catalog.clone(),
             *format,
@@ -463,11 +680,13 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Command::Lineage {
             dialect,
             sql,
+            catalog,
             format,
         } => run_lineage(
             dialect.to_dialect(),
             sql.as_deref().map(str::to_string),
-            &input.stdin,
+            catalog.as_deref(),
+            stdin,
             *format,
             out,
             err,
@@ -481,7 +700,7 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         } => run_interpret(
             dialect.to_dialect(),
             sql.as_deref().map(str::to_string),
-            &input.stdin,
+            stdin,
             policy_file.clone(),
             catalog.clone(),
             *format,
@@ -511,8 +730,82 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         ),
         Command::Config { config, show } => run_config(config.clone(), *show, out, err),
         Command::Workload { file, collect } => {
-            run_workload(file.as_deref(), *collect, &input.stdin, out, err)
+            run_workload(file.as_deref(), *collect, stdin, out, err)
         }
+        Command::Mongo {
+            file,
+            product,
+            declared_version,
+            max_input_bytes,
+        } => run_mongo(
+            file.as_deref(),
+            product,
+            declared_version,
+            *max_input_bytes,
+            stdin,
+            out,
+            err,
+        ),
+        Command::Es {
+            file,
+            product,
+            declared_version,
+            target,
+            max_input_bytes,
+        } => run_es(
+            file.as_deref(),
+            product,
+            declared_version,
+            target.clone(),
+            *max_input_bytes,
+            stdin,
+            out,
+            err,
+        ),
+        Command::Redis {
+            file,
+            product,
+            declared_version,
+            max_input_bytes,
+        } => run_redis(
+            file.as_deref(),
+            product,
+            declared_version,
+            *max_input_bytes,
+            stdin,
+            out,
+            err,
+        ),
+        Command::Milvus {
+            endpoint,
+            file,
+            product,
+            declared_version,
+            max_input_bytes,
+        } => run_milvus(
+            endpoint,
+            file.as_deref(),
+            product,
+            declared_version,
+            *max_input_bytes,
+            stdin,
+            out,
+            err,
+        ),
+        Command::Memcached {
+            file,
+            product,
+            declared_version,
+            max_input_bytes,
+        } => run_memcached(
+            file.as_deref(),
+            product,
+            declared_version,
+            *max_input_bytes,
+            stdin,
+            out,
+            err,
+        ),
         Command::Fix {
             dialect,
             file,
@@ -540,23 +833,23 @@ pub fn run(input: &CliInput, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             write,
             check,
             json,
+            range_start,
+            range_end,
         } => run_format(
             dialect.to_dialect(),
             sql_file.clone(),
-            &input.stdin,
+            stdin,
             *write,
             *check,
             *json,
+            *range_start,
+            *range_end,
             out,
             err,
         ),
-        Command::Catalog { dialect, sql_file } => run_catalog_build(
-            dialect.to_dialect(),
-            sql_file.clone(),
-            &input.stdin,
-            out,
-            err,
-        ),
+        Command::Catalog { dialect, sql_file } => {
+            run_catalog_build(dialect.to_dialect(), sql_file.clone(), stdin, out, err)
+        }
         Command::Functions {
             dialect,
             category,
@@ -600,7 +893,7 @@ fn load_policy_file(
                 let _ = writeln!(err, "error: cannot read policy file \"{path}\": {e}");
                 2
             })?;
-            let doc: PolicyDoc = serde_json::from_str(&text).map_err(|e| {
+            let doc: PolicyDoc = PolicyDoc::from_json(&text).map_err(|e| {
                 let _ = writeln!(err, "error: policy file is not valid JSON: {e}");
                 2
             })?;
@@ -812,6 +1105,273 @@ fn run_workload(
     }
 }
 
+fn read_bounded_bytes<R: Read>(reader: R, max_input_bytes: usize) -> std::io::Result<String> {
+    let mut bytes = Vec::new();
+    reader
+        .take(max_input_bytes.saturating_add(1) as u64)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > max_input_bytes {
+        return Ok(String::from_utf8_lossy(&bytes).into_owned());
+    }
+    String::from_utf8(bytes)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
+// 有界读取需要 File 的 take；File 类型不在 crate 级豁免清单（disallowed_methods）
+// 内，按入口 crate 的同一豁免理由在此单点放开。
+#[allow(clippy::disallowed_types)]
+fn read_bounded_file(path: &str, max_input_bytes: usize) -> std::io::Result<String> {
+    read_bounded_bytes(std::fs::File::open(path)?, max_input_bytes)
+}
+
+/// `liannu mongo`（032）：读命令文档 → 分析 → 外壳规范 JSON；退出码按结论。
+fn run_mongo(
+    file: Option<&str>,
+    product: &str,
+    declared_version: &str,
+    max_input_bytes: Option<usize>,
+    stdin: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let max_input_bytes = max_input_bytes.unwrap_or(liannu::mongo::DEFAULT_MAX_INPUT_BYTES);
+    let raw = match file {
+        Some(path) => match read_bounded_file(path, max_input_bytes) {
+            Ok(s) => Cow::Owned(s),
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read {path}: {e}");
+                return 2;
+            }
+        },
+        _ => Cow::Borrowed(stdin),
+    };
+    if raw.trim().is_empty() {
+        let _ = writeln!(err, "error: no request document (pass --file or stdin)");
+        return 2;
+    }
+    let options = liannu::mongo::MongoOptions { max_input_bytes };
+    let input = match liannu::mongo::parse_input(
+        &raw,
+        liannu::mongo::MongoDeclaration {
+            product: product.to_string(),
+            declared_version: declared_version.to_string(),
+        },
+        &options,
+    ) {
+        Ok(i) => i,
+        Err(e) => {
+            // 来源声明缺失是调用方用法错误（对齐「方言未登记」语义），退出码 2。
+            let _ = writeln!(err, "error: {e}");
+            return 2;
+        }
+    };
+    let report = liannu::mongo::analyze(&input);
+    let _ = writeln!(out, "{}", report.to_canonical_json());
+    match report.verdict() {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+/// `liannu es`（033）：读 search body → 分析 → 外壳规范 JSON；退出码按结论。
+#[allow(clippy::too_many_arguments)]
+fn run_es(
+    file: Option<&str>,
+    product: &str,
+    declared_version: &str,
+    targets: Vec<String>,
+    max_input_bytes: Option<usize>,
+    stdin: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let max_input_bytes = max_input_bytes.unwrap_or(liannu::es::DEFAULT_MAX_INPUT_BYTES);
+    let raw = match file {
+        Some(path) => match read_bounded_file(path, max_input_bytes) {
+            Ok(s) => Cow::Owned(s),
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read {path}: {e}");
+                return 2;
+            }
+        },
+        _ => Cow::Borrowed(stdin),
+    };
+    if raw.trim().is_empty() {
+        let _ = writeln!(err, "error: no search body (pass --file or stdin)");
+        return 2;
+    }
+    let options = liannu::es::EsOptions { max_input_bytes };
+    let input = match liannu::es::parse_input(
+        &raw,
+        liannu::es::EsDeclaration {
+            product: product.to_string(),
+            declared_version: declared_version.to_string(),
+        },
+        targets,
+        &options,
+    ) {
+        Ok(i) => i,
+        Err(e) => {
+            let _ = writeln!(err, "error: {e}");
+            return 2;
+        }
+    };
+    let report = liannu::es::analyze(&input);
+    let _ = writeln!(out, "{}", report.to_canonical_json());
+    match report.verdict() {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+/// `liannu redis`（034）：读命令数组 → 分析 → 外壳规范 JSON；退出码按结论。
+#[allow(clippy::too_many_arguments)]
+fn run_redis(
+    file: Option<&str>,
+    product: &str,
+    declared_version: &str,
+    max_input_bytes: Option<usize>,
+    stdin: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let max_input_bytes = max_input_bytes.unwrap_or(liannu::redis::DEFAULT_MAX_INPUT_BYTES);
+    let raw = match file {
+        Some(path) => match read_bounded_file(path, max_input_bytes) {
+            Ok(s) => Cow::Owned(s),
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read {path}: {e}");
+                return 2;
+            }
+        },
+        _ => Cow::Borrowed(stdin),
+    };
+    if raw.trim().is_empty() {
+        let _ = writeln!(err, "error: no command array (pass --file or stdin)");
+        return 2;
+    }
+    let options = liannu::redis::RedisOptions { max_input_bytes };
+    let input = match liannu::redis::parse_input(
+        &raw,
+        liannu::redis::RedisDeclaration {
+            product: product.to_string(),
+            declared_version: declared_version.to_string(),
+        },
+        &options,
+    ) {
+        Ok(i) => i,
+        Err(e) => {
+            let _ = writeln!(err, "error: {e}");
+            return 2;
+        }
+    };
+    let report = liannu::redis::analyze(&input);
+    let _ = writeln!(out, "{}", report.to_canonical_json());
+    match report.verdict() {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+/// `liannu milvus`（035）：读请求体 → 按端点分析 → 外壳规范 JSON。
+#[allow(clippy::too_many_arguments)]
+fn run_milvus(
+    endpoint: &str,
+    file: Option<&str>,
+    product: &str,
+    declared_version: &str,
+    max_input_bytes: Option<usize>,
+    stdin: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let max_input_bytes = max_input_bytes.unwrap_or(liannu::milvus::DEFAULT_MAX_INPUT_BYTES);
+    let raw = match file {
+        Some(path) => match read_bounded_file(path, max_input_bytes) {
+            Ok(s) => Cow::Owned(s),
+            Err(e) => {
+                let _ = writeln!(err, "error: cannot read {path}: {e}");
+                return 2;
+            }
+        },
+        _ => Cow::Borrowed(stdin),
+    };
+    if raw.trim().is_empty() {
+        let _ = writeln!(err, "error: no request body (pass --file or stdin)");
+        return 2;
+    }
+    let options = liannu::milvus::MilvusOptions { max_input_bytes };
+    let input = match liannu::milvus::parse_input(
+        endpoint,
+        &raw,
+        liannu::milvus::MilvusDeclaration {
+            product: product.to_string(),
+            declared_version: declared_version.to_string(),
+        },
+        &options,
+    ) {
+        Ok(i) => i,
+        Err(e) => {
+            let _ = writeln!(err, "error: {e}");
+            return 2;
+        }
+    };
+    let report = liannu::milvus::analyze(&input);
+    let _ = writeln!(out, "{}", report.to_canonical_json());
+    match report.verdict() {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
+/// `liannu memcached`（043）：读命令数组 → 分析 → 外壳规范 JSON。
+#[allow(clippy::too_many_arguments)]
+fn run_memcached(
+    file: Option<&str>,
+    product: &str,
+    declared_version: &str,
+    max_input_bytes: Option<usize>,
+    stdin: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let max_input_bytes = max_input_bytes.unwrap_or(liannu::memcached::DEFAULT_MAX_INPUT_BYTES);
+    let raw = match file {
+        Some(path) => match read_bounded_file(path, max_input_bytes) {
+            Ok(text) => Cow::Owned(text),
+            Err(error) => {
+                let _ = writeln!(err, "error: cannot read {path}: {error}");
+                return 2;
+            }
+        },
+        None => Cow::Borrowed(stdin),
+    };
+    if raw.trim().is_empty() {
+        let _ = writeln!(err, "error: no command array (pass --file or stdin)");
+        return 2;
+    }
+    let input = match liannu::memcached::parse_input(
+        &raw,
+        liannu::memcached::MemcachedDeclaration {
+            product: product.to_string(),
+            declared_version: declared_version.to_string(),
+        },
+        &liannu::memcached::MemcachedOptions { max_input_bytes },
+    ) {
+        Ok(input) => input,
+        Err(error) => {
+            let _ = writeln!(err, "error: {error}");
+            return 2;
+        }
+    };
+    let report = liannu::memcached::analyze(&input);
+    let _ = writeln!(out, "{}", report.to_canonical_json());
+    match report.verdict() {
+        liannu::Verdict::Pass => 0,
+        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_fix(
     dialect: Dialect,
@@ -896,6 +1456,154 @@ fn run_fix(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn run_lint(
+    files: &[String],
+    explicit_dialect: Option<DialectArg>,
+    fail_on: LintFailLevel,
+    migration_profile: bool,
+    catalog_path: Option<&str>,
+    json: bool,
+    stdin: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let mut inputs = Vec::new();
+    let mut usage_error = false;
+    if files.is_empty() {
+        if stdin.is_empty() {
+            let _ = writeln!(err, "error: no SQL input (pass files or use stdin)");
+            return 2;
+        }
+        inputs.push((String::new(), stdin.to_string()));
+    } else {
+        let mut paths = files.to_vec();
+        paths.sort();
+        // 语句输入吃引擎 max_length 门（catalog build 的 DDL 摄入不走该门，不在此限）：
+        // 有界读取只把注定被拒的超限输入拦在读取层，对外输出逐字节不变。
+        let sql_limit = liannu::EngineOptions::DEFAULT_MAX_LENGTH;
+        for path in paths {
+            match read_bounded_file(&path, sql_limit) {
+                Ok(sql) => inputs.push((path, sql)),
+                Err(error) => {
+                    let _ = writeln!(err, "error: cannot read SQL file \"{path}\": {error}");
+                    usage_error = true;
+                }
+            }
+        }
+    }
+
+    let mut failed = false;
+    for (path, sql) in inputs {
+        let declared = sql
+            .lines()
+            .next()
+            .and_then(|line| line.trim().strip_prefix("-- liannu:dialect="))
+            .map(str::trim)
+            .filter(|name| !name.is_empty());
+        let declared_dialect = declared.and_then(Dialect::from_name);
+        let selected = match (explicit_dialect, declared, declared_dialect) {
+            (_, Some(name), None) => {
+                let _ = writeln!(
+                    err,
+                    "error: unknown dialect in input declaration \"{name}\""
+                );
+                usage_error = true;
+                continue;
+            }
+            (Some(cli), Some(_), Some(header)) if cli.to_dialect() != header => {
+                let _ = writeln!(
+                    err,
+                    "error: --dialect conflicts with input dialect declaration"
+                );
+                usage_error = true;
+                continue;
+            }
+            (Some(cli), _, _) => Some(cli.to_dialect()),
+            (None, Some(_), Some(header)) => Some(header),
+            (None, None, _) => None,
+        };
+        let Some(dialect) = selected else {
+            let _ = writeln!(err, "error: pass --dialect or declare it on the first line");
+            usage_error = true;
+            continue;
+        };
+        let engine = match build_engine(dialect, None, None, err) {
+            Ok(engine) => engine,
+            Err(_) => {
+                failed = true;
+                continue;
+            }
+        };
+        let policy = match Policy::new(PolicyDoc::default(), dialect) {
+            Ok(policy) => policy,
+            Err(error) => {
+                let _ = writeln!(err, "error: {}", error.message);
+                failed = true;
+                continue;
+            }
+        };
+        let catalog = match catalog_path {
+            Some(path) => match load_catalog(&Some(path.to_string()), err) {
+                Ok(catalog) => catalog,
+                Err(()) => {
+                    usage_error = true;
+                    continue;
+                }
+            },
+            None => None,
+        };
+        let options = liannu::advisory::AdvisoryOptions {
+            migration_profile,
+            ..Default::default()
+        };
+        let analysis = engine.analyze_lint_with_options(&sql, &policy, catalog.as_ref(), &options);
+        if json {
+            let _ = writeln!(out, "{}", analysis.to_canonical_json());
+        } else {
+            if !path.is_empty() {
+                let _ = writeln!(out, "{path}:");
+            }
+            let _ = write!(out, "{}", format_text(&analysis.report));
+            for advisory in &analysis.advisory.advisories {
+                let _ = writeln!(
+                    out,
+                    "- [{}] {} (statement {}) {}",
+                    match advisory.level {
+                        liannu::advisory::AdvisoryLevel::Error => "error",
+                        liannu::advisory::AdvisoryLevel::Warning => "warning",
+                        liannu::advisory::AdvisoryLevel::Hint => "hint",
+                    },
+                    advisory.rule,
+                    advisory.statement,
+                    advisory.message
+                );
+            }
+        }
+        let level_fails = |level| match fail_on {
+            LintFailLevel::Error => level == liannu::advisory::AdvisoryLevel::Error,
+            LintFailLevel::Warning => matches!(
+                level,
+                liannu::advisory::AdvisoryLevel::Error | liannu::advisory::AdvisoryLevel::Warning
+            ),
+            LintFailLevel::Hint => true,
+        };
+        failed |= analysis.report.verdict == Verdict::Error
+            || analysis
+                .advisory
+                .advisories
+                .iter()
+                .any(|advisory| level_fails(advisory.level));
+    }
+    if usage_error {
+        2
+    } else if failed {
+        1
+    } else {
+        0
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_check(
     sql_arg: Option<String>,
     stdin: &str,
@@ -932,6 +1640,49 @@ fn run_check(
     }
 }
 
+fn load_principal(
+    entries: &[String],
+    principal_file: Option<&str>,
+    err: &mut dyn Write,
+) -> Result<liannu::SubjectBindings, i32> {
+    if principal_file.is_some() && !entries.is_empty() {
+        let _ = writeln!(
+            err,
+            "error: --principal and --principal-file are mutually exclusive"
+        );
+        return Err(2);
+    }
+    if let Some(path) = principal_file {
+        let text = std::fs::read_to_string(path).map_err(|error| {
+            let _ = writeln!(err, "error: cannot read principal file \"{path}\": {error}");
+            2
+        })?;
+        return liannu::SubjectBindings::from_json(&text).map_err(|error| {
+            let _ = writeln!(err, "error: {error}");
+            2
+        });
+    }
+    let mut values = serde_json::Map::new();
+    for entry in entries {
+        let Some((name, raw)) = entry.split_once('=') else {
+            let _ = writeln!(err, "error: principal must use name=value syntax");
+            return Err(2);
+        };
+        if name.trim().is_empty() {
+            let _ = writeln!(err, "error: principal name must not be empty");
+            return Err(2);
+        }
+        let value = serde_json::from_str(raw)
+            .unwrap_or_else(|_| serde_json::Value::String(raw.to_string()));
+        values.insert(name.to_string(), value);
+    }
+    let text = serde_json::Value::Object(values).to_string();
+    liannu::SubjectBindings::from_json(&text).map_err(|error| {
+        let _ = writeln!(err, "error: {error}");
+        2
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_guard(
     sql_arg: Option<String>,
@@ -940,6 +1691,8 @@ fn run_guard(
     filter: Option<&str>,
     policy_file: Option<String>,
     catalog_path: Option<String>,
+    principal: &[String],
+    principal_file: Option<&str>,
     json: bool,
     max_depth: Option<u32>,
     max_length: Option<usize>,
@@ -952,6 +1705,10 @@ fn run_guard(
     };
     let policy = match load_policy_file(&policy_file, dialect, err) {
         Ok(p) => p,
+        Err(code) => return code,
+    };
+    let bindings = match load_principal(principal, principal_file, err) {
+        Ok(bindings) => bindings,
         Err(code) => return code,
     };
     let row_filter = match filter {
@@ -979,7 +1736,7 @@ fn run_guard(
         engine.guard_with_principal(
             &sql,
             &policy,
-            &liannu::SubjectBindings::default(),
+            &bindings,
             row_filter.as_ref(),
             catalog.as_ref(),
         )
@@ -1075,7 +1832,7 @@ fn run_policy_validate(policy_file: &str, out: &mut dyn Write, err: &mut dyn Wri
             return 2;
         }
     };
-    let doc: PolicyDoc = match serde_json::from_str(&text) {
+    let doc: PolicyDoc = match PolicyDoc::from_json(&text) {
         Ok(d) => d,
         Err(e) => {
             let _ = writeln!(err, "error: policy file is not valid JSON: {e}");
@@ -1550,12 +2307,13 @@ fn run_analyze(
 fn run_lineage(
     dialect: Dialect,
     sql_arg: Option<String>,
+    catalog_path: Option<&str>,
     stdin: &str,
     format: ExplainFormatArg,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let analysis = match analysis_only(dialect, sql_arg, stdin, err) {
+    let analysis = match analysis_only(dialect, sql_arg, catalog_path, stdin, err) {
         Some(a) => a,
         None => return 2,
     };
@@ -1705,13 +2463,15 @@ fn run_explain_plan(
 fn analysis_only(
     dialect: Dialect,
     sql_arg: Option<String>,
+    catalog_path: Option<&str>,
     stdin: &str,
     err: &mut dyn Write,
 ) -> Option<liannu::Analysis> {
     let engine = build_engine(dialect, None, None, err).ok()?;
     let policy = load_policy_file(&None, dialect, err).ok()?;
     let sql = load_sql(sql_arg, stdin, err)?;
-    Some(engine.analyze(&sql, &policy, None))
+    let catalog = load_catalog(&catalog_path.map(str::to_string), err).ok()?;
+    Some(engine.analyze(&sql, &policy, catalog.as_ref()))
 }
 
 /// 从建表语句生成目录（003 任务 2.6）：解析 CREATE TABLE / ALTER TABLE 的列与主键。
@@ -1839,13 +2599,16 @@ fn run_format(
     write: bool,
     check: bool,
     json: bool,
+    range_start: Option<usize>,
+    range_end: Option<usize>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
     let sql_file_clone = sql_file.clone();
-    // 未给文件时用传入的标准输入（评审发现 E-P1-4）
+    // 未给文件时用传入的标准输入（评审发现 E-P1-4）；文件读取与引擎 max_length
+    // 门对齐有界化（超限输出逐字节不变）。
     let sql = match sql_file {
-        Some(path) => match std::fs::read_to_string(&path) {
+        Some(path) => match read_bounded_file(&path, liannu::EngineOptions::DEFAULT_MAX_LENGTH) {
             Ok(t) => t,
             Err(e) => {
                 let _ = writeln!(err, "error: cannot read SQL file \"{path}\": {e}");
@@ -1854,57 +2617,77 @@ fn run_format(
         },
         None => stdin.to_string(),
     };
+    if range_start.is_some() != range_end.is_some() {
+        let _ = writeln!(
+            err,
+            "error: --range-start and --range-end must be given together"
+        );
+        return 2;
+    }
     let options = liannu::FormatOptions::default();
-    match liannu::format_sql(&sql, dialect, &options) {
-        liannu::FormatOutcome::Formatted(text) => {
-            let changed = text.trim_end() != sql.trim_end();
-            if check {
-                if changed {
-                    let _ = writeln!(err, "file would be reformatted");
-                    return 1;
-                }
-                return 0;
-            }
-            if write {
-                if let Some(path) = &sql_file_clone {
-                    if let Err(e) = std::fs::write(path, &text) {
-                        let _ = writeln!(err, "error: cannot write \"{path}\": {e}");
-                        return 2;
-                    }
+    let range = range_start.zip(range_end);
+    let ranged_text = match range {
+        Some((start, end)) => {
+            match liannu::format::format_sql_range(&sql, dialect, &options, start, end) {
+                Ok(text) => Some(text),
+                Err(error) => {
+                    let _ = writeln!(err, "error: invalid format range: {error}");
+                    return 2;
                 }
             }
-            if json {
-                let _ = writeln!(
-                    out,
-                    "{}",
-                    serde_json::json!({"formatted": text, "changed": changed})
-                );
-            } else {
-                let _ = write!(out, "{text}");
-            }
-            0
         }
-        liannu::FormatOutcome::Passthrough { reason, detail } => {
-            // 解析失败或形态不支持：原样吐回（005 任务 5.3）
-            if json {
-                let _ = writeln!(
-                    out,
-                    "{}",
-                    serde_json::json!({"passthrough": true, "reason": reason, "detail": detail, "text": sql})
-                );
-            } else {
-                let _ = write!(out, "{sql}");
-            }
-            if matches!(
-                reason,
-                liannu::PassthroughReason::InvalidOptions | liannu::PassthroughReason::ParseError
-            ) {
-                let _ = writeln!(err, "error: {reason}: {detail}");
-                2
-            } else {
-                0
+        None => None,
+    };
+    let overall = liannu::format_sql(&sql, dialect, &options);
+    let parse_error = match &overall {
+        liannu::FormatOutcome::Passthrough { reason, .. } => {
+            *reason == liannu::PassthroughReason::ParseError
+        }
+        liannu::FormatOutcome::Formatted(_) => false,
+    };
+    let text = match overall {
+        liannu::FormatOutcome::Passthrough { .. } => sql.clone(),
+        liannu::FormatOutcome::Formatted(text) => ranged_text.unwrap_or(text),
+    };
+    let changed = text != sql;
+    if check {
+        if parse_error {
+            let _ = write!(out, "{sql}");
+            let _ = writeln!(err, "error: parse_error: SQL input could not be parsed");
+            return 2;
+        }
+        if changed {
+            let _ = writeln!(err, "file would be reformatted");
+            return 1;
+        }
+        return 0;
+    }
+    if write && changed {
+        if let Some(path) = &sql_file_clone {
+            if let Err(error) = std::fs::write(path, &text) {
+                let _ = writeln!(err, "error: cannot write \"{path}\": {error}");
+                return 2;
             }
         }
+    }
+    if json {
+        match liannu::format::format_cli_json(&sql, dialect, &options, range) {
+            Ok(report) => {
+                let _ = writeln!(out, "{report}");
+            }
+            Err(error) => {
+                let _ = writeln!(err, "error: invalid format range: {error}");
+                return 2;
+            }
+        }
+    } else {
+        let _ = write!(out, "{text}");
+    }
+    if parse_error {
+        let _ = writeln!(err, "error: parse_error: SQL input could not be parsed");
+        2
+    } else {
+        0
     }
 }
 
@@ -2013,4 +2796,49 @@ fn format_text(report: &liannu::Report) -> String {
         }
     }
     s
+}
+
+#[cfg(test)]
+mod bounded_input_tests {
+    use super::{read_bounded_bytes, run, Cli, CliInput};
+    use clap::Parser;
+    use std::io::Cursor;
+
+    #[test]
+    fn model_file_read_stops_at_limit_plus_one() {
+        assert_eq!(read_bounded_bytes(Cursor::new(b"abc"), 3).unwrap(), "abc");
+        assert_eq!(
+            read_bounded_bytes(Cursor::new(b"abcdef"), 3).unwrap(),
+            "abcd"
+        );
+    }
+
+    #[test]
+    fn oversized_invalid_utf8_still_reaches_size_check() {
+        let input = read_bounded_bytes(Cursor::new([0xff, 0xfe, 0xfd]), 2).unwrap();
+        assert!(input.len() > 2);
+        assert!(read_bounded_bytes(Cursor::new([0xff]), 2).is_err());
+    }
+
+    /// 超限 stdin 仍由引擎产出同一条长度错误——有界读取只省内存，不改输出。
+    #[test]
+    fn oversized_sql_stdin_reports_engine_length_error() {
+        let cli = Cli::try_parse_from(["liannu", "check", "--dialect", "postgres"]).expect("parse");
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = run(
+            &CliInput {
+                command: cli.command,
+                stdin: "x".repeat(liannu::EngineOptions::DEFAULT_MAX_LENGTH + 1),
+            },
+            &mut out,
+            &mut err,
+        );
+        assert_eq!(code, 1);
+        let text = String::from_utf8(out).expect("utf8 report");
+        assert!(
+            text.contains("Input exceeds the maximum length of 65536 bytes"),
+            "{text}"
+        );
+    }
 }

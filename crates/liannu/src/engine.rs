@@ -26,11 +26,17 @@ pub struct EngineOptions {
     pub max_length: usize,
 }
 
+impl EngineOptions {
+    /// 输入字节长度的默认契约值：入口的文件/stdin 有界读取与引擎判定共用
+    /// 同一来源（超限输入的对外输出不变，只省掉注定被拒的读取内存）。
+    pub const DEFAULT_MAX_LENGTH: usize = 64 * 1024;
+}
+
 impl Default for EngineOptions {
     fn default() -> Self {
         Self {
             max_depth: 32,
-            max_length: 64 * 1024,
+            max_length: Self::DEFAULT_MAX_LENGTH,
         }
     }
 }
@@ -872,6 +878,17 @@ impl Engine {
             lineage,
             profile,
         }
+    }
+
+    /// lint 分析入口：先屏蔽客户端指令与例程体，再复用统一分析管线。
+    pub fn analyze_lint_with_options(
+        &self,
+        sql: &str,
+        policy: &Policy,
+        catalog: Option<&Catalog>,
+        advisory_options: &crate::advisory::AdvisoryOptions,
+    ) -> crate::Analysis {
+        crate::lint::analyze(self, sql, policy, catalog, advisory_options)
     }
 
     /// 语义阶段只读取解析门已有的模型和目录归属结果。

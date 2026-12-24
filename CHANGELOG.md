@@ -1,6 +1,30 @@
 # 变更日志
 
+## 4.0.0（未发布）
+
+### 破坏性变更
+
+- Rust formatter 的公开 `Newline` 新增 `Auto`，`Doc` 新增 `SoftLineOrEmpty`；穷尽匹配这些枚举的调用方需要更新。`FormatOptions` JSON 中 `Newline::CrLf` 的值从 `cr_lf` 改为 `crlf`。
+- `liannu-cli::Cli` / `Command` 现在以单一公开模型覆盖完整命令面。`Command` 新增命令变体与参数字段，直接构造或穷尽匹配的调用方需要更新。
+
+### 新增
+
+- 新增 MongoDB、Elasticsearch、Redis、Milvus 请求的静态分析入口，四种模型共用证据外壳，并接入 Rust、CLI、Python、Node、WASM、MCP 与 HTTP。
+- HTTP 增加 guard、lint、format 与 lineage 路由；guard 支持内联 policy/catalog/principal，lint 支持目录输入与迁移审核，format 支持 UTF-8 字节范围。
+- formatter 调整 CTE 内部查询的断行行为：子句使用自适应软换行，紧凑时可同行，空间不足时换行。
+- Python 增加带 catalog 的 guard/release 与 advisory 入口。
+
+### 修复
+
+- CLI 与 HTTP 共用 lint 预处理，MySQL `DELIMITER` 与 routine 处理保持一致；HTTP lint 输出与 CLI 对齐。
+- Python 外壳与 `model-envelope/1` schema 对齐：接受任意精度整数及数学上为整数的 JSON 数值，拒绝非整数数值；TimeWindow 类型桩限定必需字段与单位值。
+- 模型请求与 SQL 语句输入的 CLI 文件/标准输入均在读取阶段有界；Python 与 Rust CLI 共用命令解析结果选择 stdin 行为和限额，模型按 `max_input_bytes`、SQL 语句按引擎 `max_length`（含 `check`/`guard --max-length`），超限输入的判定输出不变。catalog DDL 与 workload 输入不受 SQL 长度门限制。
+- Redis 将 `SFLUSH` 与 `TRIMSLOTS` 识别为破坏性命令；MongoDB 接受根级 `$db` wire 元数据，并拒绝超出有符号 64 位范围的 limit。
+- HTTP guard 将引擎内部错误映射为 500 且不回显内部详情；Milvus 空 `notes` 保留为必需的空数组字段。
+- Policy/Catalog/主体绑定的 JSON 文档拒绝对象级重复键（此前 serde 以 last-wins 静默覆盖，会静默丢前一份规则或绑定）；HTTP 全部 JSON 路由在传输层同样拒绝。`PolicyDoc::from_json` 成为策略 JSON 的统一文本入口，C/JVM/Go 绑定同步。
+
 ## 3.0.2（2026-12-23）
+
 
 ### 新增
 

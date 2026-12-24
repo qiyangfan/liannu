@@ -145,7 +145,13 @@ pub struct Catalog {
 
 impl Catalog {
     /// 构造即校验（003 任务 2.2）：缺版本号、类型不对即拒并指明位置；未知字段忽略。
+    /// 文档级 JSON 重复键拒绝（serde last-wins 会静默丢前值）。
     pub fn from_json(text: &str) -> Result<Catalog, InputError> {
+        if let Some(key) = crate::envelope::duplicate_json_key(text) {
+            return Err(InputError::new(format!(
+                "duplicate JSON object key {key:?}"
+            )));
+        }
         let catalog: Catalog = serde_json::from_str(text)
             .map_err(|e| InputError::new(format!("catalog is not valid: {e}")))?;
         catalog.validate()?;
@@ -765,6 +771,22 @@ mod tests {
         let a = serde_json::to_string(&catalog).expect("serialize");
         let b = serde_json::to_string(&catalog).expect("serialize");
         assert_eq!(a, b);
+    }
+
+    /// 文档级 JSON 重复键拒绝：serde 的 last-wins 会静默丢前值（两个 tables 只剩
+    /// 第二个），歧义文档不进判定面（与外壳/模型输入同口径）。
+    #[test]
+    fn duplicate_json_keys_are_rejected() {
+        let raw = r#"{
+            "version": 1,
+            "schemas": [{
+                "name": "public",
+                "tables": [{"name": "a", "columns": [{"name": "id"}]}],
+                "tables": [{"name": "b", "columns": [{"name": "id"}]}]
+            }]
+        }"#;
+        let err = Catalog::from_json(raw).expect_err("duplicate key rejected");
+        assert!(err.message.contains("duplicate JSON object key"), "{err:?}");
     }
 
     /// 构造校验：重复索引名、空 key parts、前缀 0 拒绝（017 任务 2.3）。

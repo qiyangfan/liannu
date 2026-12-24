@@ -20,8 +20,7 @@
 
 ## 当前状态
 
-**2.0.0 已发布（2026-12-15），2.1.0 发布准备就绪。** 16 个立项变更全部实施并归档，每个变更归档前门禁全绿；
-安装包见 [GitHub Releases](https://github.com/qiyangfan/liannu/releases)；
+**当前源码版本为 4.0.0（尚未发布）；最新发布版为 3.0.2（2026-12-23）。** 已发布安装包见 [GitHub Releases](https://github.com/qiyangfan/liannu/releases)；
 PyPI 可直接 `uv pip install liannu`，crates.io 可直接 `cargo install liannu-cli`。
 
 ```text
@@ -89,7 +88,7 @@ block/error finding**——Java 调用点、注解 Mapper、Provider 与其他�
 
 ```sh
 $ liannu mapper --dialect mysql corpus/mapper/cases/dollar_forms.xml
-{"contract_version":"2.0.0","engine_version":"3.0.0","dialect":"mysql","dialect_tier":"certified",
+{"contract_version":"2.0.0","engine_version":"4.0.0","dialect":"mysql","dialect_tier":"certified",
  "dialect_evidence":"A","verdict":"BLOCKED","reason":"`${ew.customSqlSegment}` is substituted
  verbatim from a MyBatis-Plus Wrapper segment ...",...}
 ```

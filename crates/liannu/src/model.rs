@@ -414,6 +414,13 @@ pub struct StatementAudit {
     /// replace_into / merge；PERF.028）。MERGE 语句只记录形态词，
     /// 目标/源表的额外条件形态不建模。
     pub upsert_form: Option<&'static str>,
+    /// Migration operations that must be reviewed independently of execution safety.
+    pub migration_action: Option<MigrationAction>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MigrationAction {
+    DropTable,
 }
 
 /// INSERT 审核事实（PERF.027 列清单、PERF.036 行数）。

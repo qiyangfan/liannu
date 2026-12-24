@@ -3,21 +3,295 @@
 
 #![allow(clippy::disallowed_methods)]
 
-use liannu_cli::{parse_filter, run, CliInput, Command, DialectArg, FormatArg, PolicyAction};
+use clap::Parser;
+use liannu_cli::{parse_filter, run, Cli, CliInput, Command, DialectArg, FormatArg, PolicyAction};
 
-fn run_cmd(command: Command, stdin: &str) -> (i32, String, String) {
-    let input = CliInput {
-        command,
-        stdin: stdin.to_string(),
-    };
+enum TestInput {
+    Command(Command),
+    Args(Vec<String>),
+}
+
+impl From<Command> for TestInput {
+    fn from(command: Command) -> Self {
+        Self::Command(command)
+    }
+}
+
+impl From<Vec<String>> for TestInput {
+    fn from(args: Vec<String>) -> Self {
+        Self::Args(args)
+    }
+}
+
+fn run_cmd(input: impl Into<TestInput>, stdin: &str) -> (i32, String, String) {
     let mut out = Vec::new();
     let mut err = Vec::new();
+    let input = match input.into() {
+        TestInput::Command(command) => CliInput {
+            command,
+            stdin: stdin.to_string(),
+        },
+        TestInput::Args(args) => {
+            let cli = Cli::try_parse_from(std::iter::once("liannu".to_string()).chain(args))
+                .expect("valid full CLI test arguments");
+            CliInput {
+                command: cli.command,
+                stdin: stdin.to_string(),
+            }
+        }
+    };
     let code = run(&input, &mut out, &mut err);
     (
         code,
         String::from_utf8(out).expect("utf8"),
         String::from_utf8(err).expect("utf8"),
     )
+}
+
+fn lint_command(
+    files: Vec<String>,
+    dialect: Option<DialectArg>,
+    fail_on: liannu_cli::LintFailLevel,
+    profile: bool,
+    json: bool,
+) -> Vec<String> {
+    let mut args = vec!["lint".to_string()];
+    args.extend(files);
+    if let Some(dialect) = dialect {
+        args.extend([
+            "--dialect".to_string(),
+            format!("{dialect:?}").to_ascii_lowercase(),
+        ]);
+    }
+    args.extend([
+        "--fail-on".to_string(),
+        match fail_on {
+            liannu_cli::LintFailLevel::Error => "error",
+            liannu_cli::LintFailLevel::Warning => "warning",
+            liannu_cli::LintFailLevel::Hint => "hint",
+        }
+        .to_string(),
+    ]);
+    if profile {
+        args.extend(["--profile".to_string(), "migration".to_string()]);
+    }
+    if json {
+        args.push("--json".to_string());
+    }
+    args
+}
+
+#[test]
+fn lint_reads_stdin_and_first_line_dialect_declaration() {
+    let (code, out, _) = run_cmd(
+        lint_command(
+            vec![],
+            Some(DialectArg::Postgres),
+            liannu_cli::LintFailLevel::Warning,
+            false,
+            true,
+        ),
+        "SELECT * FROM t",
+    );
+    assert_eq!(code, 1);
+    assert!(out.contains("PERF.001"), "{out}");
+
+    let (code, out, _) = run_cmd(
+        lint_command(vec![], None, liannu_cli::LintFailLevel::Error, false, true),
+        "-- liannu:dialect=mysql\nSELECT `id` FROM `t`",
+    );
+    assert_eq!(code, 0);
+    assert!(serde_json::from_str::<serde_json::Value>(out.trim()).is_ok());
+
+    let (code, _, err) = run_cmd(
+        lint_command(
+            vec![],
+            Some(DialectArg::Postgres),
+            liannu_cli::LintFailLevel::Warning,
+            false,
+            true,
+        ),
+        "-- liannu:dialect=mysql\nSELECT 1",
+    );
+    assert_eq!(code, 2);
+    assert!(err.contains("dialect"));
+}
+
+#[test]
+fn lint_mysql_delimiter_skips_routine_body_and_reports_location() {
+    let sql = "-- liannu:dialect=mysql\nDELIMITER $$\nCREATE PROCEDURE p() BEGIN SELECT * FROM hidden; SELECT '$$' AS marker; END$$\nCREATE FUNCTION f() RETURNS INT BEGIN SELECT * FROM hidden_function; RETURN 1; END$$\nCREATE TRIGGER tr BEFORE INSERT ON visible FOR EACH ROW BEGIN SELECT * FROM hidden_trigger; END$$\nDELIMITER ;\nSELECT * FROM visible;";
+    let (code, out, _) = run_cmd(
+        lint_command(
+            vec![],
+            Some(DialectArg::Mysql),
+            liannu_cli::LintFailLevel::Hint,
+            false,
+            true,
+        ),
+        sql,
+    );
+    assert_eq!(code, 1);
+    let analysis: serde_json::Value = serde_json::from_str(out.trim()).expect("analysis JSON");
+    let advisories = analysis["advisory"]["advisories"]
+        .as_array()
+        .expect("advisories");
+    assert_eq!(
+        advisories
+            .iter()
+            .filter(|advisory| advisory["rule"] == "LINT.001")
+            .count(),
+        3,
+        "procedure, function, and trigger bodies each receive a notice"
+    );
+    let routine_notice = advisories
+        .iter()
+        .find(|advisory| advisory["rule"] == "LINT.001")
+        .expect("procedure notice");
+    assert_eq!(routine_notice["level"], "hint");
+    assert_eq!(routine_notice["location"]["start"]["line"], 3);
+    assert!(
+        !out.contains("hidden"),
+        "procedure body is not exposed: {out}"
+    );
+    assert!(
+        out.contains("PERF.001"),
+        "following SQL is still audited: {out}"
+    );
+}
+
+#[test]
+fn lint_mysql_quoted_procedure_word_does_not_hide_view() {
+    let sql = "DELIMITER $$\nCREATE DEFINER='PROCEDURE'@'localhost' VIEW v AS SELECT * FROM t$$\nDELIMITER ;";
+    let (code, out, _) = run_cmd(
+        lint_command(
+            vec![],
+            Some(DialectArg::Mysql),
+            liannu_cli::LintFailLevel::Hint,
+            false,
+            true,
+        ),
+        sql,
+    );
+    assert_eq!(code, 1);
+    let analysis: serde_json::Value = serde_json::from_str(out.trim()).expect("analysis JSON");
+    let advisories = analysis["advisory"]["advisories"]
+        .as_array()
+        .expect("advisories");
+    assert!(!advisories
+        .iter()
+        .any(|advisory| advisory["rule"] == "LINT.001"));
+    assert!(advisories
+        .iter()
+        .any(|advisory| advisory["rule"] == "PERF.001"));
+}
+
+#[test]
+fn lint_non_mysql_delimiter_is_a_hint_and_is_removed_before_parsing() {
+    let (code, out, _) = run_cmd(
+        lint_command(
+            vec![],
+            Some(DialectArg::Postgres),
+            liannu_cli::LintFailLevel::Hint,
+            false,
+            true,
+        ),
+        "DELIMITER $$\nSELECT * FROM t;",
+    );
+    assert_eq!(code, 1);
+    let analysis: serde_json::Value = serde_json::from_str(out.trim()).expect("analysis JSON");
+    let advisories = analysis["advisory"]["advisories"]
+        .as_array()
+        .expect("advisories");
+    assert!(advisories.iter().any(|advisory| {
+        advisory["rule"] == "LINT.002"
+            && advisory["level"] == "hint"
+            && advisory["message"].as_str().unwrap().contains("DELIMITER")
+    }));
+    assert!(advisories
+        .iter()
+        .any(|advisory| advisory["rule"] == "PERF.001"));
+}
+
+#[test]
+fn lint_catalog_input_errors_use_usage_exit_code() {
+    let path = std::env::temp_dir().join(format!(
+        "liannu-lint-missing-catalog-{}.json",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&path);
+    let command = vec![
+        "lint".to_string(),
+        "--dialect".to_string(),
+        "postgres".to_string(),
+        "--catalog".to_string(),
+        path.display().to_string(),
+        "--json".to_string(),
+    ];
+    let (code, _, err) = run_cmd(command, "SELECT 1");
+    assert_eq!(code, 2);
+    assert!(err.contains("catalog"), "{err}");
+}
+
+#[test]
+fn lint_processes_sorted_files_after_read_error_and_uses_fail_line() {
+    let base = std::env::temp_dir().join("liannu-lint-cli-test");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("mkdir");
+    let a = base.join("a.sql");
+    let z = base.join("z.sql");
+    std::fs::write(&a, "SELECT * FROM t").expect("write a");
+    std::fs::write(&z, "SELECT 1").expect("write z");
+    let (code, out, err) = run_cmd(
+        lint_command(
+            vec![
+                z.display().to_string(),
+                base.join("missing.sql").display().to_string(),
+                a.display().to_string(),
+            ],
+            Some(DialectArg::Postgres),
+            liannu_cli::LintFailLevel::Error,
+            false,
+            false,
+        ),
+        "",
+    );
+    assert_eq!(code, 2);
+    assert!(err.contains("missing.sql"), "{err}");
+    assert!(
+        out.find("a.sql").unwrap() < out.find("z.sql").unwrap(),
+        "{out}"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn lint_migration_profile_and_parse_error_drive_exit_code() {
+    let sql = "DROP TABLE orders";
+    let (code, out, _) = run_cmd(
+        lint_command(
+            vec![],
+            Some(DialectArg::Postgres),
+            liannu_cli::LintFailLevel::Hint,
+            true,
+            true,
+        ),
+        sql,
+    );
+    assert_eq!(code, 1);
+    assert!(out.contains("MIG.001"), "{out}");
+
+    let (code, out, _) = run_cmd(
+        lint_command(
+            vec![],
+            Some(DialectArg::Postgres),
+            liannu_cli::LintFailLevel::Hint,
+            false,
+            true,
+        ),
+        "SELECT FROM WHERE",
+    );
+    assert_eq!(code, 1);
+    assert!(out.contains("PARSE_ERROR"), "{out}");
 }
 
 fn check(dialect: DialectArg, sql: &str) -> Command {
@@ -155,6 +429,8 @@ fn guard_filter_parsing_and_exit_codes() {
             max_depth: None,
             max_length: None,
             catalog: None,
+            principal: Vec::new(),
+            principal_file: None,
         };
         let (code, _, err) = run_cmd(command, "");
         assert_eq!(code, 2, "{bad}");
@@ -173,6 +449,8 @@ fn guard_filter_parsing_and_exit_codes() {
         max_depth: None,
         max_length: None,
         catalog: None,
+        principal: Vec::new(),
+        principal_file: None,
     };
     let (code, out, _) = run_cmd(command, "");
     assert_eq!(code, 0);
@@ -189,11 +467,283 @@ fn guard_filter_parsing_and_exit_codes() {
         max_depth: None,
         max_length: None,
         catalog: None,
+        principal: Vec::new(),
+        principal_file: None,
     };
     let (code, out, _) = run_cmd(command, "");
     assert_eq!(code, 1);
     assert!(out.contains("SCOPE_NOT_APPLIED"));
     assert!(!out.starts_with("execute"));
+}
+
+#[test]
+fn format_write_skips_unchanged_passthrough_files() {
+    let path = std::env::temp_dir().join(format!(
+        "liannu-format-write-unchanged-{}.sql",
+        std::process::id()
+    ));
+    let sql = "SELECT FROM WHERE";
+    std::fs::write(&path, sql).expect("write fixture");
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
+    let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
+    #[cfg(unix)]
+    let original_mode = permissions.mode();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&path, permissions).expect("make fixture read-only");
+
+    let command = Command::Format {
+        dialect: DialectArg::Postgres,
+        sql_file: Some(path.display().to_string()),
+        write: true,
+        check: false,
+        json: false,
+        range_start: None,
+        range_end: None,
+    };
+    let (code, out, err) = run_cmd(command, "");
+    let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
+    #[cfg(unix)]
+    permissions.set_mode(original_mode);
+    #[cfg(not(unix))]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&path, permissions).expect("restore fixture permissions");
+    let saved = std::fs::read_to_string(&path).expect("read fixture");
+    let _ = std::fs::remove_file(path);
+
+    assert_eq!(code, 2, "parse errors still return an error: {err}");
+    assert_eq!(out, sql);
+    assert_eq!(saved, sql);
+}
+
+#[test]
+fn format_passthroughs_preserve_input_and_report_reason() {
+    for (sql, expected_reason) in [
+        (" ".repeat(2 * 1024 * 1024), "input_too_large"),
+        (
+            format!("{}1{}", "(".repeat(256), ")".repeat(256)),
+            "depth_exceeded",
+        ),
+    ] {
+        let command = Command::Format {
+            dialect: DialectArg::Postgres,
+            sql_file: None,
+            write: false,
+            check: false,
+            json: true,
+            range_start: None,
+            range_end: None,
+        };
+        let (code, out, err) = run_cmd(command, &sql);
+        assert_eq!(code, 0, "{expected_reason}: {err}");
+        let report: serde_json::Value = serde_json::from_str(out.trim()).expect("format JSON");
+        let statement = &report["statements"][0];
+        assert_eq!(statement["status"], "passthrough");
+        assert_eq!(statement["reason"], expected_reason);
+        assert_eq!(statement["text"], sql);
+    }
+
+    let sql = " ".repeat(2 * 1024 * 1024);
+    let command = Command::Format {
+        dialect: DialectArg::Postgres,
+        sql_file: None,
+        write: false,
+        check: false,
+        json: false,
+        range_start: None,
+        range_end: None,
+    };
+    let (code, out, err) = run_cmd(command, &sql);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, sql);
+}
+
+#[test]
+fn format_cli_preserves_statement_json_contract_and_range_bytes() {
+    let sql = "select 1;  select '中文' from t;";
+    let start = sql.find("select '中文'").expect("second statement");
+    let end = start + "select '中文'".len();
+    let command = vec![
+        "format".to_string(),
+        "--dialect".to_string(),
+        "postgres".to_string(),
+        "--json".to_string(),
+        "--range-start".to_string(),
+        start.to_string(),
+        "--range-end".to_string(),
+        end.to_string(),
+    ];
+    let (code, out, _) = run_cmd(command, sql);
+    assert_eq!(code, 0);
+    let report: serde_json::Value = serde_json::from_str(out.trim()).expect("statement JSON");
+    let statements = report["statements"].as_array().expect("statements");
+    assert_eq!(statements.len(), 1);
+    assert_eq!(statements[0]["index"], 1);
+    assert_eq!(statements[0]["status"], "formatted");
+    assert_eq!(statements[0]["start_byte"], start);
+    assert_eq!(statements[0]["end_byte"], sql.len());
+    assert!(statements[0]["text"].as_str().unwrap().contains("FROM t"));
+    assert!(statements[0]["text"].as_str().unwrap().ends_with('\n'));
+
+    let mixed = Command::Format {
+        dialect: DialectArg::Postgres,
+        sql_file: None,
+        write: false,
+        check: false,
+        json: true,
+        range_start: None,
+        range_end: None,
+    };
+    let (_, mixed_json, _) = run_cmd(mixed.clone(), "select 1; CREATE TABLE t (id INT)\n");
+    let (_, repeated_json, _) = run_cmd(mixed, "select 1; CREATE TABLE t (id INT)\n");
+    assert_eq!(mixed_json, repeated_json);
+    let mixed_report: serde_json::Value =
+        serde_json::from_str(mixed_json.trim()).expect("mixed JSON");
+    assert_eq!(mixed_report["statements"][0]["status"], "formatted");
+    assert_eq!(mixed_report["statements"][1]["status"], "passthrough");
+
+    let invalid = vec![
+        "format".to_string(),
+        "--dialect".to_string(),
+        "postgres".to_string(),
+        "--json".to_string(),
+        "--range-start".to_string(),
+        (start + "select '".len() + 1).to_string(),
+        "--range-end".to_string(),
+        end.to_string(),
+    ];
+    let (code, out, _) = run_cmd(invalid, sql);
+    assert_eq!(code, 2);
+    assert!(out.is_empty());
+
+    let malformed = Command::Format {
+        dialect: DialectArg::Postgres,
+        sql_file: None,
+        write: false,
+        check: false,
+        json: true,
+        range_start: None,
+        range_end: None,
+    };
+    let (code, out, _) = run_cmd(malformed, "SELECT FROM WHERE");
+    assert_eq!(code, 2);
+    assert!(out.contains("SELECT FROM WHERE"));
+}
+
+#[test]
+fn lineage_catalog_expands_known_columns_and_keeps_unknown_without_catalog() {
+    let base = std::env::temp_dir().join("liannu-lineage-catalog-test.json");
+    std::fs::write(
+        &base,
+        r#"{"version":1,"default_schema":"public","schemas":[{"name":"public","tables":[{"name":"goods","columns":[{"name":"id"},{"name":"user_id"}]}]}]}"#,
+    )
+    .expect("catalog");
+    let command = |catalog: Option<String>| {
+        let mut args = vec![
+            "lineage".to_string(),
+            "--dialect".to_string(),
+            "postgres".to_string(),
+            "--format".to_string(),
+            "json".to_string(),
+            "SELECT id FROM goods".to_string(),
+        ];
+        if let Some(catalog) = catalog {
+            args.extend(["--catalog".to_string(), catalog]);
+        }
+        args
+    };
+    let (without_code, without, _) = run_cmd(command(None), "");
+    let (with_code, with, _) = run_cmd(command(Some(base.display().to_string())), "");
+    assert_eq!((without_code, with_code), (0, 0));
+    assert!(without.contains("unknown"), "{without}");
+    assert!(
+        with.contains("\"source_table\":\"goods\"") && with.contains("\"source_column\":\"id\""),
+        "{with}"
+    );
+    assert_ne!(without, with, "目录输入必须影响血缘解析");
+    let _ = std::fs::remove_file(base);
+}
+
+#[test]
+fn guard_principal_values_parse_and_reject_invalid_bindings() {
+    let bindings =
+        liannu::SubjectBindings::from_json(r#"{"integer":7,"boolean":true,"string":"tenant-a"}"#)
+            .expect("supported JSON primitive bindings");
+    assert_eq!(
+        bindings.values["integer"],
+        liannu::PredicateValue::Integer(7)
+    );
+    assert_eq!(
+        bindings.values["boolean"],
+        liannu::PredicateValue::Boolean(true)
+    );
+    assert_eq!(
+        bindings.values["string"],
+        liannu::PredicateValue::Text("tenant-a".into())
+    );
+    let base = std::env::temp_dir().join("liannu-principal-cli-test");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("mkdir");
+    let policy_path = base.join("policy.json");
+    let principal_path = base.join("principal.json");
+    std::fs::write(
+        &policy_path,
+        r#"{"use_dialect_defaults":false,"row_rules":[{"table":"goods","predicate":{"kind":"compare","column":"user_id","op":"eq","value":{"kind":"subject","name":"user"}}}]}"#,
+    )
+    .expect("policy");
+    let command = |principal: Vec<String>, principal_file: Option<String>| {
+        let mut args = vec![
+            "guard".to_string(),
+            "--dialect".to_string(),
+            "postgres".to_string(),
+            "--policy-file".to_string(),
+            policy_path.display().to_string(),
+            "--format".to_string(),
+            "json".to_string(),
+        ];
+        for entry in principal {
+            args.extend(["--principal".to_string(), entry]);
+        }
+        if let Some(path) = principal_file {
+            args.extend(["--principal-file".to_string(), path]);
+        }
+        args.push("SELECT * FROM goods".to_string());
+        args
+    };
+    let (code, out, _) = run_cmd(command(vec!["user=7".into()], None), "");
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("ds_0"), "{out}");
+    let (code, out, _) = run_cmd(command(vec!["user=true".into()], None), "");
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("ds_0"), "{out}");
+    let (code, _, _) = run_cmd(command(vec!["user=tenant-a".into()], None), "");
+    assert_eq!(code, 0);
+
+    std::fs::write(&principal_path, r#"{"user":true}"#).expect("principal");
+    let (code, _, _) = run_cmd(
+        command(vec![], Some(principal_path.display().to_string())),
+        "",
+    );
+    assert_eq!(code, 0);
+    let (code, _, err) = run_cmd(command(vec!["user=[1,2]".into()], None), "");
+    assert_eq!(code, 2);
+    assert!(
+        err.contains("unsupported type") || err.contains("invalid"),
+        "{err}"
+    );
+    let (code, _, err) = run_cmd(command(vec![], None), "");
+    assert_eq!(code, 2);
+    assert!(err.contains("user"), "{err}");
+    let (code, _, err) = run_cmd(
+        command(
+            vec!["user=7".into()],
+            Some(principal_path.display().to_string()),
+        ),
+        "",
+    );
+    assert_eq!(code, 2);
+    assert!(err.contains("exclusive") || err.contains("both"), "{err}");
+    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -275,6 +825,91 @@ fn json_output_matches_library_byte_for_byte() {
 }
 
 /// 语料回放（tasks.md 6.6）：命令行路径逐条执行并与期望逐字节比对。
+#[test]
+fn memcached_cli_matches_core_and_preserves_exit_codes() {
+    let declaration = liannu::memcached::MemcachedDeclaration {
+        product: "Memcached".to_string(),
+        declared_version: "1.6.47".to_string(),
+    };
+    let command_args = || {
+        vec![
+            "memcached".to_string(),
+            "--product".to_string(),
+            "Memcached".to_string(),
+            "--declared-version".to_string(),
+            "1.6.47".to_string(),
+        ]
+    };
+
+    for (raw, expected_code) in [
+        (r#"["get","k"]"#, 0),
+        (r#"["flush_all"]"#, 1),
+        (r#"{"command":"get"}"#, 1),
+    ] {
+        let core_input = liannu::memcached::parse_input(
+            raw,
+            declaration.clone(),
+            &liannu::memcached::MemcachedOptions::default(),
+        )
+        .expect("parse core input");
+        let expected = liannu::memcached::analyze(&core_input).to_canonical_json();
+        let (code, output, error) = run_cmd(command_args(), raw);
+        assert_eq!(code, expected_code, "input: {raw}");
+        assert_eq!(output.trim_end_matches('\n'), expected, "input: {raw}");
+        assert!(error.is_empty(), "{error}");
+    }
+
+    let (code, output, error) = run_cmd(command_args(), "");
+    assert_eq!(code, 2);
+    assert!(output.is_empty());
+    assert!(error.contains("no command array"), "{error}");
+}
+
+#[test]
+fn memcached_cli_reads_file_and_help_lists_options() {
+    let path =
+        std::env::temp_dir().join(format!("liannu-memcached-cli-{}.json", std::process::id()));
+    std::fs::write(&path, r#"["get","from-file"]"#).expect("write command file");
+    let args = vec![
+        "memcached".to_string(),
+        "--file".to_string(),
+        path.display().to_string(),
+        "--product".to_string(),
+        "Memcached".to_string(),
+        "--declared-version".to_string(),
+        "1.6.47".to_string(),
+    ];
+    let (code, output, error) = run_cmd(args, "ignored stdin");
+    let _ = std::fs::remove_file(&path);
+    let core_input = liannu::memcached::parse_input(
+        r#"["get","from-file"]"#,
+        liannu::memcached::MemcachedDeclaration {
+            product: "Memcached".to_string(),
+            declared_version: "1.6.47".to_string(),
+        },
+        &liannu::memcached::MemcachedOptions::default(),
+    )
+    .expect("parse core input");
+    assert_eq!(code, 0);
+    assert_eq!(
+        output.trim_end_matches('\n'),
+        liannu::memcached::analyze(&core_input).to_canonical_json()
+    );
+    assert!(error.is_empty(), "{error}");
+
+    let help = Cli::try_parse_from(["liannu", "memcached", "--help"])
+        .expect_err("--help prints help")
+        .to_string();
+    for option in [
+        "--file",
+        "--product",
+        "--declared-version",
+        "--max-input-bytes",
+    ] {
+        assert!(help.contains(option), "missing {option} in help:\n{help}");
+    }
+}
+
 #[test]
 fn cli_corpus_replay() {
     #[path = "../../liannu/tests/common/mod.rs"]
@@ -378,6 +1013,29 @@ fn policy_validate_exit_codes() {
     );
     assert_eq!(code, 2);
     assert!(err.contains("duplicate"));
+}
+
+/// 文档级 JSON 重复键拒绝（serde last-wins 会静默用 false 覆盖 true）。
+#[test]
+fn policy_validate_rejects_duplicate_json_keys() {
+    let dir = std::env::temp_dir().join("liannu-cli-test");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let dup = dir.join("dup-key.json");
+    std::fs::write(
+        &dup,
+        r#"{"use_dialect_defaults": true, "use_dialect_defaults": false}"#,
+    )
+    .expect("write");
+    let (code, _, err) = run_cmd(
+        Command::Policy {
+            action: PolicyAction::Validate {
+                policy_file: dup.display().to_string(),
+            },
+        },
+        "",
+    );
+    assert_eq!(code, 2);
+    assert!(err.contains("duplicate JSON object key"), "{err}");
 }
 
 #[test]

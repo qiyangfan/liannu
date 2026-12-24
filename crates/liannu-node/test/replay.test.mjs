@@ -8,7 +8,22 @@ import path from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Engine, Policy, formatAsync } from '../index.js';
+import {
+  Engine,
+  Policy,
+  formatAsync,
+  esAsync,
+  esText,
+  memcached,
+  memcachedAsync,
+  memcachedText,
+  milvusAsync,
+  milvusText,
+  mongoAsync,
+  mongoText,
+  redisAsync,
+  redisText,
+} from '../index.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const casesDir = path.join(repoRoot, 'corpus', 'cases');
@@ -103,6 +118,25 @@ test('format_async 对未知方言在入队即拒绝（不静默回落）', () =
   // napi 的 Result 返回在 JS 侧是同步 throw。
   assert.throws(() => formatAsync('SELECT 1', 'db2', null), /unknown dialect/);
   assert.doesNotThrow(() => formatAsync('SELECT 1', 'postgres', null));
+});
+
+test('format_async newline options match the core and preserve passthrough bytes', async () => {
+  const explicit = await formatAsync('select 1', 'postgres', { newline: 'crlf' });
+  assert.equal(
+    explicit,
+    JSON.stringify({ status: 'formatted', text: 'SELECT 1\r\n', changed: true }),
+  );
+
+  const sql = 'select 1;\nCREATE TABLE t (\r\n  id INT\r\n);\nselect 2';
+  const auto = await formatAsync(sql, 'postgres', { newline: 'auto' });
+  assert.equal(
+    auto,
+    JSON.stringify({
+      status: 'formatted',
+      text: 'SELECT 1;\n\nCREATE TABLE t (\r\n  id INT\r\n);\n\nSELECT 2\n',
+      changed: true,
+    }),
+  );
 });
 
 test('max_length 非正整数显式拒绝（不静默截断）', () => {
@@ -236,3 +270,97 @@ for (const c of idnCases) {
     assert.equal(actual, idnExpected[c.id], `identifiers case ${c.id} 与冻结期望不一致`);
   });
 }
+
+// 037：四模型向量回放——绑定输出与各模型冻结语料逐字节一致。
+function loadModelCases(kind) {
+  const dir = path.join(repoRoot, 'corpus', kind);
+  const cases = [];
+  for (const line of readFileSync(path.join(dir, 'cases.jsonl'), 'utf8').split('\n')) {
+    if (line.trim()) cases.push(JSON.parse(line));
+  }
+  const expected = {};
+  for (const line of readFileSync(path.join(dir, 'expected.jsonl'), 'utf8').split('\n')) {
+    if (line.trim()) {
+      const e = JSON.parse(line);
+      expected[e.id] = e.expected;
+    }
+  }
+  return { cases, expected };
+}
+
+test('mongo corpus replays byte identical over node binding', () => {
+  const { cases, expected } = loadModelCases('mongo');
+  for (const c of cases) {
+    const actual = mongoText(c.raw, c.product, c.declared_version);
+    assert.equal(actual, expected[c.id], `${c.id} mongo 不一致`);
+  }
+});
+
+test('es corpus replays byte identical over node binding', () => {
+  const { cases, expected } = loadModelCases('es');
+  for (const c of cases) {
+    const actual = esText(c.raw, c.product, c.declared_version, c.targets ?? null);
+    assert.equal(actual, expected[c.id], `${c.id} es 不一致`);
+  }
+});
+
+test('redis corpus replays byte identical over node binding', () => {
+  const { cases, expected } = loadModelCases('redis');
+  for (const c of cases) {
+    const actual = redisText(c.raw, c.product, c.declared_version);
+    assert.equal(actual, expected[c.id], `${c.id} redis 不一致`);
+  }
+});
+
+test('milvus corpus replays byte identical over node binding', () => {
+  const { cases, expected } = loadModelCases('milvus');
+  for (const c of cases) {
+    const actual = milvusText(c.raw, c.endpoint, c.product, c.declared_version);
+    assert.equal(actual, expected[c.id], `${c.id} milvus 不一致`);
+  }
+});
+
+test('memcached corpus replays byte identical over node binding', () => {
+  const { cases, expected } = loadModelCases('memcached');
+  for (const c of cases) {
+    const actual = memcachedText(c.raw, c.product, c.declared_version);
+    assert.equal(actual, expected[c.id], `${c.id} memcached 不一致`);
+    assert.deepEqual(
+      memcached(c.raw, c.product, c.declared_version),
+      JSON.parse(expected[c.id]),
+      `${c.id} memcached object differs`,
+    );
+  }
+});
+
+test('non-SQL model async methods match synchronous canonical output', async () => {
+  const mongo = loadModelCases('mongo').cases[0];
+  assert.equal(
+    await mongoAsync(mongo.raw, mongo.product, mongo.declared_version),
+    mongoText(mongo.raw, mongo.product, mongo.declared_version),
+  );
+
+  const es = loadModelCases('es').cases[0];
+  assert.equal(
+    await esAsync(es.raw, es.product, es.declared_version, es.targets ?? null),
+    esText(es.raw, es.product, es.declared_version, es.targets ?? null),
+  );
+
+  const redis = loadModelCases('redis').cases[0];
+  assert.equal(
+    await redisAsync(redis.raw, redis.product, redis.declared_version),
+    redisText(redis.raw, redis.product, redis.declared_version),
+  );
+
+  const milvus = loadModelCases('milvus').cases[0];
+  assert.equal(
+    await milvusAsync(milvus.raw, milvus.endpoint, milvus.product, milvus.declared_version),
+    milvusText(milvus.raw, milvus.endpoint, milvus.product, milvus.declared_version),
+  );
+
+  const memcached = loadModelCases('memcached').cases[0];
+  assert.equal(
+    await memcachedAsync(memcached.raw, memcached.product, memcached.declared_version),
+    memcachedText(memcached.raw, memcached.product, memcached.declared_version),
+  );
+});

@@ -1,7 +1,7 @@
 //! 文档式排版的中间表示与打印器（ADR-0028）。
 //!
 //! 文档 ::= 文本 | 串接 | 分组 | 缩进 | 软换行 | 硬换行 |
-//!          断与不断两种文本 | 强制父组断开。
+//!          断与不断两种文本 | 强制父组断开。CTE 节点另含可空软换行。
 //! 打印器：组内放得下按「不断」模式打印（软换行输出空格），放不下按「断」模式
 //! （软换行输出换行）；判定按组编号记忆，一次遍历；「放得下吗」只看本组第一个
 //! 硬换行之前的内容，代价与行宽成正比。
@@ -33,7 +33,7 @@ pub(crate) fn display_width(text: &str) -> usize {
         .sum()
 }
 
-/// 文档节点。
+/// 格式化器文档节点。
 #[derive(Debug, Clone)]
 pub enum Doc {
     /// 一个词或标点（原样文本）。
@@ -46,6 +46,8 @@ pub enum Doc {
     Indent(Box<Doc>),
     /// 所在组没断：输出空格；断了：输出换行。
     SoftLine,
+    /// CTE 中组没断时不输出；断开时输出换行。
+    SoftLineOrEmpty,
     /// 一定换行（并强制所在组断开）。
     HardLine,
     /// 断与不断两种文本（行首逗号）：组没断输出第一形态，断了输出第二形态。
@@ -57,11 +59,14 @@ pub enum Doc {
 #[serde(default)]
 pub struct FormatOptions {
     pub keyword_case: KeywordCase,
+    #[schemars(range(min = 1, max = 8))]
     pub indent: usize,
     pub indent_style: IndentStyle,
+    #[schemars(range(min = 20, max = 1000))]
     pub line_width: usize,
     pub comma_position: CommaPosition,
     pub layout: Layout,
+    #[schemars(range(max = 5))]
     pub lines_between_statements: usize,
     pub newline: Newline,
 }
@@ -99,7 +104,9 @@ pub enum Layout {
 #[serde(rename_all = "snake_case")]
 pub enum Newline {
     Lf,
+    #[serde(rename = "crlf")]
     CrLf,
+    Auto,
 }
 
 impl Default for FormatOptions {
@@ -145,9 +152,21 @@ impl FormatOptions {
         }
     }
 
+    pub(crate) fn resolve_newline(&self, sql: &str) -> Self {
+        let mut resolved = self.clone();
+        if resolved.newline == Newline::Auto {
+            let bytes = sql.as_bytes();
+            resolved.newline = match bytes.iter().position(|byte| *byte == b'\n') {
+                Some(index) if index > 0 && bytes[index - 1] == b'\r' => Newline::CrLf,
+                Some(_) | None => Newline::Lf,
+            };
+        }
+        resolved
+    }
+
     pub(crate) fn newline_str(&self) -> &'static str {
         match self.newline {
-            Newline::Lf => "\n",
+            Newline::Lf | Newline::Auto => "\n",
             Newline::CrLf => "\r\n",
         }
     }
@@ -173,6 +192,7 @@ fn fits(doc: &Doc, width: &mut usize, limit: usize) -> bool {
             *width += 1;
             *width <= limit
         }
+        Doc::SoftLineOrEmpty => true,
         // 硬换行与强制断开：组内第一个硬换行之前的内容才是判定范围
         Doc::HardLine => true,
         Doc::BreakableText(a, _) => {
@@ -254,6 +274,11 @@ impl<'a> Printer<'a> {
                 } else {
                     self.out.push(' ');
                     self.line_width += 1;
+                }
+            }
+            Doc::SoftLineOrEmpty => {
+                if broken {
+                    self.newline();
                 }
             }
             Doc::HardLine => {

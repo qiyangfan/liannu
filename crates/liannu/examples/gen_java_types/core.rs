@@ -72,14 +72,47 @@ fn render(registry: &Registry, node: &Value, ctx: &str, nullable: bool) -> Strin
             .strip_prefix("#/$defs/")
             .unwrap_or_else(|| reject(ctx, &format!("$ref 只接受 #/$defs/ 前缀：{reference}")));
         // 指向多分支联合（运行时形态）的引用 → 原始 JSON，不建模。
-        if registry
+        if registry.defs.get(name).is_some_and(|definition| {
+            definition.get("oneOf").is_some() || definition.get("anyOf").is_some()
+        }) && !registry
             .defs
             .get(name)
-            .is_some_and(|d| d.get("oneOf").is_some() || d.get("anyOf").is_some())
+            .is_some_and(|definition| string_enum_values(definition).is_some())
         {
-            return "java.util.Map<String, Object>".into();
+            return if name == "IntegerJsonValue" {
+                "Object".into()
+            } else {
+                "java.util.Map<String, Object>".into()
+            };
         }
         return name.to_string();
+    }
+
+    if let Some(types) = obj.get("type").and_then(Value::as_array) {
+        let names: Vec<&str> = types
+            .iter()
+            .map(|value| {
+                value
+                    .as_str()
+                    .unwrap_or_else(|| reject(ctx, "type array 项必须是字符串"))
+            })
+            .collect();
+        let non_null: Vec<&str> = names
+            .iter()
+            .copied()
+            .filter(|name| *name != "null")
+            .collect();
+        if non_null.len() == 1 {
+            let mut normalized = obj.clone();
+            normalized.insert("type".to_string(), Value::String(non_null[0].to_string()));
+            return render(
+                registry,
+                &Value::Object(normalized),
+                ctx,
+                nullable || names.contains(&"null"),
+            );
+        }
+        return "java.util.Map<String, Object>".into();
     }
 
     // anyOf：仅接受 Option 模式 [T, null]（其余联合 → 原始 JSON 映射）。
@@ -147,10 +180,48 @@ fn is_null_schema(node: &Value) -> bool {
     node.get("type").and_then(Value::as_str) == Some("null")
 }
 
+fn string_enum_values(node: &Value) -> Option<Vec<String>> {
+    let obj = node.as_object()?;
+    if obj.get("type").and_then(Value::as_str) == Some("string") {
+        if let Some(values) = obj.get("enum").and_then(Value::as_array) {
+            return values
+                .iter()
+                .map(|value| value.as_str().map(str::to_string))
+                .collect();
+        }
+        return obj
+            .get("const")
+            .and_then(Value::as_str)
+            .map(|value| vec![value.to_string()]);
+    }
+    let variants = obj.get("oneOf")?.as_array()?;
+    if variants.is_empty() {
+        return None;
+    }
+    let mut values = Vec::new();
+    for variant in variants {
+        values.extend(string_enum_values(variant)?);
+    }
+    Some(values)
+}
+
 /// 行内枚举（字段级 string+enum）暂不建模为嵌套枚举：以 String 承载
 ///（判别值见契约）。本仓契约的行内枚举面为空，出现即拒绝以防漂移。
 fn render_inline_enum_name(_ctx: &str) -> String {
     "String".into()
+}
+
+fn render_string_enum(name: &str, values: &[String]) -> String {
+    let mut out = format!("    public enum {name} {{\n");
+    for value in values {
+        let constant = sanitize_constant(value);
+        if constant != value.as_str() {
+            out.push_str(&format!("        @JsonProperty(\"{value}\")\n"));
+        }
+        out.push_str(&format!("        {constant},\n"));
+    }
+    out.push_str("    }\n");
+    out
 }
 
 /// 一条 record / enum 声明。
@@ -162,20 +233,19 @@ fn render_named(registry: &Registry, name: &str, def: &Value) -> String {
 
     // 字符串枚举 → Java enum（常量名净化，原名 @JsonProperty）。
     if let Some(values) = obj.get("enum").and_then(Value::as_array) {
-        let mut out = String::new();
-        out.push_str(&format!("    public enum {name} {{\n"));
-        for v in values {
-            let s = v
-                .as_str()
-                .unwrap_or_else(|| reject(&ctx, "枚举值必须是字符串"));
-            let constant = sanitize_constant(s);
-            if constant != s {
-                out.push_str(&format!("        @JsonProperty(\"{s}\")\n"));
-            }
-            out.push_str(&format!("        {constant},\n"));
-        }
-        out.push_str("    }\n");
-        return out;
+        let strings: Vec<String> = values
+            .iter()
+            .map(|value| {
+                value
+                    .as_str()
+                    .unwrap_or_else(|| reject(&ctx, "枚举值必须是字符串"))
+                    .to_string()
+            })
+            .collect();
+        return render_string_enum(name, &strings);
+    }
+    if let Some(values) = string_enum_values(def) {
+        return render_string_enum(name, &values);
     }
 
     // oneOf / anyOf 联合定义：单分支（常见于 oneOf 包一层 string-enum）→

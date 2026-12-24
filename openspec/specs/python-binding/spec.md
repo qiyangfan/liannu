@@ -8,7 +8,7 @@ Python 包：让 Python 程序以原生扩展的形式使用引擎——接口�
 
 ### Requirement: Python 接口与契约一一对应
 
-Python 包 SHALL 提供 `python-api` 规定的接口：引擎、策略、目录、主体属性的构造，check、guard、lint、format、analyze、interpret、explain、lineage 八个调用，以及 dialects、rules 两个清单函数。`interpret` SHALL 返回 `interpretation/1`；`explain` SHALL 接收调用方提供的计划并返回 `query-plan-analysis/1`。返回值 SHALL 为带类型标注的不可变对象；guard 的放行结果 SHALL 只有可执行与拒绝两种，拒绝结果 SHALL NOT 携带 SQL 文本。
+Python 包 SHALL 提供 `python-api` 规定的接口：引擎与策略的构造与 `Engine.catalog` 目录构造，check、guard、advisory、analyze、lineage、format、interpret、explain、workload 九个调用，mongo、es、redis、milvus、memcached 五个模型调用，以及 dialects、default_policy_doc 两个清单函数与 `main` 命令入口。`interpret` SHALL 返回 `interpretation/1`；`explain` SHALL 接收调用方提供的计划并返回 `query-plan-analysis/1`；模型调用 SHALL 接收对应模型的请求文档与显式来源声明并返回 `model-envelope/1` 外壳对象。返回值 SHALL 为带类型标注的不可变对象；guard 的放行结果 SHALL 只有可执行与拒绝两种，拒绝结果 SHALL NOT 携带 SQL 文本。
 
 #### Scenario: 判定返回契约对象
 
@@ -51,6 +51,42 @@ Python 包 SHALL 提供 `python-api` 规定的接口：引擎、策略、目录�
 - **GIVEN** 计划输入标记 `dialect=postgres`、受支持格式版本与合法载荷
 - **WHEN** 调用 `explain`
 - **THEN** 返回的契约版本为 `query-plan-analysis/1`，不执行或连接数据库
+
+#### Scenario: 统一分析与命令行输出一致
+
+- **GIVEN** 同一份 SQL 与默认策略
+- **WHEN** 分别经 `analyze` 序列化与 CLI `analyze` 输出
+- **THEN** 两份输出逐字节相同
+
+#### Scenario: 血缘与目录与命令行输出一致
+
+- **GIVEN** 同一份 SQL
+- **WHEN** 分别经 `lineage`/`catalog` 序列化与对应 CLI 子命令 JSON 输出
+- **THEN** 两份输出逐字节相同
+
+#### Scenario: format 返回绑定契约报告
+
+- **GIVEN** SQL 为 `select 1`
+- **WHEN** 调用 `format`
+- **THEN** 返回 `format/1` 报告（与 Node `format_text` 同一契约；CLI `--json` 信封是命令行展示层口径，二者排版文本一致）
+
+#### Scenario: 模型调用返回契约对象
+
+- **GIVEN** 一份 Mongo find 文档与来源声明
+- **WHEN** 调用 mongo 模型调用
+- **THEN** 返回对象 contract_version 为 `model-envelope/1`，model 为 mongodb，字段与 mongodb-analysis 契约一致
+
+#### Scenario: 模型调用返回外壳对象
+
+- **GIVEN** 一份 Mongo find 文档与来源声明
+- **WHEN** 调用 mongo 模型调用
+- **THEN** 返回对象 contract_version 为 `model-envelope/1`，model 为 mongodb，字段与 mongodb-analysis 契约一致
+
+#### Scenario: 模型调用与命令行输出一致
+
+- **GIVEN** 同一份模型请求文档与来源声明
+- **WHEN** 分别经 Python 包序列化与对应 CLI 子命令输出
+- **THEN** 两份输出逐字节相同
 
 ### Requirement: 序列化与其他入口一致
 
@@ -117,7 +153,7 @@ Python 包的运行时依赖 SHALL NOT 包含任何 SQL 解析库；包 SHALL �
 
 ### Requirement: 判定期间不占用解释器锁
 
-八个调用的计算期间 SHALL NOT 持有 Python 解释器锁，使多线程调用得以并行。
+各调用的计算期间 SHALL NOT 持有 Python 解释器锁，使多线程调用得以并行。
 
 #### Scenario: 多线程判定确实并行
 

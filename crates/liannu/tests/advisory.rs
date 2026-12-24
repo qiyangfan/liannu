@@ -198,6 +198,35 @@ fn migration_pack_disabled_by_default() {
 }
 
 #[test]
+fn migration_drop_table_notice_is_gated_by_profile() {
+    let e = engine();
+    let p = policy();
+    let sql = "DROP TABLE orders";
+
+    let default = e.analyze(sql, &p, None);
+    assert!(!default
+        .advisory
+        .advisories
+        .iter()
+        .any(|advisory| advisory.rule == "MIG.001"));
+
+    let migration = e.analyze_with_options(
+        sql,
+        &p,
+        None,
+        &AdvisoryOptions {
+            migration_profile: true,
+            ..AdvisoryOptions::default()
+        },
+    );
+    assert!(migration
+        .advisory
+        .advisories
+        .iter()
+        .any(|advisory| advisory.rule == "MIG.001"));
+}
+
+#[test]
 fn gate_rejected_documents_skip_draft_scan_but_keep_content_scan() {
     let e = engine();
     let p = policy();

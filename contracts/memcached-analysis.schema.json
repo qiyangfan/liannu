@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MemcachedPayload",
+  "description": "Memcached 模型负载。",
+  "type": "object",
+  "properties": {
+    "command": {
+      "description": "协议命令名；无法解析时为空串。",
+      "type": "string"
+    },
+    "contract_version": {
+      "type": "string",
+      "const": "memcached-analysis/1"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MemcachedFinding"
+      }
+    },
+    "key_count": {
+      "description": "get/gets/gat/gats 请求中的 key 数量，其余命令为 null。",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "contract_version",
+    "command",
+    "findings"
+  ],
+  "$defs": {
+    "MemcachedCode": {
+      "description": "模型发现码。",
+      "type": "string",
+      "enum": [
+        "INPUT_MALFORMED",
+        "INPUT_TOO_LARGE",
+        "ARITY_MISMATCH",
+        "UNKNOWN_COMMAND",
+        "KEYSPACE_SCAN",
+        "DESTRUCTIVE_COMMAND",
+        "ADMIN_COMMAND"
+      ]
+    },
+    "MemcachedFinding": {
+      "description": "一条 Memcached 风险发现。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/MemcachedCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    }
+  }
+}

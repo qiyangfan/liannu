@@ -6,7 +6,11 @@ use liannu::{format_sql, FormatOptions};
 use liannu::{Dialect, Engine, EngineOptions, Policy, PolicyDoc};
 
 fn fmt(sql: &str, dialect: Dialect) -> String {
-    match format_sql(sql, dialect, &FormatOptions::default()) {
+    fmt_with_options(sql, dialect, &FormatOptions::default())
+}
+
+fn fmt_with_options(sql: &str, dialect: Dialect, options: &FormatOptions) -> String {
+    match format_sql(sql, dialect, options) {
         liannu::format::FormatOutcome::Formatted(text) => text,
         liannu::format::FormatOutcome::Passthrough { reason, detail } => {
             panic!("expected formatted, got {reason}: {detail}")
@@ -16,7 +20,15 @@ fn fmt(sql: &str, dialect: Dialect) -> String {
 
 /// 四道门禁共用：格式化输出再解析，语法树与原语句相同（忽略位置）。
 fn assert_roundtrip_preserves_ast(sql: &str, dialect: Dialect) {
-    let formatted = fmt(sql, dialect);
+    assert_roundtrip_preserves_ast_with_options(sql, dialect, &FormatOptions::default());
+}
+
+fn assert_roundtrip_preserves_ast_with_options(
+    sql: &str,
+    dialect: Dialect,
+    options: &FormatOptions,
+) {
+    let formatted = fmt_with_options(sql, dialect, options);
     let parsed_before = sqlparser::parser::Parser::parse_sql(liannu::parser_for(dialect), sql)
         .expect("original parses");
     let parsed_after =
@@ -404,6 +416,147 @@ fn cte_body_keeps_parentheses() {
     assert_roundtrip_preserves_ast(sql, Dialect::Postgres);
 }
 
+fn options_with_newline(value: &str) -> FormatOptions {
+    serde_json::from_str(&format!(r#"{{"newline":"{value}"}}"#))
+        .unwrap_or_else(|error| panic!("newline option {value:?} must deserialize: {error}"))
+}
+
+#[test]
+fn newline_options_normalize_generated_text_and_preserve_passthrough() {
+    assert_eq!(
+        serde_json::to_value(FormatOptions::default()).expect("default options")["newline"],
+        "lf"
+    );
+    assert_eq!(
+        fmt_with_options("select 1", Dialect::Postgres, &options_with_newline("lf")),
+        "SELECT 1\n"
+    );
+    let crlf = options_with_newline("crlf");
+    assert_eq!(
+        serde_json::to_value(&crlf).expect("CRLF options")["newline"],
+        "crlf"
+    );
+    assert_eq!(
+        fmt_with_options("select 1", Dialect::Postgres, &crlf),
+        "SELECT 1\r\n"
+    );
+    let auto = options_with_newline("auto");
+    assert_eq!(
+        serde_json::to_value(&auto).expect("auto options")["newline"],
+        "auto"
+    );
+    assert!(serde_json::from_str::<FormatOptions>(r#"{"newline":"cr_lf"}"#).is_err());
+    assert_eq!(
+        fmt_with_options(
+            "select 1;\r\nselect 2;\nselect 3",
+            Dialect::Postgres,
+            &options_with_newline("auto")
+        ),
+        "SELECT 1;\r\n\r\nSELECT 2;\r\n\r\nSELECT 3\r\n"
+    );
+    assert_eq!(
+        fmt_with_options(
+            "select 1;\nselect 2;\r\nselect 3",
+            Dialect::Postgres,
+            &options_with_newline("auto")
+        ),
+        "SELECT 1;\n\nSELECT 2;\n\nSELECT 3\n"
+    );
+    assert_eq!(
+        fmt_with_options("select 1", Dialect::Postgres, &options_with_newline("auto")),
+        "SELECT 1\n"
+    );
+
+    let sql = "select 1;\nCREATE TABLE t (\r\n  id INT\r\n);\nselect 2";
+    let options = options_with_newline("auto");
+    let formatted = fmt_with_options(sql, Dialect::Postgres, &options);
+    assert!(
+        formatted.contains("CREATE TABLE t (\r\n  id INT\r\n);"),
+        "{formatted:?}"
+    );
+    assert!(formatted.starts_with("SELECT 1;\n\n"), "{formatted:?}");
+    assert!(formatted.ends_with(";\n\nSELECT 2\n"), "{formatted:?}");
+    assert_eq!(
+        fmt_with_options(&formatted, Dialect::Postgres, &options),
+        formatted
+    );
+}
+
+#[test]
+fn cte_layout_adapts_to_width_and_preserves_ast_and_order() {
+    let short =
+        "WITH recent_orders AS (SELECT order_id FROM orders) SELECT order_id FROM recent_orders";
+    let short_text = match format_sql(short, Dialect::Postgres, &FormatOptions::default()) {
+        liannu::format::FormatOutcome::Formatted(text) => text,
+        other => panic!("short CTE should format: {other:?}"),
+    };
+    assert!(
+        short_text.contains("WITH recent_orders AS (SELECT order_id FROM orders)"),
+        "{short_text}"
+    );
+    assert_roundtrip_preserves_ast(short, Dialect::Postgres);
+
+    let grouped = "WITH c AS (SELECT id FROM t GROUP BY id) SELECT id FROM c";
+    let grouped_text = fmt_with_options(grouped, Dialect::Postgres, &FormatOptions::default());
+    assert!(
+        grouped_text.contains("WITH c AS (SELECT id FROM t GROUP BY id)"),
+        "{grouped_text}"
+    );
+    assert_roundtrip_preserves_ast(grouped, Dialect::Postgres);
+
+    let sql = "WITH c AS (SELECT order_id, customer_id, total FROM orders WHERE status = 'active') SELECT order_id FROM c";
+    let options = FormatOptions {
+        line_width: 40,
+        ..FormatOptions::default()
+    };
+    let formatted = match format_sql(sql, Dialect::Postgres, &options) {
+        liannu::format::FormatOutcome::Formatted(text) => text,
+        other => panic!("long CTE should format: {other:?}"),
+    };
+    assert!(formatted.contains("\n  FROM orders"), "{formatted}");
+    assert!(
+        formatted.contains("\n  WHERE status = 'active'"),
+        "{formatted}"
+    );
+    assert!(
+        formatted
+            .lines()
+            .all(|line| line.chars().count() <= options.line_width),
+        "line wider than {}: {formatted}",
+        options.line_width
+    );
+    assert_roundtrip_preserves_ast_with_options(sql, Dialect::Postgres, &options);
+    assert_eq!(
+        fmt_with_options(&formatted, Dialect::Postgres, &options),
+        formatted
+    );
+}
+
+#[test]
+fn with_list_breaks_by_comma_position_and_keeps_cte_order() {
+    let sql = "WITH a AS (SELECT 1), b AS (SELECT 2) SELECT 1";
+    for (position, expected) in [
+        (liannu::format::doc::CommaPosition::Leading, "\n,b AS"),
+        (liannu::format::doc::CommaPosition::Trailing, ",\n"),
+    ] {
+        let options = FormatOptions {
+            line_width: 30,
+            comma_position: position,
+            ..FormatOptions::default()
+        };
+        let formatted = fmt_with_options(sql, Dialect::Postgres, &options);
+        assert!(formatted.contains(expected), "{position:?}: {formatted}");
+        let a = formatted.find("a AS").expect("first CTE");
+        let b = formatted.find("b AS").expect("second CTE");
+        assert!(a < b, "CTE order changed: {formatted}");
+        assert_eq!(
+            fmt_with_options(&formatted, Dialect::Postgres, &options),
+            formatted
+        );
+        assert_roundtrip_preserves_ast_with_options(sql, Dialect::Postgres, &options);
+    }
+}
+
 #[test]
 fn multi_statement_passthrough_keeps_source_text() {
     // 回归（评审发现 D-3/D-4）：原样返回的语句用原文区间（含终止分号），
@@ -768,6 +921,94 @@ fn empty_output_stays_empty() {
 /// 杀 mod.rs:571:43（!= → == in format_report）。
 /// changed 旗标反转：小写输入被改写（changed 必真）、已规范输入（必假），
 /// 两个方向一次锁死。现库内测试无 format_report 面（wasm/node 不进基线）。
+#[test]
+fn range_formatter_rewrites_only_overlapping_statement_and_validates_byte_boundaries() {
+    let sql = "SELECT 1;\nselect '中文' from t;  SELECT 3";
+    let start = sql.find("select '中文'").expect("second statement");
+    let end = start + "select '中文'".len();
+    let output = liannu::format::format_sql_range(
+        sql,
+        Dialect::Postgres,
+        &FormatOptions::default(),
+        start,
+        end,
+    )
+    .expect("valid range");
+    assert!(output.starts_with("SELECT 1;\n"), "{output:?}");
+    assert!(output.contains("SELECT '中文'\nFROM t"), "{output:?}");
+    assert!(output.ends_with("\n\nSELECT 3"), "{output:?}");
+
+    assert!(liannu::format::format_sql_range(
+        sql,
+        Dialect::Postgres,
+        &FormatOptions::default(),
+        end,
+        start,
+    )
+    .is_err());
+    assert!(liannu::format::format_sql_range(
+        sql,
+        Dialect::Postgres,
+        &FormatOptions::default(),
+        start + "select '".len() + 1,
+        end,
+    )
+    .is_err());
+    assert!(liannu::format::format_sql_range(
+        sql,
+        Dialect::Postgres,
+        &FormatOptions::default(),
+        0,
+        sql.len() + 1,
+    )
+    .is_err());
+}
+
+#[test]
+fn statement_edits_apply_to_the_full_formatted_text_and_skip_passthrough() {
+    let sql = "select 1; CREATE TABLE t (id INT)\n";
+    let expected = fmt(sql, Dialect::Postgres);
+    let edits = liannu::format::format_edits(sql, Dialect::Postgres, &FormatOptions::default())
+        .expect("statement edits");
+    assert_eq!(edits.len(), 1, "passthrough statement must not get an edit");
+    assert_eq!(edits[0].start_byte, 0);
+    assert_eq!(
+        liannu::format::apply_format_edits(sql, &edits).expect("apply edits"),
+        expected
+    );
+    assert!(liannu::format::apply_format_edits(
+        sql,
+        &[liannu::format::FormatEdit {
+            start_byte: sql.len(),
+            end_byte: 0,
+            replacement: String::new(),
+        }]
+    )
+    .is_err());
+}
+
+#[test]
+fn trailing_comment_keeps_final_newline_in_all_formatter_outputs() {
+    let sql = "select 1; -- tail";
+    let expected = fmt(sql, Dialect::Postgres);
+    assert!(expected.ends_with('\n'), "{expected:?}");
+
+    let edits = liannu::format::format_edits(sql, Dialect::Postgres, &FormatOptions::default())
+        .expect("statement edits");
+    let applied = liannu::format::apply_format_edits(sql, &edits).expect("apply edits");
+    assert_eq!(applied, expected);
+
+    let json =
+        liannu::format::format_cli_json(sql, Dialect::Postgres, &FormatOptions::default(), None)
+            .expect("CLI formatter JSON");
+    let report: serde_json::Value = serde_json::from_str(&json).expect("JSON report");
+    let text = report["statements"][0]["text"]
+        .as_str()
+        .expect("formatted statement text");
+    assert!(text.ends_with('\n'), "{text:?}");
+    assert_eq!(text, expected);
+}
+
 #[test]
 fn format_report_changed_flag() {
     let rewritten = liannu::format_report("select 1", Dialect::Postgres, &FormatOptions::default());

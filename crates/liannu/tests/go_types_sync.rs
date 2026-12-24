@@ -18,3 +18,15 @@ fn go_types_match_regeneration() {
         "types_gen.go 与重新生成不一致：手改了生成物，或契约漂移未重生成"
     );
 }
+
+#[test]
+fn go_types_preserve_nullable_values_and_string_enums() {
+    let generated = gen_go_types_core::generate_go();
+    assert!(generated.contains("ProductVersion *string `json:\"product_version,omitempty\"`"));
+    assert!(generated.contains("SourceKind *PlanSourceKind `json:\"source_kind,omitempty\"`"));
+    assert!(generated.contains("Evidence EvidenceCategory `json:\"evidence\"`"));
+    assert!(generated.contains("Model ModelKind `json:\"model\"`"));
+    assert!(generated.contains("type EvidenceCategory string"));
+    assert!(generated.contains("type PlanSourceKind string"));
+    assert!(!generated.contains("json:\"time_window,\""));
+}

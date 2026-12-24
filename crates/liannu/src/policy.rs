@@ -74,6 +74,18 @@ pub enum PolicySection {
 }
 
 impl PolicyDoc {
+    /// 文本入口（CLI/绑定/HTTP 的策略 JSON 由此统一解析）：文档级 JSON 重复键
+    /// 拒绝——serde 的 last-wins 会静默用后一份清单覆盖前一份，歧义文档不进判定面
+    /// （与外壳/模型输入同口径）。
+    pub fn from_json(text: &str) -> Result<PolicyDoc, PolicyError> {
+        if let Some(key) = crate::envelope::duplicate_json_key(text) {
+            return Err(PolicyError::new(format!(
+                "duplicate JSON object key {key:?}"
+            )));
+        }
+        serde_json::from_str(text).map_err(|e| PolicyError::new(e.to_string()))
+    }
+
     /// 纯合并策略层；只合并文档数据，不访问外部状态。
     pub fn merge_layers(
         base: &PolicyDoc,
@@ -1485,6 +1497,22 @@ mod tests {
             ..PolicyDoc::default()
         };
         assert_eq!(policy(capped, Dialect::Postgres).max_in_values(), Some(3));
+    }
+
+    /// 文本入口的重复键拒绝：后一份空 row_rules 会静默吞掉前一份清单。
+    #[test]
+    fn from_json_rejects_duplicate_object_keys_and_parses_valid_docs() {
+        let doc = PolicyDoc::from_json(
+            r#"{"use_dialect_defaults": false, "row_rules": [{"table": "goods", "predicate": {"kind": "is_null", "column": "deleted_at", "negated": false}}]}"#,
+        )
+        .expect("valid policy json");
+        assert!(doc.row_rules.iter().any(|rule| rule.table == "goods"));
+
+        let err = PolicyDoc::from_json(
+            r#"{"row_rules": [{"table": "goods", "predicate": {"kind": "is_null", "column": "deleted_at", "negated": false}}], "row_rules": []}"#,
+        )
+        .expect_err("duplicate key rejected");
+        assert!(err.message.contains("duplicate JSON object key"), "{err:?}");
     }
 
     // 杀 crates/liannu/src/policy.rs:833:21: delete match arm Some(FunctionCategory::Nondeterministic) in Policy::forbid_func

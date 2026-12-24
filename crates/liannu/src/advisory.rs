@@ -2591,6 +2591,24 @@ pub(crate) fn run_advisories(
             RulePack::Sty => {
                 merge_drafts(drafts, meta, options, &mut report.advisories);
             }
+            RulePack::Mig if meta.id == "MIG.001" => {
+                for (statement, model) in statements.iter().enumerate() {
+                    if model.audit.migration_action
+                        == Some(crate::model::MigrationAction::DropTable)
+                    {
+                        report.advisories.push(Advisory {
+                            rule: meta.id,
+                            level: options.level_of(meta),
+                            message: "Dropping a table requires migration review".to_string(),
+                            statement,
+                            location: None,
+                            params: Params::new(),
+                            suggestion: None,
+                            fix: None,
+                        });
+                    }
+                }
+            }
             _ => {}
         }
     }

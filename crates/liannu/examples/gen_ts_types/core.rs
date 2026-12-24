@@ -105,6 +105,27 @@ fn render(registry: &Registry, node: &Value, ctx: &str) -> String {
         return sanitize_name(name);
     }
 
+    if let Some(types) = obj.get("type").and_then(Value::as_array) {
+        if types.is_empty() {
+            reject(ctx, "type array 不能为空");
+        }
+        let parts: Vec<String> = types
+            .iter()
+            .map(|value| {
+                let name = value
+                    .as_str()
+                    .unwrap_or_else(|| reject(ctx, "type array 项必须是字符串"));
+                if name == "null" {
+                    return "null".to_string();
+                }
+                let mut normalized = obj.clone();
+                normalized.insert("type".to_string(), Value::String(name.to_string()));
+                render(registry, &Value::Object(normalized), ctx)
+            })
+            .collect();
+        return parts.join(" | ");
+    }
+
     // anyOf：仅接受 Option 模式 [T, null]
     if let Some(any_of) = obj.get("anyOf").and_then(Value::as_array) {
         return render_option_union(registry, any_of, ctx);
@@ -190,7 +211,13 @@ fn inline_object(registry: &Registry, obj: &serde_json::Map<String, Value>, ctx:
 /// 对象 → interface 成员列表。required 之外的成员全部带 `?`。
 fn render_object(registry: &Registry, obj: &serde_json::Map<String, Value>, ctx: &str) -> String {
     let Some(properties) = obj.get("properties").and_then(Value::as_object) else {
-        return "Record<string, unknown>".into();
+        let value_type = match obj.get("additionalProperties") {
+            Some(schema @ Value::Object(_)) => render(registry, schema, &format!("{ctx}.*")),
+            Some(Value::Bool(false)) => "never".into(),
+            Some(Value::Bool(true)) | None => "unknown".into(),
+            Some(_) => reject(ctx, "additionalProperties 必须是 schema 或布尔值"),
+        };
+        return format!("Record<string, {value_type}>");
     };
     let required: Vec<&str> = obj
         .get("required")

@@ -31,8 +31,18 @@
 | [ADR-0084](ADR-0044-language-bindings.md) | 0084 | 019 liannu-java：FFM、最低 JDK 22 | 2026-12-17 |
 | [ADR-0085](ADR-0044-language-bindings.md) | 0085 | 019 liannu-go：cgo、契约生成结构体、AddCleanup 兜底 | 2026-12-17 |
 | [ADR-0086](ADR-0019-rule-framework.md) | 0086 | 019 工作负载分析：零 IO 内核、宿主采集开关与 observed_input 口径 | 2026-12-17 |
-| [ADR-0087](ADR-0001-foundation.md) | 0087 | 020 多模型数据访问路线：模型独立契约，不做万能 AST | 2026-12-17 |
+| [ADR-0087](ADR-0001-foundation.md) | 0087 | 020 多模型数据访问路线：模型独立契约，不做万能 AST；043 Memcached 契约落地 | 2026-12-17 |
 | [ADR-0088](ADR-0001-foundation.md) | 0088 | 023 标识符匹配语义：方言事实 + 单一共享匹配函数，find_table 签名破坏 | 2026-12-17 |
+| [ADR-0089](ADR-0070-engineering-baseline.md) | 0089 | 归档长尾清单全量处置：194 条逐项裁决 | 2026-12-18 |
+| [ADR-0090](ADR-0001-foundation.md) | 0090 | 031 多模型证据外壳：字段白名单即宪法，负载单一挂载点 | 2026-12-23 |
+| [ADR-0091](ADR-0001-foundation.md) | 0091 | 032 MongoDB 契约落地：Extended JSON v2 词表封闭与运算符零上报 | 2026-12-23 |
+| [ADR-0092](ADR-0001-foundation.md) | 0092 | 033 Elasticsearch 契约落地：封闭字段面与 hedging 措辞纪律 | 2026-12-23 |
+| [ADR-0093](ADR-0001-foundation.md) | 0093 | 034 Redis 契约落地：官方元数据登记表与容器子命令归一 | 2026-12-23 |
+| [ADR-0094](ADR-0001-foundation.md) | 0094 | 035 Milvus 契约落地与向量首产品选定 | 2026-12-23 |
+| [ADR-0095](ADR-0001-foundation.md) | 0095 | 剩余 SQL 与非 SQL 产品路线候选收口：全部裁决不做 | 2026-12-23 |
+| [ADR-0096](ADR-0040-integrations.md) | 0096 | HTTP 边车旧路由漂移按既有契约补齐 | 2026-12-23 |
+| [ADR-0097](ADR-0051-dev-tools.md) | 0097 | 015-7.3 不设独立 VS Code 人工验收门禁 | 2026-12-23 |
+| [ADR-0098](ADR-0070-engineering-baseline.md) | 0098 | semver-checks 保持 0.52.0 并修正发布门禁判据与触发器 | 2026-12-23 |
 
 原编号 → 篇的映射：0001~0009→0001；0010~0012→0010；0013~0018→0013；0019~0027→0019；
 0028~0033→0028；0034~0039→0034；0040~0043→0040；0044~0050→0044；0051~0055→0051；

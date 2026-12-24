@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ModelEnvelope",
+  "description": "多模型报告外壳（`model-envelope/1`）。",
+  "type": "object",
+  "properties": {
+    "completeness": {
+      "$ref": "#/$defs/SamplingCompleteness"
+    },
+    "contract_version": {
+      "type": "string",
+      "const": "model-envelope/1"
+    },
+    "declared_version": {
+      "description": "调用方声明的版本边界；引擎承载不校真伪。",
+      "type": "string",
+      "pattern": "[^\\s]"
+    },
+    "evidence": {
+      "$ref": "#/$defs/EvidenceCategory"
+    },
+    "model": {
+      "$ref": "#/$defs/ModelKind"
+    },
+    "payload": {
+      "description": "模型负载整体挂载点（透传；模型契约各自定义内部结构）。",
+      "$ref": "#/$defs/IntegerJsonValue"
+    },
+    "product": {
+      "description": "调用方声明的产品边界；引擎承载不改写。",
+      "type": "string",
+      "pattern": "[^\\s]"
+    },
+    "time_window": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TimeWindow"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "model",
+    "product",
+    "declared_version",
+    "evidence",
+    "completeness",
+    "verdict",
+    "payload"
+  ],
+  "$defs": {
+    "EvidenceCategory": {
+      "description": "证据类别（020 design 决策 5 的四类；封闭枚举）。",
+      "oneOf": [
+        {
+          "description": "静态请求：只证明结构风险，不含任何运行事实。",
+          "type": "string",
+          "const": "static_request"
+        },
+        {
+          "description": "来源计划事实。",
+          "type": "string",
+          "const": "plan"
+        },
+        {
+          "description": "单次运行记录（计时边界/单位随来源）。",
+          "type": "string",
+          "const": "runtime_sample"
+        },
+        {
+          "description": "聚合指标（窗口与完整度随来源）。",
+          "type": "string",
+          "const": "aggregate"
+        }
+      ]
+    },
+    "IntegerJsonValue": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IntegerJsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/IntegerJsonValue"
+          }
+        }
+      ]
+    },
+    "ModelKind": {
+      "description": "模型标识：封闭枚举，未登记模型在解析层直接拒绝（031 spec「来源身份」）。",
+      "oneOf": [
+        {
+          "description": "MongoDB 文档/聚合管道（032）。",
+          "type": "string",
+          "const": "mongodb"
+        },
+        {
+          "description": "Elasticsearch Query DSL（033）。",
+          "type": "string",
+          "const": "elasticsearch"
+        },
+        {
+          "description": "Redis 命令（034）。",
+          "type": "string",
+          "const": "redis"
+        },
+        {
+          "description": "Milvus 向量检索（035）。",
+          "type": "string",
+          "const": "milvus"
+        },
+        {
+          "description": "Memcached 命令（043）。",
+          "type": "string",
+          "const": "memcached"
+        }
+      ]
+    },
+    "SamplingCompleteness": {
+      "description": "采样完整度：unknown 是中性承载，不得双向解释（020 证据边界）。",
+      "type": "string",
+      "enum": [
+        "complete",
+        "sampled",
+        "unknown"
+      ]
+    },
+    "TimeWindow": {
+      "description": "显式时间窗：整数边界 + 单位；不含墙钟时间与日历语义。",
+      "type": "object",
+      "properties": {
+        "end": {
+          "type": "integer",
+          "format": "int64",
+          "maximum": 9223372036854775807,
+          "minimum": -9223372036854775808
+        },
+        "start": {
+          "type": "integer",
+          "format": "int64",
+          "maximum": 9223372036854775807,
+          "minimum": -9223372036854775808
+        },
+        "unit": {
+          "$ref": "#/$defs/TimeWindowUnit"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end",
+        "unit"
+      ]
+    },
+    "TimeWindowUnit": {
+      "description": "时间窗单位：封闭枚举；换算与对齐是提供方职责，外壳只承载显式区间。",
+      "oneOf": [
+        {
+          "description": "毫秒。",
+          "type": "string",
+          "const": "ms"
+        },
+        {
+          "description": "秒。",
+          "type": "string",
+          "const": "s"
+        },
+        {
+          "description": "分钟。",
+          "type": "string",
+          "const": "m"
+        },
+        {
+          "description": "小时。",
+          "type": "string",
+          "const": "h"
+        },
+        {
+          "description": "天。",
+          "type": "string",
+          "const": "d"
+        }
+      ]
+    },
+    "Verdict": {
+      "description": "三态判定结论。没有问题项为 PASS；存在拦截类问题项为 BLOCKED；\n存在错误类问题项为 ERROR；ERROR 优先于 BLOCKED。",
+      "type": "string",
+      "enum": [
+        "PASS",
+        "BLOCKED",
+        "ERROR"
+      ]
+    }
+  }
+}

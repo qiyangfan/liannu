@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RedisInput",
+  "description": "分析输入。",
+  "type": "object",
+  "properties": {
+    "declared_version": {
+      "type": "string"
+    },
+    "product": {
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/RedisRequest"
+    }
+  },
+  "required": [
+    "product",
+    "declared_version",
+    "request"
+  ],
+  "$defs": {
+    "RedisRequest": {
+      "description": "解析后的请求形态（失败捕获为变体）。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Command": {
+              "type": "object",
+              "properties": {
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "args"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Command"
+          ]
+        },
+        {
+          "description": "形合法但未登记：fail-closed 拦截（兜底不能放行）。",
+          "type": "object",
+          "properties": {
+            "Unsupported": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Unsupported"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Invalid": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Invalid"
+          ]
+        }
+      ]
+    }
+  }
+}

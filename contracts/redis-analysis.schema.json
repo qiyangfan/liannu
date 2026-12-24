@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RedisPayload",
+  "description": "模型负载。",
+  "type": "object",
+  "properties": {
+    "command": {
+      "description": "归一后的命令名（UPPERCASE）；解析失败为空串。",
+      "type": "string"
+    },
+    "complexity_band": {
+      "description": "官方复杂度带的机械推导（fast / scaled / other）。",
+      "type": "string"
+    },
+    "contract_version": {
+      "type": "string",
+      "const": "redis-analysis/1"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RedisFinding"
+      }
+    },
+    "key_count": {
+      "description": "批量扇出键数（MGET/MSET/DEL/UNLINK/SINTER/SUNION/SDIFF 等按 arity\n可静态计数；其余为 null）。",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0
+    },
+    "since": {
+      "description": "官方登记的引入版本（登记表事实）。",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract_version",
+    "command",
+    "since",
+    "complexity_band",
+    "findings"
+  ],
+  "$defs": {
+    "RedisCode": {
+      "description": "拦截码（封闭码表；`DESTRUCTIVE_COMMAND` 为自命名类别——官方无 DESTRUCTIVE\nflag，`@dangerous` 是 ACL 类别）。",
+      "type": "string",
+      "enum": [
+        "INPUT_MALFORMED",
+        "INPUT_TOO_LARGE",
+        "ARITY_MISMATCH",
+        "UNKNOWN_COMMAND",
+        "KEYSPACE_SCAN",
+        "UNBOUNDED_READ",
+        "DESTRUCTIVE_COMMAND",
+        "ADMIN_COMMAND",
+        "SCRIPT_EXECUTION",
+        "NO_EXPIRY_WRITE"
+      ]
+    },
+    "RedisFinding": {
+      "description": "一条发现。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/RedisCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    }
+  }
+}

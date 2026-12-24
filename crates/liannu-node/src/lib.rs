@@ -69,6 +69,162 @@ fn canonical_to_value(text: &str) -> Result<serde_json::Value, ErrorCode> {
 
 /// 引擎：构造后不可变。异步任务在 libuv 线程池里重建引擎（Engine 不可 Clone，
 /// 但构造廉价；方言与档位是 Copy，原样带进任务）。
+/// MongoDB（032）：规范 JSON 文本形态。
+#[napi]
+pub fn mongo_text(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<String, ErrorCode> {
+    let input = liannu::mongo::parse_input(
+        &request,
+        liannu::mongo::MongoDeclaration {
+            product,
+            declared_version,
+        },
+        &liannu::mongo::MongoOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", e.to_string()))?;
+    Ok(liannu::mongo::analyze(&input).to_canonical_json())
+}
+
+/// MongoDB（032）：契约对象形态。
+#[napi]
+pub fn mongo(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<serde_json::Value, ErrorCode> {
+    let text = mongo_text(request, product, declared_version)?;
+    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+}
+
+/// Elasticsearch（033）：规范 JSON 文本形态；targets 为索引目标 inventory。
+#[napi]
+pub fn es_text(
+    request: String,
+    product: String,
+    declared_version: String,
+    targets: Option<Vec<String>>,
+) -> Result<String, ErrorCode> {
+    let input = liannu::es::parse_input(
+        &request,
+        liannu::es::EsDeclaration {
+            product,
+            declared_version,
+        },
+        targets.unwrap_or_default(),
+        &liannu::es::EsOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", e.to_string()))?;
+    Ok(liannu::es::analyze(&input).to_canonical_json())
+}
+
+/// Elasticsearch（033）：契约对象形态。
+#[napi]
+pub fn es(
+    request: String,
+    product: String,
+    declared_version: String,
+    targets: Option<Vec<String>>,
+) -> Result<serde_json::Value, ErrorCode> {
+    let text = es_text(request, product, declared_version, targets)?;
+    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+}
+
+/// Redis（034）：规范 JSON 文本形态。
+#[napi]
+pub fn redis_text(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<String, ErrorCode> {
+    let input = liannu::redis::parse_input(
+        &request,
+        liannu::redis::RedisDeclaration {
+            product,
+            declared_version,
+        },
+        &liannu::redis::RedisOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", e.to_string()))?;
+    Ok(liannu::redis::analyze(&input).to_canonical_json())
+}
+
+/// Redis（034）：契约对象形态。
+#[napi]
+pub fn redis(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<serde_json::Value, ErrorCode> {
+    let text = redis_text(request, product, declared_version)?;
+    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+}
+
+/// Milvus（035）：带端点身份的模型分析（文本形态）。
+#[napi]
+pub fn milvus_text(
+    request: String,
+    endpoint: String,
+    product: String,
+    declared_version: String,
+) -> Result<String, ErrorCode> {
+    let input = liannu::milvus::parse_input(
+        &endpoint,
+        &request,
+        liannu::milvus::MilvusDeclaration {
+            product,
+            declared_version,
+        },
+        &liannu::milvus::MilvusOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", e.to_string()))?;
+    Ok(liannu::milvus::analyze(&input).to_canonical_json())
+}
+
+/// Milvus（035）：契约对象形态。
+#[napi]
+pub fn milvus(
+    request: String,
+    endpoint: String,
+    product: String,
+    declared_version: String,
+) -> Result<serde_json::Value, ErrorCode> {
+    let text = milvus_text(request, endpoint, product, declared_version)?;
+    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+}
+
+/// Memcached（043）：命令数组的规范 JSON 文本形态。
+#[napi]
+pub fn memcached_text(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<String, ErrorCode> {
+    let input = liannu::memcached::parse_input(
+        &request,
+        liannu::memcached::MemcachedDeclaration {
+            product,
+            declared_version,
+        },
+        &liannu::memcached::MemcachedOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", e.to_string()))?;
+    Ok(liannu::memcached::analyze(&input).to_canonical_json())
+}
+
+/// Memcached（043）：契约对象形态。
+#[napi]
+pub fn memcached(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<serde_json::Value, ErrorCode> {
+    let text = memcached_text(request, product, declared_version)?;
+    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+}
+
 #[napi]
 pub struct Engine {
     inner: KernelEngine,
@@ -727,5 +883,205 @@ pub fn format_async(
         sql,
         dialect: d,
         options,
+    }))
+}
+
+enum ModelTaskInput {
+    Mongo {
+        request: String,
+        product: String,
+        declared_version: String,
+    },
+    Es {
+        request: String,
+        product: String,
+        declared_version: String,
+        targets: Vec<String>,
+    },
+    Redis {
+        request: String,
+        product: String,
+        declared_version: String,
+    },
+    Milvus {
+        request: String,
+        endpoint: String,
+        product: String,
+        declared_version: String,
+    },
+    Memcached {
+        request: String,
+        product: String,
+        declared_version: String,
+    },
+}
+
+/// 非 SQL 模型异步任务；所有输入在入队前取得所有权，在线程池中只跑内核。
+pub struct ModelTask(ModelTaskInput);
+
+impl Task for ModelTask {
+    type Output = String;
+    type JsValue = String;
+
+    fn compute(&mut self) -> napi::Result<String> {
+        match &self.0 {
+            ModelTaskInput::Mongo {
+                request,
+                product,
+                declared_version,
+            } => {
+                let input = liannu::mongo::parse_input(
+                    request,
+                    liannu::mongo::MongoDeclaration {
+                        product: product.clone(),
+                        declared_version: declared_version.clone(),
+                    },
+                    &liannu::mongo::MongoOptions::default(),
+                )
+                .map_err(|e| task_error("input", e.to_string()))?;
+                Ok(liannu::mongo::analyze(&input).to_canonical_json())
+            }
+            ModelTaskInput::Es {
+                request,
+                product,
+                declared_version,
+                targets,
+            } => {
+                let input = liannu::es::parse_input(
+                    request,
+                    liannu::es::EsDeclaration {
+                        product: product.clone(),
+                        declared_version: declared_version.clone(),
+                    },
+                    targets.clone(),
+                    &liannu::es::EsOptions::default(),
+                )
+                .map_err(|e| task_error("input", e.to_string()))?;
+                Ok(liannu::es::analyze(&input).to_canonical_json())
+            }
+            ModelTaskInput::Redis {
+                request,
+                product,
+                declared_version,
+            } => {
+                let input = liannu::redis::parse_input(
+                    request,
+                    liannu::redis::RedisDeclaration {
+                        product: product.clone(),
+                        declared_version: declared_version.clone(),
+                    },
+                    &liannu::redis::RedisOptions::default(),
+                )
+                .map_err(|e| task_error("input", e.to_string()))?;
+                Ok(liannu::redis::analyze(&input).to_canonical_json())
+            }
+            ModelTaskInput::Milvus {
+                request,
+                endpoint,
+                product,
+                declared_version,
+            } => {
+                let input = liannu::milvus::parse_input(
+                    endpoint,
+                    request,
+                    liannu::milvus::MilvusDeclaration {
+                        product: product.clone(),
+                        declared_version: declared_version.clone(),
+                    },
+                    &liannu::milvus::MilvusOptions::default(),
+                )
+                .map_err(|e| task_error("input", e.to_string()))?;
+                Ok(liannu::milvus::analyze(&input).to_canonical_json())
+            }
+            ModelTaskInput::Memcached {
+                request,
+                product,
+                declared_version,
+            } => {
+                let input = liannu::memcached::parse_input(
+                    request,
+                    liannu::memcached::MemcachedDeclaration {
+                        product: product.clone(),
+                        declared_version: declared_version.clone(),
+                    },
+                    &liannu::memcached::MemcachedOptions::default(),
+                )
+                .map_err(|e| task_error("input", e.to_string()))?;
+                Ok(liannu::memcached::analyze(&input).to_canonical_json())
+            }
+        }
+    }
+
+    fn resolve(&mut self, _env: Env, output: String) -> napi::Result<String> {
+        Ok(output)
+    }
+}
+
+#[napi]
+pub fn mongo_async(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> AsyncTask<ModelTask> {
+    AsyncTask::new(ModelTask(ModelTaskInput::Mongo {
+        request,
+        product,
+        declared_version,
+    }))
+}
+
+#[napi]
+pub fn es_async(
+    request: String,
+    product: String,
+    declared_version: String,
+    targets: Option<Vec<String>>,
+) -> AsyncTask<ModelTask> {
+    AsyncTask::new(ModelTask(ModelTaskInput::Es {
+        request,
+        product,
+        declared_version,
+        targets: targets.unwrap_or_default(),
+    }))
+}
+
+#[napi]
+pub fn redis_async(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> AsyncTask<ModelTask> {
+    AsyncTask::new(ModelTask(ModelTaskInput::Redis {
+        request,
+        product,
+        declared_version,
+    }))
+}
+
+#[napi]
+pub fn milvus_async(
+    request: String,
+    endpoint: String,
+    product: String,
+    declared_version: String,
+) -> AsyncTask<ModelTask> {
+    AsyncTask::new(ModelTask(ModelTaskInput::Milvus {
+        request,
+        endpoint,
+        product,
+        declared_version,
+    }))
+}
+
+#[napi]
+pub fn memcached_async(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> AsyncTask<ModelTask> {
+    AsyncTask::new(ModelTask(ModelTaskInput::Memcached {
+        request,
+        product,
+        declared_version,
     }))
 }

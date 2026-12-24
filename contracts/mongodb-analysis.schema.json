@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MongoPayload",
+  "description": "模型负载（整体挂载进外壳 payload；自带 kind 契约标识）。",
+  "type": "object",
+  "properties": {
+    "collection": {
+      "description": "目标集合/视图；`aggregate: 1`（db 级）为 null。",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "command": {
+      "description": "wire 命令名；解析失败时为空串。",
+      "type": "string"
+    },
+    "contract_version": {
+      "type": "string",
+      "const": "mongodb-analysis/1"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MongoFinding"
+      }
+    }
+  },
+  "required": [
+    "contract_version",
+    "command",
+    "findings"
+  ],
+  "$defs": {
+    "MongoCode": {
+      "description": "拦截码（负载 findings 的封闭码表；同主版本内不改义）。",
+      "type": "string",
+      "enum": [
+        "INPUT_MALFORMED",
+        "INPUT_TOO_LARGE",
+        "UNKNOWN_TYPE_TAG",
+        "UNSUPPORTED_COMMAND",
+        "SERVER_SIDE_JS",
+        "UNBOUNDED_FIND",
+        "FULL_SCAN_SHAPE",
+        "FIELD_EXPOSURE",
+        "AGGREGATION_FAN_OUT",
+        "UNBOUNDED_AGGREGATION",
+        "AGGREGATION_WRITE_STAGE",
+        "PRIVILEGED_META_STAGE",
+        "WRITE_ALL_DOCS"
+      ]
+    },
+    "MongoFinding": {
+      "description": "一条发现：code + 英文说明（官方口径措辞，含 hedging）。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/MongoCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    }
+  }
+}

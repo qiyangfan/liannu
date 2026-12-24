@@ -306,3 +306,23 @@ docs/）已齐，成稿需 owner 主导叙事，代理可按需起草单篇，�
 处置以本 ADR 与四个新 change 为准。015-7.3（真实编辑器人工验收）不属本轮处置，
 保留在 HANDOFF 待 owner 裁决清单。
 
+## ADR-0098 cargo-semver-checks 0.52.0 发布门禁修正
+
+状态：已接受　日期：2026-12-23
+
+## 决策
+
+保留 `cargo-semver-checks` 0.52.0 与 Rust 1.98.1。上游 0.52.0 已支持 rustdoc JSON format 60 和 61；移除 `PASS_SUM == 0` 即失败的守卫，因为主版本上调后所有低档检查被版本提升覆盖、零 pass 是合法结果。保留 `set -o pipefail`，并给 `on.push` 增加 `tags: ['v*']`，使 tag-only 发布门禁可达。不得因零 pass 单独判为工具未运行。
+
+## 理由
+
+官方 0.52.0 源码与发布记录列有 rustdoc adapter v60/v61 支持，现有格式兼容说法不是等待上游的理由。当前真正缺陷是 tag 事件没有被 workflow 订阅，以及零 pass 守卫把合法 major bump 当作格式失败；改触发器和判据即可恢复门禁，无需升级工具、降 Rust 版本或改变发布比较策略。运行失败仍由 cargo 的非零退出码和 `pipefail` 传递。
+
+参考：[`cargo-semver-checks v0.52.0` 源码](https://github.com/obi1kenobi/cargo-semver-checks/tree/v0.52.0)。
+
+## 备选方案
+
+- 等待新的上游版本再改 pin 和 tag 触发器：拒绝，当前 pin 已兼容工具链输出，等待会继续让发布门禁不可达。
+- 保留 `PASS_SUM == 0` 失败条件：拒绝，它无法区分格式不兼容与合法的全跳过 major bump。
+- 常驻检查 main 分支：拒绝，发布前主分支允许有意的大版本破坏；门禁仍只在版本 tag 或手动触发时运行。
+

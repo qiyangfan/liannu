@@ -390,6 +390,7 @@ Oracle 的 `UTL_HTTP`），没逐条核实过就标「已支持」等于给人�
   Elasticsearch）；多模式产品（Spanner、OceanBase、DynamoDB）按实际 API 逐个声明；
   SQL 网关（Kyuubi）按底层引擎分析；连接模板（JDBCX、Custom (MySQL/PostgreSQL)）
   不产生支持承诺。103 个截图卡片的全量映射在 `blueprint.md` 第 15 节维护。
+- **Memcached 契约落地（043）**：登记表以官方 Memcached 1.6.47 `protocol.txt` 为唯一命令规范源，版本快照与 manpage 入库于 `corpus/memcached/metadata/`；官方没有机器可读命令元数据，因此登记表人工甄别，每条记录回指协议章节并标 `OfficialProtocolDocument`。二进制协议按官方弃用声明不收录。与 Redis 034 的码集差异有两项：不设 `SCRIPT_EXECUTION`，因为 Memcached 没有脚本设施；不设 `NO_EXPIRY_WRITE`，因为存储命令必须声明 exptime，且内存 LRU 逐出不具备 Redis 持久存储无界增长的结构前提。命令名严格遵循官方「全小写且大小写敏感」口径；大写形态不归一，按 `UNKNOWN_COMMAND` fail-closed。042–045 分别承接外壳、模型、服务与绑定面。
 
 ## ADR-0088 标识符匹配语义收敛为方言事实 + 单一共享匹配函数（023）
 
@@ -424,3 +425,154 @@ Oracle 的 `UTL_HTTP`），没逐条核实过就标「已支持」等于给人�
   （PG 折小写、Oracle 折大写、精确方言保原文），目录校验/合并改用同一身份键，避免
   `CREATE TABLE Foo` 被 PG 消费者查不到；性能规则的目录列、索引列与主键证明改用列类
   共享口径，不再在语义解析判「列不存在」后仍用私设折叠读取类型。
+
+## ADR-0090 多模型证据外壳：字段白名单即宪法，负载单一挂载点（031）
+
+- **决策**：非 SQL 模型报告的唯一共享层是 `model-envelope/1` 外壳，自身字段白名单
+  冻结为九项（契约版本、模型、产品声明、版本声明、证据类别、采样完整度、可选时间窗、
+  结论三态、负载挂载点），机器守卫（`FIELD_WHITELIST` + 键集合断言测试）拦新增字段——
+  扩白名单必须先改本 ADR。模型负载以 `serde_json::Value` 整体挂载（外壳不拆解不翻译；
+  确定性由 serde_json 有序映射保证），负载内部结构由各模型契约独立定义、schema 各自
+  登记，外壳层零知识。结论三态复用既有 `Verdict`（PASS/BLOCKED/ERROR）；模型 finding
+  用自有类型（SQL `Code` 是固定码表不共用）。外壳只嵌契约版本不嵌引擎版本（与
+  workload、query-plan 同口径），冻结语料不随引擎 bump 重生成。
+- **fail-closed 口径**：未知字段、未知枚举值、契约版本不符、声明为空、时间窗倒置
+  一律拒绝（构造与解析双入口同口径，稳定错误码 ENVELOPE_*）；错误态（verdict=ERROR）
+  是「负载合法但分析报错」的语义，输入坏不产出外壳而是拒绝。
+- **比较过的方案**：复用 SQL report 头（白名单失去封闭性，弃）；外壳内定义各模型
+  负载字段（每接一个模型改一次外壳类型与 schema，模型间发布耦合，违宪，弃）；
+  泛型 `ModelEnvelope<P>` 按模型实例化（schema 组合爆炸、031 期无实例可派生，弃）；
+  单一 `payload` 透传挂载点（取）。
+- **落地事实**：`crates/liannu/src/envelope/`（031），`contracts/model-envelope.schema.json`
+  由类型派生入库，`corpus/envelope/` 冻结语料（12 案：四模型来源身份、证据四值、
+  完整度三值、时间窗两态、三态、三类拒绝）逐字节回放；`ts_types_sync` 生成物同步。
+  完整度命名 `SamplingCompleteness`（与既有 `explain::Completeness` 的节点解析完整度
+  语义不同，TS 生成器重名守卫抓出后改名）。
+- **Memcached 外壳扩展（042，owner 已授权实施）**：全谱系重裁按五关准则将 Memcached
+  列为 P2 末位；外壳 `ModelKind` 封闭枚举新增 `memcached`，不扩九字段白名单、不改
+  fail-closed 语义。`ModelKind` 是 Rust 对外类型且映射到冻结 JSON Schema 与各语言类型桩，
+  增变体是消费者可见的契约扩展；本次在未发布的 4.0.0 主版本内承载，043 模型负载与
+  044/045 入口接线依赖此变更。若回退，撤销枚举值并重生成 schema/类型桩，不迁移数据。
+
+## ADR-0091 MongoDB 契约落地：Extended JSON v2 词表封闭与运算符零上报（032）
+
+- **决策**：输入为 wire 命令文档（canonical/relaxed Extended JSON v2），支持 find、
+  aggregate、count、distinct、update、delete、mapReduce 七命令；`$` 词表（类型标签 /
+  运算符 / 聚合阶段三张静态表）按 9.0 冻结，未知 `$` 键 fail-closed 拒绝（扩展走 ADR
+  与登记管线）。十个拦截码：UNSUPPORTED_COMMAND（兜底）、SERVER_SIDE_JS（含 mapReduce）、
+  UNBOUNDED_FIND、FULL_SCAN_SHAPE、FIELD_EXPOSURE、AGGREGATION_FAN_OUT、
+  UNBOUNDED_AGGREGATION、AGGREGATION_WRITE_STAGE、PRIVILEGED_META_STAGE、
+  WRITE_ALL_DOCS（只用于 update/delete 全集合写入）。
+- **运算符键零上报**：`$ne`/`$gt` 等运算符键是查询语言正常词汇，官方 FAQ 明确
+  「users cannot hijack a query」；运算符注入的风险在生产链路（应用把未校验的外部
+  JSON 直转查询文档，见官方 client-libraries best practices），不在请求结构层。
+  注入相关的唯一上报面是官方安全清单点名的服务端 JS 执行承载（$where/$function/
+  $accumulator/mapReduce，缓解：--noscripting）。
+- **诚实边界**：不报实际索引使用（planner 运行时选计划）、不报集合规模、正则只按
+  句法前缀条件表述（/^a/ 与 /^a.*/ 官方明示效率不同）、$expr 只按官方文档化范围。
+- **来源声明语义**：product/declared_version 为空是调用方用法错误层（Err，对齐
+  「方言未登记」）；请求内容问题一律产出 verdict=ERROR 报告（稳定错误码），不抛异常。
+- **落地事实**：`src/mongo/`（51 单测）、`corpus/mongo/` 27 案逐字节回放、
+  `contracts/mongodb-input.schema.json` 与 `contracts/mongodb-analysis.schema.json`
+  （输入与负载契约），CLI `mongo` 子命令（退出码 0/1/2）、ADR-0087 增补见本条。
+
+## ADR-0092 Elasticsearch 契约落地：封闭字段面与 hedging 措辞纪律（033）
+
+- **决策**：输入为 `_search` 请求体，body 顶层字段 / 查询类型 / 聚合类型三张封闭
+  表按 9.6 冻结，未知键 fail-closed 拒绝（`ES_UNKNOWN_FIELD` / `ES_UNKNOWN_QUERY_TYPE`
+  / `ES_UNKNOWN_AGG_TYPE`）；索引目标在 URL 不在 body，`targets` 是调用方填入的纯
+  inventory，引擎不判越权。九个拦截码：FULL_SCAN_SHAPE、LEADING_WILDCARD、
+  SCRIPT_EXECUTION（六入口统一为 body 内 script 键 + sort `_script`）、
+  DEEP_PAGINATION_WINDOW（from+size 越文档化默认 10,000）、UNBOUNDED_AGGREGATION
+  （significant_terms；terms size > 官方默认 10；cardinality precision_threshold
+  ≥ 官方封顶 40000——composite 默认 size 10 + after 流式分页属有限默认分页，
+  不归无界）、PARTIAL_RESULTS
+  （terminate_after / timeout / track_total_hits 各自成发现）、FIELD_EXPOSURE
+  （只看 `_source`，`fields` 清单不抑制；建议只提 _source.includes/excludes）、
+  EXPENSIVE_TERM_SHAPE（prefix / fuzzy max_expansions > 50）、ALL_FIELDS_QUERY。
+- **hedging 纪律**：官方 cost 措辞全是 can/may 级——发现说明跟随（有架构测试断言
+  禁止 is slow / will be expensive 类绝对断言）；是否实际昂贵取决于目标索引结构，
+  静态不可知（020 证据边界）。
+- **淘汰项记录**：composite「无界」不采纳（官方为默认 size 10 + after 流式分页，
+  只引 "is expensive" 警告）；pre_filter_shard_size 不作完整性风险（官方仅描述为
+  预筛参数）；cardinality 默认 3000 未在文档复现，不冻结；match operator OR 默认
+  不设码（噪音面大于事实面）。
+- **落地事实**：`src/es/`（53 单测）、`corpus/es/` 37 案逐字节回放、
+  `contracts/elasticsearch-analysis.schema.json`、CLI `es` 子命令。
+
+## ADR-0093 Redis 契约落地：官方元数据登记表与容器子命令归一（034）
+
+- **决策**：输入为 RESP 数组文本形式（inline/对象形态拒收）；登记表 =
+  官方 8.12 分支 `src/commands/**.json` 合并快照（480 条源条目 = 460 可执行命令
+  + 20 容器项，since 1.0.0–8.12.0，入库 `corpus/redis/metadata/commands-8.12.json`，
+  生成器过滤容器项产出 460 条静态表）。
+  六个拦截码 + UNKNOWN_COMMAND 兜底：KEYSPACE_SCAN（KEYS 官方 WARNING）、
+  UNBOUNDED_READ（官方复杂度以元素数为变量的命令族 + 形状判定：LRANGE/ZRANGE/
+  GETRANGE 的 -1 端点、SORT 无 LIMIT、SPOP 带 count、BITCOUNT 无区间）、
+  DESTRUCTIVE_COMMAND（自命名：FLUSHALL/FLUSHDB/SWAPDB/CLUSTER RESET/
+  SCRIPT FLUSH/FUNCTION FLUSH/SFLUSH/TRIMSLOTS——官方无 DESTRUCTIVE flag，@dangerous 是 ACL
+  类别，登记表命名不撞官方术语）、ADMIN_COMMAND（登记表 admin flag，官方
+  「normal applications will never need」）、SCRIPT_EXECUTION（scripting 组 +
+  EVAL*/FCALL*/FUNCTION LOAD；脚本体不做语义分析——诚实边界）、
+  NO_EXPIRY_WRITE（SET 无 EX/PX/EXAT/PXAT——KEEPTTL 只在键已有 TTL 时保留，静态无法
+  证明；APPEND 无修剪通道）。
+- **容器子命令归一**：RESP 的 `CONFIG SET x` 命令名是 CONFIG、子命令是首参数；
+  登记表按官方全名（CONFIG SET）登记——首查裸名，未中按全名重查并消费首参数；
+  arity 官方个数含命令名本身（容器子命令全名占多词），按词数折算校验。
+- **Valkey 边界**：登记表冻结 Redis 8.12；Valkey-only 名单（research 的 54 条差异
+  命令逐条甄别后 18 条——其余为 Redis 8.12 已收编或双方较新命令，其中
+  DELEX/HOTKEYS GET/MSETEX/CLUSTER SYNCSLOTS/HOTKEYS RESET 显式记入剔除注记，
+  静态一致性测试守卫）只出现在 UNKNOWN_COMMAND 提示文本，不参与
+  判定——两声明下判定逐字节相同（语料对照）。
+- **登记表事实全落地**：flags（规则判定）、ACL 类别（发现说明）、复杂度带
+  （机械推导 fast/scaled/other，负载承载）、since（负载承载）；批量扇出键数
+  （MGET/MSET/DEL/UNLINK/SINTER/SUNION/SDIFF）为负载事实，无阈值。
+- **落地事实**：`src/redis/`（29 单测）、`corpus/redis/` 36 案逐字节回放（ERROR
+  样例同样冻结完整外壳 JSON）、`contracts/redis-input.schema.json` 与
+  `contracts/redis-analysis.schema.json`、CLI `redis` 子命令。
+
+## ADR-0094 Milvus 契约落地与向量首产品选定（035）
+
+- **向量首产品选定（020 留下的逐产品决策）**：Milvus。选型理由：RESTful API v2
+  JSON 官方文档化最完整（v1 已宣布弃用；gRPC proto 的向量走二进制
+  placeholder_group，JSON 化丢失语义）；布尔表达式有官方模板占位符机制
+  （exprParams/filter_params），与 SQL 侧谓词占位符约定同构；参数语义有官方
+  参数页可作证据。Qdrant/Weaviate/Chroma 保持候选，各自独立裁决，不继承本契约
+  任何规则（020「不合成通用向量 AST」）。
+- **决策**：输入为 RESTful v2 请求体按端点分派（search/query/hybrid_search/get/
+  insert/upsert/delete + 集合管理面），字段面 camelCase 按 3.0 冻结、未知字段
+  fail-closed 拒绝；`searchParams` 内 metric 键按官方 REST 指南收 `metric_type`
+  （camelCase 双收并注记「可能被忽略」——官方 API 参考与指南两处口径分裂）；
+  partitionName 读面复数/写面单数。十个拦截码 + 集合管理独立事实族：
+  NO_FILTER、UNBOUNDED_LIMIT（缺失 + limit+offset ≥ 16384 官方硬上限）、
+  VECTOR_FIELD_EGRESS（"*"/annsField 同名弱事实——无 schema 不判强事实）、
+  FULL_COLLECTION_SCOPE、EMBEDDED_LITERAL（引号/非 ASCII 字面量且无模板占位；
+  官方不用「注入」措辞，按结构完整性/转义风险表述）、EXTREME_ANN_PARAMS
+  （ef > 10K、nprobe > 65536、search_list < limit——只报参数事实）、
+  RANGE_INVERSION（radius/range_filter 方向有效性表；metric_type 未声明时为
+  待定事实）、WIDE_DELETE（非单等值形态；无 schema 时以单一 == 比较近似主键
+  等值，说明写明近似）、INSERT_BULK_FACT（data JSON 文本长度达到 32 MiB 静态阈值；阈值取每 RPC 64 MiB 上限的一半，不等同 protobuf 线缆大小且不证明服务端违规；含重复 id 官方「同键再建实体」语义）、COLLECTION_MANAGEMENT。
+- **静态不可声称**：召回/质量（ANN 近似是官方定性）、延迟（无数值模型）、索引
+  存在性（REST describe 不返回索引类型）、加载状态、过滤后基数。
+- **官方口径分裂记录**：`searchParams.metricType`（API 参考 schema）vs
+  `metric_type`（REST 指南）；官方 hybrid 示例的 search[] 元素带 outputFields
+  （字段面冻结含之）。
+- **落地事实**：`src/milvus/`（44 单测）、`corpus/milvus/` 17 案逐字节回放、
+  `contracts/milvus-input.schema.json` 与 `contracts/milvus-analysis.schema.json`、CLI
+  `milvus` 子命令（--endpoint）。
+
+## ADR-0095 收口剩余产品路线：全部候选不做（2026-12-23）
+
+- **决策**：020/blueprint 第 15 节中尚未立项的所有产品候选全部裁决为不做，不形成后续待办。包含：
+  - 向量：Qdrant、Weaviate、Chroma。
+  - 图：Neo4j/Cypher、NebulaGraph/nGQL；宽列：Cassandra CQL、HBase row-key API。
+  - 文档与搜索：DynamoDB API、DynamoDB PartiQL、Easysearch、Solr、CouchDB Mango、Meilisearch、Manticore Search。
+  - 专有时序：VictoriaMetrics MetricsQL。
+  - 关系型 SQL：MariaDB、Firebird、CockroachDB、IBM Db2、Informix、Cloud Spanner 的 GoogleSQL 与 PostgreSQL 两模式、InterSystems IRIS SQL、InterSystems Caché SQL、Dolt。
+  - 分析型 SQL：Apache Cloudberry、Databend、SAP HANA、Vertica、Exasol、Apache Doris、SelectDB、StarRocks、Trino、PrestoSQL、Apache Impala、Dremio、Kylin、Apache Ignite SQL、Apache Phoenix SQL。
+  - 国产 SQL：OpenTenBase、TiDB、OceanBase、GoldenDB、TDSQL、PolarDB（MySQL 模式）、GreatSQL、GBase、openGauss、GaussDB、KWDB、KingbaseES、HighGo、UXDB、YashanDB、Vastbase、Dameng、Inceptor、ArgoDB、SUNDB、OSCAR、XuguDB。
+  - 轻量 SQL：rqlite、Turso/libSQL、Cloudflare D1、Microsoft Access、H2；时序 SQL：QuestDB、TDengine、CnosDB、Apache IoTDB SQL、InfluxDB 的 InfluxQL、Flux 与 SQL 模式。
+  - JDBCX/Custom 连接卡、Apache Kyuubi 网关、Salesforce SaaS 连接器、Apache Ignite key-value API 及 IRIS/Caché 对象与 Globals API 不建立独立 SQL 分析产品；它们不是独立 SQL 引擎或属于非目标产品形态。
+- **依据**：截至本决策，已核对的真实下游是 SQL 面；没有具名下游提出上述产品的集成需求。现有四个非 SQL 模型已经验证独立契约、跨入口回放与不共用规则的架构。候选清单本身不提供产品需求证据。
+- **比较过的治理方案**：继续逐产品提案并实现能扩大名义覆盖，但每项都要独立冻结官方输入/版本、定义模型契约与发现边界、建立官方差分或反例集、接入入口并长期更新。扩展不改善运行时性能，却线性增加正确性证明、版本兼容和发布负担；对安全分析器，未验证的覆盖声明还会降低而不是提高可信度。关闭候选路线可让现有 14 方言与 4 个非 SQL 契约保持可验证，运行时复杂度、性能、对外契约、测试矩阵和迁移成本均不变化。
+- **重开门槛**：仅当出现具名消费方或可复核的明确需求，且能冻结产品/模式/版本边界与官方证据时，才新开独立 ADR 与 OpenSpec 变更；本条列出的候选不作为排队项目。

@@ -1,0 +1,36 @@
+{"declared_version":"8.12","id":"keys_blocked","product":"Redis","raw":"[\"KEYS\",\"*\"]"}
+{"declared_version":"8.12","id":"scan_pass","product":"Redis","raw":"[\"SCAN\",\"0\",\"MATCH\",\"user:*\",\"COUNT\",\"100\"]"}
+{"declared_version":"8.12","id":"smembers_blocked","product":"Redis","raw":"[\"SMEMBERS\",\"followers:123\"]"}
+{"declared_version":"8.12","id":"scard_pass","product":"Redis","raw":"[\"SCARD\",\"followers:123\"]"}
+{"declared_version":"8.12","id":"lrange_full_blocked","product":"Redis","raw":"[\"LRANGE\",\"feed:9\",\"0\",\"-1\"]"}
+{"declared_version":"8.12","id":"lrange_bounded_pass","product":"Redis","raw":"[\"LRANGE\",\"feed:9\",\"0\",\"49\"]"}
+{"declared_version":"8.12","id":"hgetall_blocked","product":"Redis","raw":"[\"HGETALL\",\"user:1:profile\"]"}
+{"declared_version":"8.12","id":"hmget_pass","product":"Redis","raw":"[\"HMGET\",\"user:1:profile\",\"name\",\"email\"]"}
+{"declared_version":"8.12","id":"flushall_blocked","product":"Redis","raw":"[\"FLUSHALL\",\"ASYNC\"]"}
+{"declared_version":"8.12","id":"del_single_pass","product":"Redis","raw":"[\"DEL\",\"session:42\"]"}
+{"declared_version":"8.12","id":"set_no_expiry_blocked","product":"Redis","raw":"[\"SET\",\"cache:page:42\",\"<html>…</html>\"]"}
+{"declared_version":"8.12","id":"set_with_ttl_pass","product":"Redis","raw":"[\"SET\",\"session:42\",\"v\",\"EX\",\"3600\"]"}
+{"declared_version":"8.12","id":"eval_script_blocked","product":"Redis","raw":"[\"EVAL\",\"return redis.call('GET',KEYS[1])\",\"1\",\"k\"]"}
+{"declared_version":"8.12","id":"config_set_admin_blocked","product":"Redis","raw":"[\"CONFIG\",\"SET\",\"maxmemory\",\"0\"]"}
+{"declared_version":"8.12","id":"type_pass","product":"Redis","raw":"[\"TYPE\",\"user:1\"]"}
+{"declared_version":"8.12","id":"unknown_command","product":"Redis","raw":"[\"FOOBAR\",\"k\"]"}
+{"declared_version":"9.2","id":"valkey_only_hint","product":"Valkey","raw":"[\"CONFIG\",\"INFO\"]"}
+{"declared_version":"8.12","id":"mget_key_count","product":"Redis","raw":"[\"MGET\",\"k1\",\"k2\",\"k3\"]"}
+{"declared_version":"8.12","id":"get_pass","product":"Redis","raw":"[\"GET\",\"cache:user:42\"]"}
+{"declared_version":"8.12","id":"set_keepttl_without_known_expiry_blocked","product":"Redis","raw":"[\"SET\",\"session:42\",\"v\",\"KEEPTTL\"]"}
+{"declared_version":"8.12","id":"sort_limit_tokens_only_in_values_unbounded","product":"Redis","raw":"[\"SORT\",\"LIMIT\",\"BY\",\"LIMIT\",\"GET\",\"LIMIT\"]"}
+{"declared_version":"8.12","id":"sort_with_real_limit_bounded","product":"Redis","raw":"[\"SORT\",\"k\",\"BY\",\"score_*\",\"LIMIT\",\"0\",\"10\"]"}
+{"declared_version":"8.12","id":"sort_ro_without_limit_unbounded","product":"Redis","raw":"[\"SORT_RO\",\"k\"]"}
+{"declared_version":"8.12","id":"config_parent_not_executable","product":"Redis","raw":"[\"CONFIG\",\"CONFIG\"]"}
+{"declared_version":"9.2","id":"keys_valkey_same_verdict","product":"Valkey","raw":"[\"KEYS\",\"*\"]"}
+{"declared_version":"8.12","id":"zrange_reverse_score_full_blocked","product":"Redis","raw":"[\"ZRANGE\",\"z\",\"+inf\",\"-inf\",\"BYSCORE\",\"REV\"]"}
+{"declared_version":"8.12","id":"zrange_reverse_lex_full_blocked","product":"Redis","raw":"[\"ZRANGE\",\"z\",\"+\",\"-\",\"BYLEX\",\"REV\"]"}
+{"declared_version":"8.12","id":"zrevrangebyscore_full_blocked","product":"Redis","raw":"[\"ZREVRANGEBYSCORE\",\"z\",\"+inf\",\"-inf\"]"}
+{"declared_version":"8.12","id":"zrevrangebylex_full_blocked","product":"Redis","raw":"[\"ZREVRANGEBYLEX\",\"z\",\"+\",\"-\"]"}
+{"declared_version":"8.12","id":"arity_mismatch_error","product":"Redis","raw":"[\"GET\"]"}
+{"declared_version":"8.12","id":"mset_odd_arguments_error","product":"Redis","raw":"[\"MSET\",\"k\",\"v\",\"extra\"]"}
+{"declared_version":"8.12","id":"bitcount_missing_end_error","product":"Redis","raw":"[\"BITCOUNT\",\"k\",\"1\"]"}
+{"declared_version":"8.12","id":"bitcount_invalid_mode_error","product":"Redis","raw":"[\"BITCOUNT\",\"k\",\"0\",\"10\",\"INVALID\"]"}
+{"declared_version":"8.12","id":"sort_limit_missing_count_error","product":"Redis","raw":"[\"SORT\",\"k\",\"LIMIT\",\"0\"]"}
+{"declared_version":"8.12","id":"inline_form_error","product":"Redis","raw":"\"GET user:1\""}
+{"declared_version":"8.12","id":"object_form_error","product":"Redis","raw":"{\"cmd\":\"GET\"}"}

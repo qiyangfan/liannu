@@ -345,6 +345,162 @@ pub fn format(sql: &str, dialect: &str, options: &JsValue) -> Result<JsValue, js
     canonical_to_js(&format_text(sql, dialect, options)?)
 }
 
+/// MongoDB（032）：规范 JSON 文本形态。
+#[wasm_bindgen(js_name = mongoText)]
+pub fn mongo_text(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<String, js_sys::Error> {
+    let input = liannu::mongo::parse_input(
+        &request,
+        liannu::mongo::MongoDeclaration {
+            product,
+            declared_version,
+        },
+        &liannu::mongo::MongoOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", &e.to_string()))?;
+    serde_json::to_string(&liannu::mongo::analyze(&input))
+        .map_err(|e| liannu_error("internal", &e.to_string()))
+}
+
+/// MongoDB（032）：JS 对象形态。
+#[wasm_bindgen(js_name = mongo)]
+pub fn mongo(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<JsValue, js_sys::Error> {
+    canonical_to_js(&mongo_text(request, product, declared_version)?)
+}
+
+/// Elasticsearch（033）：规范 JSON 文本形态；targets 为索引目标 inventory。
+#[wasm_bindgen(js_name = esText)]
+pub fn es_text(
+    request: String,
+    product: String,
+    declared_version: String,
+    targets: Option<Vec<String>>,
+) -> Result<String, js_sys::Error> {
+    let input = liannu::es::parse_input(
+        &request,
+        liannu::es::EsDeclaration {
+            product,
+            declared_version,
+        },
+        targets.unwrap_or_default(),
+        &liannu::es::EsOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", &e.to_string()))?;
+    serde_json::to_string(&liannu::es::analyze(&input))
+        .map_err(|e| liannu_error("internal", &e.to_string()))
+}
+
+/// Elasticsearch（033）：JS 对象形态。
+#[wasm_bindgen(js_name = es)]
+pub fn es(
+    request: String,
+    product: String,
+    declared_version: String,
+    targets: Option<Vec<String>>,
+) -> Result<JsValue, js_sys::Error> {
+    canonical_to_js(&es_text(request, product, declared_version, targets)?)
+}
+
+/// Redis（034）：规范 JSON 文本形态。
+#[wasm_bindgen(js_name = redisText)]
+pub fn redis_text(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<String, js_sys::Error> {
+    let input = liannu::redis::parse_input(
+        &request,
+        liannu::redis::RedisDeclaration {
+            product,
+            declared_version,
+        },
+        &liannu::redis::RedisOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", &e.to_string()))?;
+    serde_json::to_string(&liannu::redis::analyze(&input))
+        .map_err(|e| liannu_error("internal", &e.to_string()))
+}
+
+/// Redis（034）：JS 对象形态。
+#[wasm_bindgen(js_name = redis)]
+pub fn redis(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<JsValue, js_sys::Error> {
+    canonical_to_js(&redis_text(request, product, declared_version)?)
+}
+
+/// Milvus（035）：带端点身份（文本形态）。
+#[wasm_bindgen(js_name = milvusText)]
+pub fn milvus_text(
+    request: String,
+    endpoint: String,
+    product: String,
+    declared_version: String,
+) -> Result<String, js_sys::Error> {
+    let input = liannu::milvus::parse_input(
+        &endpoint,
+        &request,
+        liannu::milvus::MilvusDeclaration {
+            product,
+            declared_version,
+        },
+        &liannu::milvus::MilvusOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", &e.to_string()))?;
+    serde_json::to_string(&liannu::milvus::analyze(&input))
+        .map_err(|e| liannu_error("internal", &e.to_string()))
+}
+
+/// Milvus（035）：JS 对象形态。
+#[wasm_bindgen(js_name = milvus)]
+pub fn milvus(
+    request: String,
+    endpoint: String,
+    product: String,
+    declared_version: String,
+) -> Result<JsValue, js_sys::Error> {
+    canonical_to_js(&milvus_text(request, endpoint, product, declared_version)?)
+}
+
+/// Memcached（043）：JS 对象形态。
+#[wasm_bindgen(js_name = memcached)]
+pub fn memcached(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<JsValue, js_sys::Error> {
+    canonical_to_js(&memcached_text(request, product, declared_version)?)
+}
+
+/// Memcached（043）：文本与 meta 命令数组的规范 JSON 文本形态。
+#[wasm_bindgen(js_name = memcachedText)]
+pub fn memcached_text(
+    request: String,
+    product: String,
+    declared_version: String,
+) -> Result<String, js_sys::Error> {
+    let input = liannu::memcached::parse_input(
+        &request,
+        liannu::memcached::MemcachedDeclaration {
+            product,
+            declared_version,
+        },
+        &liannu::memcached::MemcachedOptions::default(),
+    )
+    .map_err(|e| liannu_error("input", &e.to_string()))?;
+    serde_json::to_string(&liannu::memcached::analyze(&input))
+        .map_err(|e| liannu_error("internal", &e.to_string()))
+}
+
 /// 内置规则清单：与命令行/Python 的 rules 清单同一实现（advisory 规则元数据）。
 #[wasm_bindgen(js_name = rules)]
 pub fn rules() -> String {

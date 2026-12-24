@@ -38,3 +38,14 @@ fn adversarial_hand_edit_is_caught() {
     .expect("read");
     assert_ne!(on_disk, tampered, "篡改后的文本不应与产物一致");
 }
+
+#[test]
+fn ts_types_preserve_nullable_values_and_arbitrary_json_payloads() {
+    let generated = gen_ts_types_core::generate_dts();
+    assert!(generated.contains("product_version?: string | null;"));
+    assert!(generated.contains("payload: IntegerJsonValue;"));
+    assert!(generated.contains("export type IntegerJsonValue = null | boolean | number | string"));
+    assert!(generated.contains("Record<string, IntegerJsonValue>"));
+    assert!(!generated.contains("Record<string, unknown>"));
+    assert!(generated.contains("export type PlanSourceKind = 'actual' | 'dynamic' | 'estimated';"));
+}

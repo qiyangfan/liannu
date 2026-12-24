@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+base64 = "0.23.1"
 sqlparser.workspace = true
 serde.workspace = true
 # arbitrary_precision：计划载荷里的成本/耗时/行数以原始十进制字面量保真（018），

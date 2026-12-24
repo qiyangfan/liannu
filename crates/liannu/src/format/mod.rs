@@ -141,6 +141,8 @@ fn token_sequences_equal(a: &str, b: &str) -> bool {
 /// 单条语句的切片。
 struct StatementSlice {
     text: String,
+    start: usize,
+    end: usize,
     terminated: bool,
     /// 切片区域含可执行注释（`/*! … */`）的语法标记——这类语句被分词器重切为
     /// 内容令牌，门禁失明（分词同样重切，内容令牌恰好与译文对齐，如
@@ -189,6 +191,8 @@ fn statement_slices(sql: &str, dialect: crate::dialect::Dialect) -> Option<State
                 slices.push(StatementSlice {
                     comment_bearing: bearing_slice(&text),
                     text,
+                    start: begin,
+                    end,
                     terminated: true,
                 });
                 floor = end;
@@ -220,9 +224,12 @@ fn statement_slices(sql: &str, dialect: crate::dialect::Dialect) -> Option<State
         };
         let begin = region_begin(sql, raw, floor);
         let text = sql[begin..].to_string();
+        let end = sql.len();
         slices.push(StatementSlice {
             comment_bearing: bearing_slice(&text),
             text,
+            start: begin,
+            end,
             terminated: false,
         });
     } else {
@@ -417,9 +424,23 @@ fn translate_statement(stmt: &sqlparser::ast::Statement, options: &FormatOptions
 }
 
 fn translate_query(query: &sqlparser::ast::Query, options: &FormatOptions) -> Option<Doc> {
+    translate_query_layout(query, options, false)
+}
+
+fn query_line(cte_layout: bool) -> Doc {
+    if cte_layout {
+        Doc::SoftLine
+    } else {
+        Doc::HardLine
+    }
+}
+
+fn translate_query_layout(
+    query: &sqlparser::ast::Query,
+    options: &FormatOptions,
+    cte_layout: bool,
+) -> Option<Doc> {
     let mut docs: Vec<Doc> = Vec::new();
-    // WITH：别名 AS (体)——括号是语法性的，AST 里没有，翻译器必须补回
-    //（评审发现 D-1：CTE 体丢括号产出非法 SQL）
     if let Some(with) = &query.with {
         docs.push(kw("WITH", options));
         if with.recursive {
@@ -427,56 +448,52 @@ fn translate_query(query: &sqlparser::ast::Query, options: &FormatOptions) -> Op
             docs.push(kw("RECURSIVE", options));
         }
         docs.push(Doc::Text(" ".to_string()));
-        for (i, cte) in with.cte_tables.iter().enumerate() {
-            if i > 0 {
-                docs.push(Doc::Text(",".to_string()));
-                docs.push(Doc::Text(" ".to_string()));
+        let mut ctes = Vec::new();
+        for (index, cte) in with.cte_tables.iter().enumerate() {
+            if index > 0 {
+                ctes.extend(comma_docs(options));
             }
-            docs.push(Doc::Text(cte.alias.name.to_string()));
-            docs.push(Doc::Text(" ".to_string()));
-            docs.push(kw("AS", options));
-            docs.push(Doc::Text(" ".to_string()));
-            docs.push(Doc::Text("(".to_string()));
-            docs.push(inline_cte_query(translate_query(&cte.query, options)?));
-            docs.push(Doc::Text(")".to_string()));
+            ctes.push(Doc::Text(cte.alias.name.to_string()));
+            ctes.push(Doc::Text(" ".to_string()));
+            ctes.push(kw("AS", options));
+            ctes.push(Doc::Text(" ".to_string()));
+            ctes.push(Doc::Text("(".to_string()));
+            let body = translate_query_layout(&cte.query, options, true)?;
+            ctes.push(Doc::Group(Box::new(Doc::Indent(Box::new(Doc::Concat(
+                vec![Doc::SoftLineOrEmpty, body, Doc::SoftLineOrEmpty],
+            ))))));
+            ctes.push(Doc::Text(")".to_string()));
         }
-        // CTE 尾括号与查询体之间的分隔：译文缺这个空格曾被空白敏感的旧门禁
-        // 掩盖（对不上 → passthrough），门禁按规格忽略空白后缺格子的译文
-        // 会成为产物（行为发现 5）
+        docs.push(Doc::Group(Box::new(Doc::Concat(ctes))));
         docs.push(Doc::Text(" ".to_string()));
     }
-    // body
-    docs.push(translate_body(&query.body, options)?);
-    // ORDER BY（Display 自带关键字；翻译器不重复输出）
+    docs.push(translate_body(&query.body, options, cte_layout)?);
     if let Some(order_by) = &query.order_by {
-        docs.push(Doc::HardLine);
+        docs.push(query_line(cte_layout));
         docs.push(Doc::Text(order_by.to_string()));
     }
-    // LIMIT
     if let Some(limit_clause) = &query.limit_clause {
-        docs.push(Doc::HardLine);
+        docs.push(query_line(cte_layout));
         docs.push(Doc::Text(limit_clause.to_string().trim().to_string()));
     }
-    Some(Doc::Concat(docs))
-}
-
-fn inline_cte_query(doc: Doc) -> Doc {
-    match doc {
-        Doc::Text(_) => doc,
-        Doc::Concat(items) => Doc::Concat(items.into_iter().map(inline_cte_query).collect()),
-        Doc::Group(inner) => Doc::Group(Box::new(inline_cte_query(*inner))),
-        Doc::Indent(inner) => Doc::Indent(Box::new(inline_cte_query(*inner))),
-        Doc::SoftLine | Doc::HardLine => Doc::Text(" ".to_string()),
-        Doc::BreakableText(unbroken, _) => Doc::Text(unbroken),
+    let doc = Doc::Concat(docs);
+    if cte_layout {
+        Some(Doc::Group(Box::new(doc)))
+    } else {
+        Some(doc)
     }
 }
 
-fn translate_body(body: &sqlparser::ast::SetExpr, options: &FormatOptions) -> Option<Doc> {
+fn translate_body(
+    body: &sqlparser::ast::SetExpr,
+    options: &FormatOptions,
+    cte_layout: bool,
+) -> Option<Doc> {
     match body {
-        sqlparser::ast::SetExpr::Select(select) => translate_select(select, options),
+        sqlparser::ast::SetExpr::Select(select) => translate_select(select, options, cte_layout),
         sqlparser::ast::SetExpr::Query(inner) => {
             let mut docs = vec![Doc::Text("(".to_string())];
-            docs.push(translate_query(inner, options)?);
+            docs.push(translate_query_layout(inner, options, cte_layout)?);
             docs.push(Doc::Text(")".to_string()));
             Some(Doc::Concat(docs))
         }
@@ -486,15 +503,15 @@ fn translate_body(body: &sqlparser::ast::SetExpr, options: &FormatOptions) -> Op
             set_quantifier,
             right,
         } => {
-            let mut docs = vec![translate_body(left, options)?];
-            docs.push(Doc::HardLine);
+            let mut docs = vec![translate_body(left, options, cte_layout)?];
+            docs.push(query_line(cte_layout));
             docs.push(kw(op.to_string().as_str(), options));
             if *set_quantifier != sqlparser::ast::SetQuantifier::None {
                 docs.push(Doc::Text(" ".to_string()));
                 docs.push(kw(set_quantifier.to_string().as_str(), options));
             }
-            docs.push(Doc::HardLine);
-            docs.push(translate_body(right, options)?);
+            docs.push(query_line(cte_layout));
+            docs.push(translate_body(right, options, cte_layout)?);
             Some(Doc::Concat(docs))
         }
         sqlparser::ast::SetExpr::Values(values) => {
@@ -518,7 +535,11 @@ fn translate_body(body: &sqlparser::ast::SetExpr, options: &FormatOptions) -> Op
     }
 }
 
-fn translate_select(select: &sqlparser::ast::Select, options: &FormatOptions) -> Option<Doc> {
+fn translate_select(
+    select: &sqlparser::ast::Select,
+    options: &FormatOptions,
+    cte_layout: bool,
+) -> Option<Doc> {
     let mut docs: Vec<Doc> = Vec::new();
     docs.push(kw("SELECT", options));
     if let Some(distinct) = &select.distinct {
@@ -541,7 +562,7 @@ fn translate_select(select: &sqlparser::ast::Select, options: &FormatOptions) ->
     docs.push(Doc::Group(Box::new(Doc::Concat(joined))));
     // FROM
     if !select.from.is_empty() {
-        docs.push(Doc::HardLine);
+        docs.push(query_line(cte_layout));
         docs.push(kw("FROM", options));
         docs.push(Doc::Text(" ".to_string()));
         for (i, twj) in select.from.iter().enumerate() {
@@ -549,12 +570,12 @@ fn translate_select(select: &sqlparser::ast::Select, options: &FormatOptions) ->
                 docs.push(Doc::Text(",".to_string()));
                 docs.push(Doc::SoftLine);
             }
-            docs.push(translate_table_with_joins(twj, options)?);
+            docs.push(translate_table_with_joins(twj, options, cte_layout)?);
         }
     }
     // WHERE
     if let Some(selection) = &select.selection {
-        docs.push(Doc::HardLine);
+        docs.push(query_line(cte_layout));
         docs.push(kw("WHERE", options));
         docs.push(Doc::Text(" ".to_string()));
         docs.push(Doc::Text(selection.to_string()));
@@ -562,7 +583,7 @@ fn translate_select(select: &sqlparser::ast::Select, options: &FormatOptions) ->
     // GROUP BY
     match &select.group_by {
         sqlparser::ast::GroupByExpr::All(_) => {
-            docs.push(Doc::HardLine);
+            docs.push(query_line(cte_layout));
             docs.push(kw("GROUP", options));
             docs.push(Doc::Text(" ".to_string()));
             docs.push(kw("BY", options));
@@ -571,7 +592,7 @@ fn translate_select(select: &sqlparser::ast::Select, options: &FormatOptions) ->
         }
         sqlparser::ast::GroupByExpr::Expressions(exprs, _) => {
             if !exprs.is_empty() {
-                docs.push(Doc::HardLine);
+                docs.push(query_line(cte_layout));
                 docs.push(kw("GROUP", options));
                 docs.push(Doc::Text(" ".to_string()));
                 docs.push(kw("BY", options));
@@ -588,7 +609,7 @@ fn translate_select(select: &sqlparser::ast::Select, options: &FormatOptions) ->
     }
     // HAVING
     if let Some(having) = &select.having {
-        docs.push(Doc::HardLine);
+        docs.push(query_line(cte_layout));
         docs.push(kw("HAVING", options));
         docs.push(Doc::Text(" ".to_string()));
         docs.push(Doc::Text(having.to_string()));
@@ -608,12 +629,13 @@ fn table_with_joins_list(items: &[sqlparser::ast::TableWithJoins]) -> String {
 fn translate_table_with_joins(
     twj: &sqlparser::ast::TableWithJoins,
     options: &FormatOptions,
+    cte_layout: bool,
 ) -> Option<Doc> {
     let mut docs = vec![Doc::Text(match &twj.relation {
         sqlparser::ast::TableFactor::Table { name, .. } => name.to_string(),
         sqlparser::ast::TableFactor::Derived { subquery, .. } => {
             let mut inner = vec![Doc::Text("(".to_string())];
-            inner.push(translate_query(subquery, options)?);
+            inner.push(translate_query_layout(subquery, options, cte_layout)?);
             inner.push(Doc::Text(")".to_string()));
             return Some(Doc::Concat(inner));
         }
@@ -659,6 +681,7 @@ pub fn format_sql(
             ),
         };
     }
+    let options = options.resolve_newline(sql);
     let parsed = match sqlparser::parser::Parser::parse_sql(crate::parse::parser_for(dialect), sql)
     {
         Ok(list) => list,
@@ -690,7 +713,7 @@ pub fn format_sql(
             // 门禁对重切内容令牌失明：信封层直接原样返回（D7：一条不影响其他）
             None
         } else {
-            match format_statement(stmt, body, options) {
+            match format_statement(stmt, body, &options) {
                 FormatOutcome::Formatted(text) => {
                     let mut piece = text.trim_end().to_string();
                     if s.terminated {
@@ -706,14 +729,14 @@ pub fn format_sql(
             None => parts.push(s.text.trim_end().to_string()),
         }
         if i + 1 < parsed.len() {
-            parts.push(between_statements(options));
+            parts.push(between_statements(&options));
         }
     }
     // 行为发现 6：末尾分号之后的尾注没有可依附的语句，信封兜底追加（多重集语义）
     let tail = sliced.trailing.trim_end().to_string();
     if !tail.is_empty() {
         if !parts.is_empty() {
-            parts.push(between_statements(options));
+            parts.push(between_statements(&options));
         }
         parts.push(tail);
     }
@@ -722,6 +745,214 @@ pub fn format_sql(
         out.push_str(options.newline_str());
     }
     FormatOutcome::Formatted(out)
+}
+
+/// 一段可应用格式化改动（原文 UTF-8 字节区间，终点排他）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormatEdit {
+    pub start_byte: usize,
+    pub end_byte: usize,
+    pub replacement: String,
+}
+
+/// 返回有变化的语句区间；每条语句后的间隔归该语句所有。
+pub fn format_edits(
+    sql: &str,
+    dialect: crate::dialect::Dialect,
+    options: &FormatOptions,
+) -> Result<Vec<FormatEdit>, String> {
+    let options = options.resolve_newline(sql);
+    if matches!(
+        format_sql(sql, dialect, &options),
+        FormatOutcome::Passthrough { .. }
+    ) {
+        return Ok(Vec::new());
+    }
+    let Some(sliced) = statement_slices(sql, dialect) else {
+        return Err("statement boundaries are not recoverable".into());
+    };
+    let mut edits = Vec::new();
+    for (index, statement) in sliced.items.iter().enumerate() {
+        let mut replacement = match format_sql(&statement.text, dialect, &options) {
+            FormatOutcome::Formatted(text) => text.trim_end().to_string(),
+            FormatOutcome::Passthrough { .. } => statement.text.trim_end().to_string(),
+        };
+        if index + 1 < sliced.items.len() {
+            replacement.push_str(&between_statements(&options));
+        } else {
+            if !sliced.trailing.trim_end().is_empty() {
+                replacement.push_str(&between_statements(&options));
+                replacement.push_str(sliced.trailing.trim_end());
+            }
+            if !replacement.ends_with(options.newline_str()) {
+                replacement.push_str(options.newline_str());
+            }
+        }
+        let end_byte = sliced
+            .items
+            .get(index + 1)
+            .map(|next| next.start)
+            .unwrap_or(sql.len());
+        if sql[statement.start..end_byte] != replacement {
+            edits.push(FormatEdit {
+                start_byte: statement.start,
+                end_byte,
+                replacement,
+            });
+        }
+    }
+    Ok(edits)
+}
+
+/// Applies sorted, non-overlapping formatter edits without changing outside bytes.
+pub fn apply_format_edits(sql: &str, edits: &[FormatEdit]) -> Result<String, String> {
+    let mut output = String::with_capacity(sql.len());
+    let mut cursor = 0;
+    for edit in edits {
+        if edit.start_byte < cursor
+            || edit.start_byte > edit.end_byte
+            || edit.end_byte > sql.len()
+            || !sql.is_char_boundary(edit.start_byte)
+            || !sql.is_char_boundary(edit.end_byte)
+        {
+            return Err(
+                "format edits must be ordered, non-overlapping, and on UTF-8 boundaries".into(),
+            );
+        }
+        output.push_str(&sql[cursor..edit.start_byte]);
+        output.push_str(&edit.replacement);
+        cursor = edit.end_byte;
+    }
+    output.push_str(&sql[cursor..]);
+    Ok(output)
+}
+
+/// 只格式化与半开字节范围重叠的语句，范围外字节原样保留。
+/// 范围端点必须位于输入内且对齐 UTF-8 字符边界；语句边界不可恢复时失败关闭。
+pub fn format_sql_range(
+    sql: &str,
+    dialect: crate::dialect::Dialect,
+    options: &FormatOptions,
+    range_start: usize,
+    range_end: usize,
+) -> Result<String, String> {
+    if range_start > range_end
+        || range_end > sql.len()
+        || !sql.is_char_boundary(range_start)
+        || !sql.is_char_boundary(range_end)
+    {
+        return Err(
+            "format range must be ordered, within the input, and on UTF-8 boundaries".into(),
+        );
+    }
+    let edits = format_edits(sql, dialect, options)?;
+    let selected: Vec<FormatEdit> = edits
+        .into_iter()
+        .filter(|edit| edit.start_byte < range_end && edit.end_byte > range_start)
+        .collect();
+    apply_format_edits(sql, &selected)
+}
+
+#[derive(serde::Serialize)]
+struct CliStatementRecord {
+    index: usize,
+    status: &'static str,
+    start_byte: usize,
+    end_byte: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<PassthroughReason>,
+}
+
+#[derive(serde::Serialize)]
+struct CliFormatOutput {
+    statements: Vec<CliStatementRecord>,
+}
+
+/// Serializes the published `formatter-cli` per-statement JSON shape.
+/// The optional half-open range selects which statement records are included.
+pub fn format_cli_json(
+    sql: &str,
+    dialect: crate::dialect::Dialect,
+    options: &FormatOptions,
+    range: Option<(usize, usize)>,
+) -> Result<String, String> {
+    let options = options.resolve_newline(sql);
+    if let Some((start, end)) = range {
+        format_sql_range(sql, dialect, &options, start, end)?;
+    }
+    if let FormatOutcome::Passthrough { reason, .. } = format_sql(sql, dialect, &options) {
+        return Ok(serde_json::to_string(&CliFormatOutput {
+            statements: vec![CliStatementRecord {
+                index: 0,
+                status: "passthrough",
+                start_byte: 0,
+                end_byte: sql.len(),
+                text: Some(sql.to_string()),
+                reason: Some(reason),
+            }],
+        })
+        .expect("formatter CLI JSON serialization"));
+    }
+    let sliced = statement_slices(sql, dialect)
+        .ok_or_else(|| "statement boundaries are not recoverable".to_string())?;
+    let parsed = sqlparser::parser::Parser::parse_sql(crate::parse::parser_for(dialect), sql)
+        .map_err(|_| "statement boundaries are not recoverable".to_string())?;
+    if sliced.items.len() != parsed.len() {
+        return Err("statement count does not match the source boundaries".into());
+    }
+    let mut statements = Vec::new();
+    for (index, statement) in sliced.items.iter().enumerate() {
+        let end_byte = sliced
+            .items
+            .get(index + 1)
+            .map(|next| next.start)
+            .unwrap_or(sql.len());
+        if range.is_some_and(|(start, end)| start >= end_byte || end <= statement.start) {
+            continue;
+        }
+        let body = statement.text.trim_end().trim_end_matches(';').trim_end();
+        let result = if statement.comment_bearing {
+            FormatOutcome::Passthrough {
+                reason: PassthroughReason::UnsupportedConstruct,
+                detail: "statement contains a comment that cannot be safely moved".into(),
+            }
+        } else {
+            format_statement(&parsed[index], body, &options)
+        };
+        let (status, text, reason) = match result {
+            FormatOutcome::Formatted(text) => {
+                let mut replacement = text.trim_end().to_string();
+                if statement.terminated {
+                    replacement.push(';');
+                }
+                if index + 1 < sliced.items.len() {
+                    replacement.push_str(&between_statements(&options));
+                } else {
+                    if !sliced.trailing.trim_end().is_empty() {
+                        replacement.push_str(&between_statements(&options));
+                        replacement.push_str(sliced.trailing.trim_end());
+                    }
+                    if !replacement.ends_with(options.newline_str()) {
+                        replacement.push_str(options.newline_str());
+                    }
+                }
+                ("formatted", Some(replacement), None)
+            }
+            FormatOutcome::Passthrough { reason, .. } => ("passthrough", None, Some(reason)),
+        };
+        statements.push(CliStatementRecord {
+            index,
+            status,
+            start_byte: statement.start,
+            end_byte: statement.end,
+            text,
+            reason,
+        });
+    }
+    Ok(serde_json::to_string(&CliFormatOutput { statements })
+        .expect("formatter CLI JSON serialization"))
 }
 
 /// 格式化调用的结果报告（JS 绑定的契约类型，带 schema；`format_sql` 的展示层包装）。

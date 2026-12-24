@@ -16,16 +16,18 @@ fn free_port() -> u16 {
         .port()
 }
 
-fn post(port: u16, origin: Option<&str>) -> (u16, Option<String>) {
-    let body = serde_json::json!({
-        "jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": {
-            "protocolVersion": "2026-07-28",
-            "capabilities": {},
-            "clientInfo": { "name": "liannu-test", "version": "0" }
-        }
-    })
-    .to_string();
+fn post_json(port: u16, origin: Option<&str>, body: &str) -> (u16, String, Option<String>) {
+    post_json_with_version(port, origin, None, None, None, body)
+}
+
+fn post_json_with_version(
+    port: u16,
+    origin: Option<&str>,
+    protocol_version: Option<&str>,
+    method: Option<&str>,
+    name: Option<&str>,
+    body: &str,
+) -> (u16, String, Option<String>) {
     let mut req = format!(
         "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n",
         body.len()
@@ -33,8 +35,17 @@ fn post(port: u16, origin: Option<&str>) -> (u16, Option<String>) {
     if let Some(o) = origin {
         req.push_str(&format!("Origin: {o}\r\n"));
     }
+    if let Some(version) = protocol_version {
+        req.push_str(&format!("MCP-Protocol-Version: {version}\r\n"));
+    }
+    if let Some(method) = method {
+        req.push_str(&format!("MCP-Method: {method}\r\n"));
+    }
+    if let Some(name) = name {
+        req.push_str(&format!("MCP-Name: {name}\r\n"));
+    }
     req.push_str("\r\n");
-    req.push_str(&body);
+    req.push_str(body);
     let mut conn = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
     conn.write_all(req.as_bytes()).expect("write");
     let mut response = String::new();
@@ -49,6 +60,51 @@ fn post(port: u16, origin: Option<&str>) -> (u16, Option<String>) {
         l.strip_prefix("Mcp-Session-Id:")
             .map(|v| v.trim().to_string())
     });
+    let body = response
+        .split_once("\r\n\r\n")
+        .map(|(_, body)| body.to_string())
+        .unwrap_or_default();
+    (status, body, session)
+}
+
+fn initialize_body() -> String {
+    serde_json::json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": { "name": "liannu-test", "version": "0" }
+        }
+    })
+    .to_string()
+}
+
+fn request_body(id: u64, method: &str, mut params: serde_json::Value) -> String {
+    params
+        .as_object_mut()
+        .expect("request params object")
+        .insert(
+            "_meta".to_string(),
+            serde_json::json!({
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": {
+                    "name": "liannu-test",
+                    "version": "0"
+                },
+                "io.modelcontextprotocol/clientCapabilities": {}
+            }),
+        );
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": method,
+        "params": params,
+    })
+    .to_string()
+}
+
+fn post(port: u16, origin: Option<&str>) -> (u16, Option<String>) {
+    let (status, _, session) = post_json(port, origin, &initialize_body());
     (status, session)
 }
 
@@ -115,4 +171,132 @@ fn http_origin_validation_and_stateless() {
         "stateless server must not answer Mcp-Session-Id"
     );
     // 进程由 ServerGuard::drop 收口（断言失败路径同样不留孤儿）。
+}
+
+#[test]
+fn http_transport_calls_each_model_tool() {
+    let port = free_port();
+    let _child = spawn_http(port);
+    assert!(wait_listening(port), "server listens");
+
+    let list_request = request_body(1, "tools/list", serde_json::json!({}));
+    let (status, body, session) = post_json_with_version(
+        port,
+        None,
+        Some("2026-07-28"),
+        Some("tools/list"),
+        None,
+        &list_request,
+    );
+    assert_eq!(status, 200, "tools/list response: {body}");
+    assert!(session.is_none(), "stateless server has no session id");
+    let list: serde_json::Value = serde_json::from_str(&body).expect("tools/list json");
+    let tools = list["result"]["tools"].as_array().expect("tools array");
+    assert_eq!(tools.len(), 18, "tool list: {tools:?}");
+    for name in [
+        "check_mongo",
+        "check_es",
+        "check_redis",
+        "check_milvus",
+        "check_memcached",
+    ] {
+        let tool = tools
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .unwrap_or_else(|| panic!("missing {name}: {tools:?}"));
+        assert!(tool["outputSchema"].is_object(), "{name} outputSchema");
+    }
+
+    let cases = [
+        (
+            "check_mongo",
+            serde_json::json!({
+                "request": r#"{"find":"users","filter":{"$where":"this.emailVerified === false"}}"#,
+                "product": "MongoDB",
+                "declared_version": "9.0"
+            }),
+        ),
+        (
+            "check_es",
+            serde_json::json!({
+                "request": r#"{"query":{"match_all":{}}}"#,
+                "product": "Elasticsearch",
+                "declared_version": "9.6.0",
+                "targets": []
+            }),
+        ),
+        (
+            "check_redis",
+            serde_json::json!({
+                "request": r#"["KEYS","*"]"#,
+                "product": "Redis",
+                "declared_version": "8.12"
+            }),
+        ),
+        (
+            "check_milvus",
+            serde_json::json!({
+                "request": r#"{"collectionName":"docs","data":[[0.1,0.2,0.3,0.4]],"annsField":"embedding","limit":16384,"outputFields":["embedding","title"],"searchParams":{"metric_type":"COSINE","params":{"ef":100}}}"#,
+                "endpoint": "search",
+                "product": "Milvus",
+                "declared_version": "3.0"
+            }),
+        ),
+        (
+            "check_memcached",
+            serde_json::json!({
+                "request": r#"["flush_all"]"#,
+                "product": "Memcached",
+                "declared_version": "1.6.47"
+            }),
+        ),
+    ];
+    for (index, (tool, arguments)) in cases.iter().enumerate() {
+        let id = index as u64 + 2;
+        let request = request_body(
+            id,
+            "tools/call",
+            serde_json::json!({"name": tool, "arguments": arguments}),
+        );
+        let (status, body, _) = post_json_with_version(
+            port,
+            None,
+            Some("2026-07-28"),
+            Some("tools/call"),
+            Some(tool),
+            &request,
+        );
+        assert_eq!(status, 200, "{tool}: {body}");
+        let response: serde_json::Value = serde_json::from_str(&body).expect("tool call json");
+        assert_eq!(response["id"], id, "{tool}: response id");
+        assert_ne!(response["result"]["isError"], true, "{tool}: {body}");
+        assert_eq!(
+            response["result"]["structuredContent"]["verdict"],
+            "BLOCKED"
+        );
+    }
+
+    for (index, (tool, arguments)) in cases.into_iter().enumerate() {
+        let id = index as u64 + 6;
+        let mut arguments = arguments;
+        arguments["request"] = serde_json::json!("not json");
+        let request = request_body(
+            id,
+            "tools/call",
+            serde_json::json!({"name": tool, "arguments": arguments}),
+        );
+        let (status, body, _) = post_json_with_version(
+            port,
+            None,
+            Some("2026-07-28"),
+            Some("tools/call"),
+            Some(tool),
+            &request,
+        );
+        assert_eq!(status, 200, "{tool}: {body}");
+        let response: serde_json::Value = serde_json::from_str(&body).expect("tool error json");
+        assert_eq!(response["id"], id, "{tool}: response id");
+        assert_eq!(response["result"]["isError"], true, "{tool}: {body}");
+        assert!(!body.contains("not json"), "{tool}: request was echoed");
+    }
 }

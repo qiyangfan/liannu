@@ -1,0 +1,27 @@
+{"declared_version":"9.0","id":"find_where_nolimit","product":"MongoDB","raw":"{\"find\":\"users\",\"filter\":{\"$where\":\"this.emailVerified === false\"}}"}
+{"declared_version":"9.0","id":"find_bounded_projected","product":"MongoDB","raw":"{\"find\":\"users\",\"filter\":{\"status\":\"active\",\"createdAt\":{\"$gte\":{\"$date\":{\"$numberLong\":\"1766100000000\"}}}},\"projection\":{\"name\":1,\"email\":1,\"_id\":0},\"sort\":{\"createdAt\":{\"$numberLong\":\"-1\"}},\"limit\":50}"}
+{"declared_version":"9.0","id":"find_regex_unanchored_limit0","product":"MongoDB","raw":"{\"find\":\"audit\",\"filter\":{\"path\":{\"$regex\":\"secret\",\"$options\":\"i\"}},\"limit\":0}"}
+{"declared_version":"9.0","id":"find_canonical_number_int_zero_limit","product":"MongoDB","raw":"{\"find\":\"audit\",\"filter\":{\"status\":\"active\"},\"limit\":{\"$numberInt\":\"0\"},\"projection\":{\"status\":1}}"}
+{"declared_version":"9.0","id":"aggregate_lookup_uncorrelated_nolimit","product":"MongoDB","raw":"{\"aggregate\":\"users\",\"pipeline\":[{\"$unwind\":\"$tags\"},{\"$lookup\":{\"from\":\"orders\",\"pipeline\":[],\"as\":\"orders\"}}],\"cursor\":{\"batchSize\":1000}}"}
+{"declared_version":"9.0","id":"aggregate_bounded_count_by_dept","product":"MongoDB","raw":"{\"aggregate\":\"employees\",\"pipeline\":[{\"$match\":{\"$expr\":{\"$eq\":[\"$dept\",\"$$target\"]}}},{\"$group\":{\"_id\":\"$dept\",\"n\":{\"$sum\":1}}},{\"$limit\":100}],\"let\":{\"target\":\"eng\"},\"cursor\":{}}"}
+{"declared_version":"9.0","id":"aggregate_graphlookup_unbounded_out","product":"MongoDB","raw":"{\"aggregate\":\"employees\",\"pipeline\":[{\"$match\":{\"_id\":{\"$oid\":\"64b1f0c0a1b2c3d4e5f60708\"}}},{\"$graphLookup\":{\"from\":\"employees\",\"startWith\":\"$managerId\",\"connectFromField\":\"managerId\",\"connectToField\":\"_id\",\"as\":\"chain\"}},{\"$out\":{\"db\":\"archive\",\"coll\":\"reporting_chain\"}}],\"cursor\":{}}"}
+{"declared_version":"9.0","id":"update_all_docs","product":"MongoDB","raw":"{\"update\":\"subscriptions\",\"updates\":[{\"q\":{},\"u\":{\"$set\":{\"autoRenew\":true}},\"multi\":true}]}"}
+{"declared_version":"9.0","id":"delete_all_docs","product":"MongoDB","raw":"{\"delete\":\"sessions\",\"deletes\":[{\"q\":{},\"limit\":0}]}"}
+{"declared_version":"9.0","id":"delete_all_docs_number_int","product":"MongoDB","raw":"{\"delete\":\"sessions\",\"deletes\":[{\"q\":{},\"limit\":{\"$numberInt\":\"0\"}}]}"}
+{"declared_version":"9.0","id":"update_one_by_id","product":"MongoDB","raw":"{\"update\":\"subscriptions\",\"updates\":[{\"q\":{\"_id\":{\"$oid\":\"64b1f0c0a1b2c3d4e5f60708\"}},\"u\":{\"$set\":{\"status\":\"closed\"}}}]}"}
+{"declared_version":"9.0","id":"distinct_with_query","product":"MongoDB","raw":"{\"distinct\":\"inventory\",\"key\":\"dept\",\"query\":{\"status\":\"A\"},\"limit\":null}"}
+{"declared_version":"9.0","id":"aggregate_count_only","product":"MongoDB","raw":"{\"aggregate\":\"orders\",\"pipeline\":[{\"$count\":\"n\"}],\"cursor\":{}}"}
+{"declared_version":"9.0","id":"aggregate_facet_subpipeline","product":"MongoDB","raw":"{\"aggregate\":\"t\",\"pipeline\":[{\"$facet\":{\"a\":[{\"$limit\":1}]}}],\"cursor\":{}}"}
+{"declared_version":"9.0","id":"map_reduce_js","product":"MongoDB","raw":"{\"mapReduce\":\"orders\",\"map\":\"function(){emit(this.cust_id,this.amount);}\",\"reduce\":\"function(k,v){return Array.sum(v);}\",\"out\":\"totals\"}"}
+{"declared_version":"9.0","id":"insert_unsupported","product":"MongoDB","raw":"{\"insert\":\"t\",\"documents\":[{\"x\":1}]}"}
+{"declared_version":"9.0","id":"operator_keys_adversarial_pass","product":"MongoDB","raw":"{\"find\":\"users\",\"filter\":{\"name\":{\"$ne\":null},\"age\":{\"$gt\":{\"$numberInt\":\"18\"}}},\"limit\":10,\"projection\":{\"name\":1}}"}
+{"declared_version":"9.0","id":"regular_expression_value","product":"MongoDB","raw":"{\"find\":\"audit\",\"filter\":{\"path\":{\"$regularExpression\":{\"pattern\":\"secret\",\"options\":\"i\"}}},\"limit\":1,\"projection\":{\"path\":1}}"}
+{"declared_version":"9.0","id":"aggregate_out_write","product":"MongoDB","raw":"{\"aggregate\":\"users\",\"pipeline\":[{\"$match\":{}},{\"$out\":{\"db\":\"prod\",\"coll\":\"users_backup\"}}],\"cursor\":{}}"}
+{"declared_version":"9.0","id":"unknown_type_tag_error","product":"MongoDB","raw":"{\"find\":\"users\",\"filter\":{\"x\":{\"$nonsense\":1}},\"limit\":1}"}
+{"declared_version":"9.0","id":"malformed_json_error","product":"MongoDB","raw":"not json"}
+{"declared_version":"9.0","id":"update_array_missing_error","product":"MongoDB","raw":"{\"update\":\"t\"}"}
+{"declared_version":"9.0","id":"update_array_wrong_type_error","product":"MongoDB","raw":"{\"update\":\"t\",\"updates\":{}}"}
+{"declared_version":"9.0","id":"update_entry_missing_query_error","product":"MongoDB","raw":"{\"update\":\"t\",\"updates\":[{\"u\":{\"$set\":{\"x\":1}}}]}"}
+{"declared_version":"9.0","id":"update_entry_wrong_update_error","product":"MongoDB","raw":"{\"update\":\"t\",\"updates\":[{\"q\":{},\"u\":[{}]}]}"}
+{"declared_version":"9.0","id":"delete_array_wrong_type_error","product":"MongoDB","raw":"{\"delete\":\"t\",\"deletes\":{}}"}
+{"declared_version":"9.0","id":"delete_entry_invalid_limit_error","product":"MongoDB","raw":"{\"delete\":\"t\",\"deletes\":[{\"q\":{},\"limit\":2}]}"}

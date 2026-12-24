@@ -7,7 +7,16 @@ import path from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import init, { Engine, Policy } from '../../../crates/liannu-wasm/pkg/liannu_wasm.js';
+import init, {
+  Engine,
+  Policy,
+  formatText,
+  mongoText,
+  esText,
+  redisText,
+  milvusText,
+  memcachedText,
+} from '../../../crates/liannu-wasm/pkg/liannu_wasm.js';
 
 const wasmPkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const casesDir = path.join(wasmPkgRoot, 'corpus', 'cases');
@@ -34,7 +43,9 @@ function loadCases() {
   return cases;
 }
 
-await init(readFileSync(new URL('../../../crates/liannu-wasm/pkg/liannu_wasm_bg.wasm', import.meta.url)));
+await init({
+  module_or_path: readFileSync(new URL('../../../crates/liannu-wasm/pkg/liannu_wasm_bg.wasm', import.meta.url)),
+});
 
 const EXPECTED = loadExpected();
 const CASES = loadCases();
@@ -56,6 +67,23 @@ test(`corpus replay: ${CASES.length} cases byte-identical through wasm`, () => {
   assert.deepEqual(failures, []);
   assert.equal(Object.keys(EXPECTED).length, CASES.length, 'expected 与 cases 一一对应');
   console.log(`wasm corpus replay: ${CASES.length} cases in ${elapsedMs.toFixed(0)} ms`);
+});
+
+test('formatText newline options match the core and preserve passthrough bytes', () => {
+  const explicit = JSON.parse(formatText('select 1', 'postgres', { newline: 'crlf' }));
+  assert.deepEqual(explicit, {
+    status: 'formatted',
+    text: 'SELECT 1\r\n',
+    changed: true,
+  });
+
+  const sql = 'select 1;\nCREATE TABLE t (\r\n  id INT\r\n);\nselect 2';
+  const auto = JSON.parse(formatText(sql, 'postgres', { newline: 'auto' }));
+  assert.deepEqual(auto, {
+    status: 'formatted',
+    text: 'SELECT 1;\n\nCREATE TABLE t (\r\n  id INT\r\n);\n\nSELECT 2\n',
+    changed: true,
+  });
 });
 
 // ── 审核语料回放（017 任务 5.5）：advisory 段与 perf-expected.jsonl 逐字节一致 ──
@@ -184,3 +212,61 @@ for (const c of idnCases) {
     assert.equal(actual, idnExpected[c.id], `identifiers case ${c.id} 与冻结期望不一致`);
   });
 }
+
+// 045：五模型向量回放（wasm 绑定）——与各模型冻结语料逐字节一致。
+function loadModelCases(kind) {
+  const dir = path.join(repoRoot, 'corpus', kind);
+  const cases = [];
+  for (const line of readFileSync(path.join(dir, 'cases.jsonl'), 'utf8').split('\n')) {
+    if (line.trim()) cases.push(JSON.parse(line));
+  }
+  const expected = {};
+  for (const line of readFileSync(path.join(dir, 'expected.jsonl'), 'utf8').split('\n')) {
+    if (line.trim()) {
+      const e = JSON.parse(line);
+      expected[e.id] = e.expected;
+    }
+  }
+  return { cases, expected };
+}
+
+test('mongo corpus replays byte identical over wasm binding', () => {
+  const { cases, expected } = loadModelCases('mongo');
+  for (const c of cases) {
+    assert.equal(mongoText(c.raw, c.product, c.declared_version), expected[c.id], `${c.id} mongo 不一致`);
+  }
+});
+
+test('es corpus replays byte identical over wasm binding', () => {
+  const { cases, expected } = loadModelCases('es');
+  for (const c of cases) {
+    assert.equal(
+      esText(c.raw, c.product, c.declared_version, c.targets ?? null),
+      expected[c.id],
+      `${c.id} es 不一致`,
+    );
+  }
+});
+
+test('redis corpus replays byte identical over wasm binding', () => {
+  const { cases, expected } = loadModelCases('redis');
+  for (const c of cases) {
+    const actual = redisText(c.raw, c.product, c.declared_version);
+    assert.equal(actual, expected[c.id], `${c.id} redis 不一致`);
+  }
+});
+
+test('milvus corpus replays byte identical over wasm binding', () => {
+  const { cases, expected } = loadModelCases('milvus');
+  for (const c of cases) {
+    assert.equal(milvusText(c.raw, c.endpoint, c.product, c.declared_version), expected[c.id], `${c.id} milvus 不一致`);
+  }
+});
+
+test('memcached corpus replays byte identical over wasm binding', () => {
+  const { cases, expected } = loadModelCases('memcached');
+  for (const c of cases) {
+    const actual = memcachedText(c.raw, c.product, c.declared_version);
+    assert.equal(actual, expected[c.id], `${c.id} memcached 不一致`);
+  }
+});

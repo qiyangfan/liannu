@@ -85,7 +85,7 @@ reason 以 PARSE_ERROR/DEPTH_EXCEEDED 开头 → ERROR。`dialect_tier` 字段�
   引用侧（含 schema 段）携带引号标记；`mode` 取 `方言.pack().identifier_matching
   .with_policy_stricter(目录.case_sensitive).table_mode()`（或列类 `column_mode()`）。
   一行式迁移：`find_table(schema.map(|s| (s, false)), (table, quoted), mode)`。
-  不留旧签名并存变体（未发布 3.0.0 主版本线内收敛）。
+  不留旧签名并存变体（3.0.0 主版本线内收敛）。
 - **匹配口径来源**：匹配语义由方言包事实 `identifier_matching` 决定（表类/列类两
   `MatchMode`；CTE 与别名跟随表类）。目录 `case_sensitive` 策略只在查询名与目录
   canonical 名比较时按轴取更严格者；CTE 与别名只用方言事实，画像不读取目录策略。

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MilvusPayload",
+  "description": "模型负载。",
+  "type": "object",
+  "properties": {
+    "collection": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "contract_version": {
+      "type": "string",
+      "const": "milvus-analysis/1"
+    },
+    "endpoint": {
+      "description": "端点身份（snake_case）。",
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MilvusFinding"
+      }
+    },
+    "notes": {
+      "description": "不影响结论的兼容性与静态边界注记。",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "target_db": {
+      "description": "目标库（dbName 缺省落 default，官方多库文档口径；仅作用域事实）。",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract_version",
+    "endpoint",
+    "target_db",
+    "notes",
+    "findings"
+  ],
+  "$defs": {
+    "MilvusCode": {
+      "description": "拦截码（封闭码表）。",
+      "type": "string",
+      "enum": [
+        "INPUT_MALFORMED",
+        "INPUT_TOO_LARGE",
+        "UNKNOWN_ENDPOINT",
+        "UNKNOWN_FIELD",
+        "NO_FILTER",
+        "UNBOUNDED_LIMIT",
+        "VECTOR_FIELD_EGRESS",
+        "FULL_COLLECTION_SCOPE",
+        "EMBEDDED_LITERAL",
+        "EXTREME_ANN_PARAMS",
+        "RANGE_INVERSION",
+        "WIDE_DELETE",
+        "INSERT_BULK_FACT",
+        "COLLECTION_MANAGEMENT"
+      ]
+    },
+    "MilvusFinding": {
+      "description": "一条发现。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/MilvusCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    }
+  }
+}

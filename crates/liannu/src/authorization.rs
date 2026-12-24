@@ -468,7 +468,13 @@ pub struct SubjectBindings {
 }
 
 impl SubjectBindings {
+    /// 文本入口：文档级 JSON 重复键拒绝（serde last-wins 会静默丢前值）。
     pub fn from_json(text: &str) -> Result<Self, crate::error::InputError> {
+        if let Some(key) = crate::envelope::duplicate_json_key(text) {
+            return Err(crate::error::InputError::new(format!(
+                "duplicate JSON object key {key:?}"
+            )));
+        }
         let map: std::collections::BTreeMap<String, serde_json::Value> = serde_json::from_str(text)
             .map_err(|e| {
                 crate::error::InputError::new(format!("subject bindings are not valid JSON: {e}"))
@@ -748,6 +754,14 @@ mod tests {
         assert!(SubjectBindings::from_json(r#"{"user": 1.5}"#).is_err());
         // 非法 JSON
         assert!(SubjectBindings::from_json("{oops").is_err());
+    }
+
+    #[test]
+    fn subject_bindings_reject_duplicate_json_keys() {
+        // serde 的 last-wins 会静默用 "b" 覆盖 "a"——歧义绑定文档不进判定面。
+        let err = SubjectBindings::from_json(r#"{"tenant": "a", "tenant": "b"}"#)
+            .expect_err("duplicate key rejected");
+        assert!(err.message.contains("duplicate JSON object key"), "{err:?}");
     }
 
     #[test]

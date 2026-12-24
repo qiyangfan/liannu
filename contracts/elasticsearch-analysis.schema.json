@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EsPayload",
+  "description": "模型负载。",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "elasticsearch-analysis/1"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EsFinding"
+      }
+    },
+    "targets": {
+      "description": "索引目标清单（调用方从 URL 填入的 inventory；引擎不判越权）。",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "contract_version",
+    "targets",
+    "findings"
+  ],
+  "$defs": {
+    "EsCode": {
+      "description": "拦截码（封闭码表）。",
+      "type": "string",
+      "enum": [
+        "INPUT_MALFORMED",
+        "INPUT_TOO_LARGE",
+        "UNKNOWN_FIELD",
+        "UNKNOWN_QUERY_TYPE",
+        "UNKNOWN_AGG_TYPE",
+        "FULL_SCAN_SHAPE",
+        "LEADING_WILDCARD",
+        "SCRIPT_EXECUTION",
+        "DEEP_PAGINATION_WINDOW",
+        "UNBOUNDED_AGGREGATION",
+        "PARTIAL_RESULTS",
+        "FIELD_EXPOSURE",
+        "EXPENSIVE_TERM_SHAPE",
+        "ALL_FIELDS_QUERY"
+      ]
+    },
+    "EsFinding": {
+      "description": "一条发现。",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/EsCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    }
+  }
+}

@@ -3,6 +3,7 @@ name = "liannu-lsp"
 description = "liannu language server: pure protocol core + thin stdio transport (LSP 3.17)"
 version.workspace = true
 edition.workspace = true
+rust-version = "1.98.1"
 license.workspace = true
 repository.workspace = true
 
@@ -12,7 +13,7 @@ repository.workspace = true
 lsp-server = "0.10.0"
 
 [dependencies]
-liannu = { path = "../liannu", version = "3.0.0" }
+liannu = { path = "../liannu", version = "4.0.0" }
 serde = { workspace = true }
 gen-lsp-types = "0.11.0"
 serde_json.workspace = true

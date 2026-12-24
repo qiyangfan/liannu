@@ -117,6 +117,61 @@ def test_cli_entry_matches_library_output():
         assert out.strip() == canonical(want)
 
 
+def _run_cli_main_with_text_stdin(monkeypatch, args, text):
+    import sys
+
+    stdin = io.StringIO(text)
+    stdout = io.StringIO()
+    stderr = io.StringIO()
+    monkeypatch.setattr(sys, "stdin", stdin)
+    monkeypatch.setattr(sys, "stdout", stdout)
+    monkeypatch.setattr(sys, "stderr", stderr)
+    code = liannu.main(args)
+    return code, stdout.getvalue(), stderr.getvalue()
+
+
+def test_python_cli_main_uses_custom_sql_stdin_limit(monkeypatch):
+    limit = 100_000
+    text = "SELECT 1" + " " * (liannu._liannu.DEFAULT_MAX_SQL_LENGTH + 1) + "; SELECT 1"
+    code, stdout, stderr = _run_cli_main_with_text_stdin(
+        monkeypatch,
+        ["check", "--dialect", "postgres", "--max-length", str(limit)],
+        text,
+    )
+    assert code == 0, stderr
+    assert '"statement_count":2' in stdout
+
+
+def test_python_cli_main_uses_custom_model_limit_and_keeps_ddl_unbounded(monkeypatch):
+    model_args = [
+        "redis",
+        "--product",
+        "Redis",
+        "--declared-version",
+        "8.12",
+        "--max-input-bytes",
+        "100000",
+    ]
+    model_text = " " * (liannu._liannu.DEFAULT_MAX_SQL_LENGTH + 1) + '["GET","k"]'
+    expected_model = liannu._liannu.cli_main(model_args, model_text)
+    actual_model = _run_cli_main_with_text_stdin(monkeypatch, model_args, model_text)
+    assert actual_model == expected_model
+
+    ddl_args = ["catalog", "--dialect", "postgres"]
+    ddl_text = " " * (liannu._liannu.DEFAULT_MAX_SQL_LENGTH + 1) + "CREATE TABLE wide_input (id INTEGER)"
+    code, stdout, stderr = _run_cli_main_with_text_stdin(monkeypatch, ddl_args, ddl_text)
+    assert code == 0, stderr
+    assert "wide_input" in stdout
+
+
+def test_python_cli_main_does_not_read_stdin_when_sql_is_an_argument(monkeypatch):
+    code, stdout, stderr = _run_cli_main_with_text_stdin(
+        monkeypatch, ["check", "--dialect", "postgres", "SELECT 1"], "unused"
+    )
+    assert code == 0, stderr
+    assert '"verdict":"PASS"' in stdout
+
+
 # ── 审核语料回放（017 任务 5.5）：CLI analyze 输出的 advisory 段与
 # perf-expected.jsonl 逐字节一致。Python 绑定经 cli_main 走与命令行同一条路。
 
@@ -254,3 +309,205 @@ def test_identifiers_corpus_replay(case):
     code, stdout, _err = liannu._liannu.cli_main(args, "")
     assert code == 0, f"{case['id']}: analyze exit {code}"
     assert stdout.strip() == IDENT_EXPECTED[case["id"]], f"{case['id']} 不一致"
+
+
+def _model_expected(kind):
+    expected = {}
+    for line in (ROOT / f"corpus/{kind}/expected.jsonl").read_text().splitlines():
+        if line.strip():
+            e = json.loads(line)
+            expected[e["id"]] = e["expected"]
+    return expected
+
+
+def _model_cases(kind):
+    return [
+        json.loads(line)
+        for line in (ROOT / f"corpus/{kind}/cases.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+
+
+def test_mongo_corpus_replays_byte_identical():
+    expected = _model_expected("mongo")
+    for c in _model_cases("mongo"):
+        actual = liannu.mongo(c["raw"], c["product"], c["declared_version"])
+        assert actual.to_json() == expected[c["id"]], f'{c["id"]} mongo 不一致'
+        assert actual.contract_version == "model-envelope/1"
+
+
+def test_es_corpus_replays_byte_identical():
+    expected = _model_expected("es")
+    for c in _model_cases("es"):
+        actual = liannu.es(c["raw"], c["product"], c["declared_version"], c.get("targets"))
+        assert actual.to_json() == expected[c["id"]], f'{c["id"]} es 不一致'
+        assert actual.contract_version == "model-envelope/1"
+
+
+def test_redis_corpus_replays_byte_identical():
+    expected = _model_expected("redis")
+    for c in _model_cases("redis"):
+        actual = liannu.redis(c["raw"], c["product"], c["declared_version"])
+        assert actual.to_json() == expected[c["id"]], f'{c["id"]} redis 不一致'
+        assert actual.contract_version == "model-envelope/1"
+
+
+def test_milvus_corpus_replays_byte_identical():
+    expected = _model_expected("milvus")
+    for c in _model_cases("milvus"):
+        actual = liannu.milvus(c["raw"], c["endpoint"], c["product"], c["declared_version"])
+        assert actual.to_json() == expected[c["id"]], f'{c["id"]} milvus 不一致'
+        assert actual.contract_version == "model-envelope/1"
+
+
+def test_memcached_corpus_replays_byte_identical_with_cli():
+    expected = _model_expected("memcached")
+    for c in _model_cases("memcached"):
+        actual = liannu.memcached(c["raw"], c["product"], c["declared_version"])
+        assert actual.to_json() == expected[c["id"]], f'{c["id"]} memcached 不一致'
+        assert actual.contract_version == "model-envelope/1"
+
+        args = [
+            "memcached",
+            "--product",
+            c["product"],
+            "--declared-version",
+            c["declared_version"],
+        ]
+        code, stdout, stderr = liannu._liannu.cli_main(args, c["raw"])
+        assert stdout.strip() == expected[c["id"]], f'{c["id"]} CLI 不一致'
+        assert not stderr, f'{c["id"]}: {stderr}'
+        assert code == (0 if actual.verdict == "PASS" else 1)
+
+
+def test_engine_analyze_lineage_catalog_format_match_cli():
+    """046：analyze/lineage/catalog/format 四方法与对应 CLI 子命令逐字节一致。"""
+    engine = liannu.Engine("postgres")
+    policy = liannu.Policy({}, dialect="postgres")
+
+    # analyze：统一分析信封与 CLI analyze 逐字节一致，且判定部分与 check 一致。
+    # （CLI analyze 有审核项时退出 1，字节对照用干净 SQL；pg_sleep 只验信封形状。）
+    sql = "SELECT 1"
+    binding = canonical(engine.analyze(sql, policy))
+    code, stdout, stderr = liannu._liannu.cli_main(["analyze", "--dialect", "postgres", sql], "")
+    assert code == 0, stderr
+    assert stdout.strip() == binding
+    analysis = engine.analyze("SELECT pg_sleep(1)", policy)
+    assert analysis["report"]["verdict"] == engine.check("SELECT pg_sleep(1)", policy)["verdict"]
+    assert {"report", "semantic", "advisory", "lineage", "profile"} <= set(analysis)
+
+    # lineage：与 CLI lineage 逐字节一致。
+    sql = "SELECT a FROM t JOIN u ON t.id = u.id"
+    binding = canonical(engine.lineage(sql, policy))
+    code, stdout, stderr = liannu._liannu.cli_main(["lineage", "--dialect", "postgres", sql], "")
+    assert code == 0, stderr
+    assert stdout.strip() == binding
+
+    # catalog：与 CLI catalog 逐字节一致；非 DDL 输入为 None。
+    ddl = "CREATE TABLE t (a INTEGER, b TEXT)"
+    code, stdout, stderr = liannu._liannu.cli_main(["catalog", "--dialect", "postgres"], ddl)
+    assert code == 0, stderr
+    assert stdout.strip() == canonical(engine.catalog(ddl))
+    assert engine.catalog("SELECT 1") is None
+
+    # format：绑定契约 = format/1 报告（与 Node format_text 同一口径；CLI --json
+    # 信封是命令行展示层形态，二者排版文本一致——012 design D2 登记的口径）。
+    sql = "select 1"
+    report = engine.format(sql)
+    assert report["status"] == "formatted"
+    assert report["text"] == "SELECT 1\n"
+    assert report["changed"] is True
+    assert engine.format(sql, {"newline": "crlf"})["text"] == "SELECT 1\r\n"
+
+
+def test_model_api_surface_is_public():
+    names = {"mongo", "es", "redis", "milvus", "memcached"}
+    assert names <= set(liannu.__all__)
+    assert all(callable(getattr(liannu, name)) for name in names)
+
+
+def test_model_envelope_is_immutable():
+    from dataclasses import FrozenInstanceError
+
+    report = liannu.redis('["GET","k"]', "Redis", "8.12")
+    with pytest.raises(FrozenInstanceError):
+        report.model = "mongodb"
+    with pytest.raises(TypeError):
+        report.payload["contract_version"] = "changed"
+    assert json.loads(report.to_json()) == report.to_dict()
+
+
+def test_model_envelope_manual_construction_uses_canonical_mapping_order():
+    envelope = liannu.ModelEnvelope(
+        contract_version="model-envelope/1",
+        model="redis",
+        product="Redis",
+        declared_version="8.12",
+        evidence="static_request",
+        completeness="complete",
+        verdict="PASS",
+        time_window={"unit": "ms", "end": 2, "start": 1},
+        payload={"z": {"z": 1, "a": 2}, "a": 0},
+    )
+    assert envelope.to_json() == (
+        '{"contract_version":"model-envelope/1","model":"redis",'
+        '"product":"Redis","declared_version":"8.12",'
+        '"evidence":"static_request","completeness":"complete",'
+        '"time_window":{"start":1,"end":2,"unit":"ms"},'
+        '"verdict":"PASS","payload":{"a":0,"z":{"a":2,"z":1}}}'
+    )
+
+
+def test_model_envelope_manual_construction_rejects_invalid_contract_values():
+    from dataclasses import replace
+
+    envelope = liannu.ModelEnvelope(
+        contract_version="model-envelope/1",
+        model="redis",
+        product="Redis",
+        declared_version="8.12",
+        evidence="static_request",
+        completeness="complete",
+        verdict="PASS",
+        payload={},
+    )
+    invalid_values = [
+        {"contract_version": "model-envelope/2"},
+        {"model": "unknown"},
+        {"product": "  "},
+        {"declared_version": "\t"},
+        {"evidence": "unknown"},
+        {"completeness": "unknown_value"},
+        {"verdict": "UNKNOWN"},
+        {"time_window": {"start": 2, "end": 1, "unit": "ms"}},
+        {"time_window": {"start": 1, "end": 2, "unit": "fortnight"}},
+        {"time_window": {"start": 1, "end": 2}},
+    ]
+    for changes in invalid_values:
+        with pytest.raises(ValueError):
+            replace(envelope, **changes)
+
+
+def test_model_envelope_payload_accepts_arbitrary_precision_integer_and_integral_float():
+    minimum = -(2**63)
+    maximum = 2**64 - 1
+    beyond_u64 = 2**64
+    envelope = liannu.ModelEnvelope(
+        contract_version="model-envelope/1",
+        model="redis",
+        product="Redis",
+        declared_version="8.12",
+        evidence="static_request",
+        completeness="complete",
+        verdict="PASS",
+        payload=[minimum, maximum, beyond_u64, {"nested": [None, True, "text", 1.0]}],
+    )
+    expected = [minimum, maximum, beyond_u64, {"nested": [None, True, "text", 1.0]}]
+    assert envelope.to_dict()["payload"] == expected
+    assert json.loads(envelope.to_json())["payload"] == expected
+    from dataclasses import replace
+
+    scalar = replace(envelope, payload=7)
+    assert json.loads(scalar.to_json())["payload"] == 7
+    with pytest.raises(ValueError, match="integer"):
+        replace(envelope, payload={"nested": [1.5]})

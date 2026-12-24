@@ -4,8 +4,9 @@
 > 各项能力的细节在 `changes/` 里对应的变更；本文只管全景与它们之间的关系。
 > 写于 2026-12-12。全部变更一次立项完毕，不分批次；变更之间只有依赖关系，没有先后批次。
 >
-> **2026-12-17 状态更新**：定位演进为「AI 应用数据访问分析内核」（SQL 仍是主干与当前唯一
-> 已实现的分析模型），决策见 ADR-0087；多模型路线见第 15 节。实现快照：核心 14 方言、
+> **2026-12-24 状态更新**：定位演进为「AI 应用数据访问分析内核」（SQL 是主干，多模型
+> 已按独立契约落地），决策见 ADR-0087；多模型路线见第 15 节。实现快照：核心 14 方言、
+> 多模型证据外壳（031，model-envelope/1）、MongoDB 契约（032，mongodb-analysis/1）、Elasticsearch 契约（033，elasticsearch-analysis/1）、Redis 契约（034，redis-analysis/1，官方 8.12 命令登记表）、Milvus 契约（035，milvus-analysis/1，向量首产品）、
 > 217 条规则、十契约入口全部落地；018 查询计划分析（`query-plan-analysis/1`）与 019
 > 工作负载分析（`workload-analysis/1`，SQL-only）已实现并在十入口逐字节回放；jvm/go 绑定
 > 已实现（第 8 节表格中的交付形态与渠道仍按规划态阅读）。宿主采集默认关闭：原生采集由
@@ -115,7 +116,7 @@ OpenSpec 的规矩是一个变更一个能力域。拆成 11 个变更是为了�
 002、004、006、008、009 带有「修改或移除 001 既有要求」的规格增补，这种增补只在被修改的
 要求已经归档之后才被接受；004 与 006 都修改码表，006 的版本是最终版，所以 004 必须先于 006。
 
-决策记录共 69 份（`docs/adr/`），按变更分段编号，连续、不重用：
+原始 001–011 共形成 69 份决策记录；此后按域追加的记录见 `docs/adr/README.md`：
 
 | 变更 | 决策记录 | 份数 |
 | --- | --- | --- |
@@ -295,30 +296,30 @@ PostgreSQL（官方裁定）：合法只读写法 214 条，解析器可解析 2
 
 ## 15. 多模型数据访问路线（020；2026-12-17 增补）
 
-定位（ADR-0087）：AI 应用数据访问分析内核。SQL 是主干与当前唯一已实现的分析模型；
-非 SQL 模型按独立契约增量进入——模型之间共享的仅限语义完全一致的外壳（来源身份、
+定位（ADR-0087）：AI 应用数据访问分析内核。SQL 是主干；非 SQL 模型已按独立契约增量
+落地（P1 全部与 P2 首产品，见下表基线行）。模型之间共享的仅限语义完全一致的外壳（来源身份、
 证据类别、时间窗、采样完整度、明确单位），请求树、计划算子与风险事实一律不统一。
 **路线等级表达价值与边界，不是开发批次、时间表或版本号。**
 
 | 等级 | 范围 | 含义 |
 | --- | --- | --- |
-| 基线（已实现） | 14 种 SQL 方言 + 018 计划分析 + 019 工作负载（SQL-only） | 以现有注册表与各变更实现状态为准 |
+| 基线（已实现） | 14 种 SQL 方言 + 018 计划分析 + 019 工作负载（SQL-only）+ 多模型证据外壳（031）+ MongoDB（032）+ Elasticsearch（033）+ Redis（034）+ Milvus（035，向量首产品）+ Memcached（043，memcached-analysis/1，1.6.47） | 以现有注册表与各变更实现状态为准 |
 | P1 | MongoDB 文档/聚合管道、Elasticsearch Query DSL | 独立引擎方向：请求结构与计划/运行证据可区分，两者互不共用 |
-| P2 | Redis/Valkey 命令与缓存观测；向量检索（Qdrant/Milvus/Weaviate/Chroma） | 独立邻接路线；向量先逐产品选定契约（含 recall/相关性基准） |
-| P3 | 图（Cypher/nGQL）、宽列（CQL/HBase）、其他文档/搜索、专有时序语言 | 候选；不套用 SQL 的「索引未命中/全表扫描」规则 |
+| P2 | Redis 命令分析、Milvus、Memcached；Qdrant、Weaviate、Chroma 已裁决不做 | Redis 登记以 8.12 为基线；Memcached 登记以 1.6.47 为基线；Valkey 声明只提供兼容性提示与未知命令提示，不承诺完整命令分析；已实现产品各守独立契约 |
+| P3 | 图（Cypher/nGQL）、宽列（CQL/HBase）、其他文档/搜索、专有时序语言已裁决不做 | 不进入当前产品范围；不套用 SQL 的「索引未命中/全表扫描」规则 |
 | 范围外 | 消息队列、注册/配置/协调、通用 JDBC、SaaS 业务连接器 | 不是数据访问分析：投递/积压、控制面状态、第三方数据访问都不是内核职责 |
 
 ### 15.1 截图 103 卡片全量映射（2026-12-16 盘点；状态针对连弩路线，非任何厂商承诺）
 
 | 截图类别（项数） | 完整卡片 | 分析模型 | 路线状态 |
 | --- | --- | --- | --- |
-| 关系型数据库（16） | MySQL、PostgreSQL、SQL Server、Oracle、MariaDB、Firebird、CockroachDB、DB2、Informix、JDBCX、Cloud Spanner、IRIS、InterSystems Caché、Custom (MySQL)、Dolt、Custom (PostgreSQL) | SQL | MySQL/PostgreSQL/SQL Server/Oracle = 现有方言（基线）；其余 SQL 产品逐项评估（候选）；Spanner 按 GoogleSQL/PostgreSQL 两模式分评；IRIS/Caché 的对象/Globals API 不由 SQL 覆盖；**JDBCX 与两个 Custom 卡 = 连接模板，不是引擎** |
-| 数仓分析（25） | Apache Cloudberry、ClickHouse、Databend、Databricks SQL、SAP HANA、Teradata、Vertica、Exasol、Doris、SelectDB、StarRocks、Redshift、Snowflake、Trino、PrestoSQL、Hive、Apache Kyuubi、Apache Impala、Apache Spark、Dremio、BigQuery、Kylin、Apache Ignite、Salesforce、Apache Phoenix | SQL | ClickHouse/Databricks SQL/Teradata/Redshift/Snowflake/Hive/Spark/BigQuery = 现有方言（基线）；其余 SQL 引擎逐产品评估（候选）；**Kyuubi = SQL 网关，按底层引擎分析**；Phoenix = HBase SQL 层；SelectDB 按 Doris 内核+云服务分评；Ignite 的 SQL 与 key-value API 不合并；**Salesforce = SaaS 连接器，范围外** |
-| 国产数据库（22） | OpenTenBase、TiDB、OceanBase、GoldenDB、TDSQL、PolarDB (MySQL)、GreatSQL、GBase、openGauss、GaussDB、KWDB、KingbaseES、HighGo、UXDB、YashanDB、Vastbase、Dameng、Inceptor、ArgoDB、SUNDB、OSCAR、XuguDB | SQL | 全部为 SQL 产品/模式评估候选；不按「国产数据库」共用 AST；OceanBase/TDSQL/GBase 等先定子产品与兼容模式；TiDB 的 EXPLAIN 与 MySQL 有差异；KWDB 按时序/关系 API 再判定 |
-| 轻量数据库（7） | SQLite、RQLite、Turso、Cloudflare D1、DuckDB、Microsoft Access、H2 | SQL | SQLite/DuckDB = 现有方言（基线）；RQLite/Turso(libSQL)/D1 按 SQLite 兼容范围评估（候选）；Access、H2 各自 SQL 候选；嵌入式部署特性不授权核心做文件 IO |
-| 文档/缓存/检索（12） | Redis、Valkey、MongoDB、Amazon DynamoDB、Elasticsearch、Easysearch、Apache Solr、Apache CouchDB、Meilisearch、Apache HBase、Manticore Search、Cassandra | 混合 | MongoDB = **P1** 文档/聚合引擎；Elasticsearch = **P1** Query DSL；Redis/Valkey = **P2** 命令与缓存观测；DynamoDB API/PartiQL 子集、Easysearch（ES API 兼容轮廓，计划事实不直接复用）、Solr 解析器、CouchDB Mango、Meilisearch、Manticore、HBase row-key API、Cassandra CQL = 各自模型候选（P3为主），互相不继承规则 |
-| 图谱/向量（6） | Qdrant、Milvus、Weaviate、ChromaDB、Neo4j、NebulaGraph | 非 SQL | Qdrant/Milvus/Weaviate/Chroma = **P2** 向量检索候选（逐产品定义 filter/ANN/hybrid/recall）；Neo4j/Cypher、NebulaGraph/nGQL = **P3** 图查询候选（PROFILE 会执行请求，单独解释） |
-| 时序数据库（6） | QuestDB、TDengine、CnosDB、Apache IoTDB、InfluxDB、VictoriaMetrics | 混合 | QuestDB/TDengine/CnosDB/IoTDB 的 SQL 面 = SQL 产品评估候选；InfluxDB 按 v1/v2/v3 区分 InfluxQL/Flux/SQL；VictoriaMetrics MetricsQL = 监控指标语言候选，不进 SQL 主干；非 SQL 时序 = P3 |
+| 关系型数据库（16） | MySQL、PostgreSQL、SQL Server、Oracle、MariaDB、Firebird、CockroachDB、DB2、Informix、JDBCX、Cloud Spanner、IRIS、InterSystems Caché、Custom (MySQL)、Dolt、Custom (PostgreSQL) | SQL | MySQL/PostgreSQL/SQL Server/Oracle = 现有方言（基线）；其余 SQL 产品已裁决不做（见 15.3）；Spanner 按 GoogleSQL/PostgreSQL 两模式分评；IRIS/Caché 的对象/Globals API 不由 SQL 覆盖；**JDBCX 与两个 Custom 卡 = 连接模板，不是引擎** |
+| 数仓分析（25） | Apache Cloudberry、ClickHouse、Databend、Databricks SQL、SAP HANA、Teradata、Vertica、Exasol、Doris、SelectDB、StarRocks、Redshift、Snowflake、Trino、PrestoSQL、Hive、Apache Kyuubi、Apache Impala、Apache Spark、Dremio、BigQuery、Kylin、Apache Ignite、Salesforce、Apache Phoenix | SQL | ClickHouse/Databricks SQL/Teradata/Redshift/Snowflake/Hive/Spark/BigQuery = 现有方言（基线）；其余 SQL 引擎已裁决不做（见 15.3）；**Kyuubi = SQL 网关，按底层引擎分析**；Phoenix = HBase SQL 层；SelectDB 按 Doris 内核+云服务分评；Ignite 的 SQL 与 key-value API 不合并；**Salesforce = SaaS 连接器，范围外** |
+| 国产数据库（22） | OpenTenBase、TiDB、OceanBase、GoldenDB、TDSQL、PolarDB (MySQL)、GreatSQL、GBase、openGauss、GaussDB、KWDB、KingbaseES、HighGo、UXDB、YashanDB、Vastbase、Dameng、Inceptor、ArgoDB、SUNDB、OSCAR、XuguDB | SQL | 全部已裁决不做（见 15.3）；不按「国产数据库」共用 AST；OceanBase/TDSQL/GBase 等先定子产品与兼容模式；TiDB 的 EXPLAIN 与 MySQL 有差异；KWDB 按时序/关系 API 再判定 |
+| 轻量数据库（7） | SQLite、RQLite、Turso、Cloudflare D1、DuckDB、Microsoft Access、H2 | SQL | SQLite/DuckDB = 现有方言（基线）；RQLite/Turso(libSQL)/D1、Access、H2 均已裁决不做（见 15.3）；嵌入式部署特性不授权核心做文件 IO |
+| 文档/缓存/检索（12） | Redis、Valkey、MongoDB、Amazon DynamoDB、Elasticsearch、Easysearch、Apache Solr、Apache CouchDB、Meilisearch、Apache HBase、Manticore Search、Cassandra | 混合 | MongoDB = **P1** 文档/聚合引擎；Elasticsearch = **P1** Query DSL；Redis = **P2** 命令分析（Valkey 仅提供声明提示与未知命令提示，不承诺完整命令分析）；DynamoDB API/PartiQL 子集、Easysearch、Solr、CouchDB Mango、Meilisearch、Manticore、HBase row-key API、Cassandra CQL 均已裁决不做（见 15.3） |
+| 图谱/向量（6） | Qdrant、Milvus、Weaviate、ChromaDB、Neo4j、NebulaGraph | 非 SQL | Milvus = **P2 基线**；Qdrant、Weaviate、Chroma、Neo4j/Cypher、NebulaGraph/nGQL 均已裁决不做（见 15.3） |
+| 时序数据库（6） | QuestDB、TDengine、CnosDB、Apache IoTDB、InfluxDB、VictoriaMetrics | 混合 | QuestDB/TDengine/CnosDB/IoTDB 的 SQL 面、InfluxDB 的 InfluxQL/Flux/SQL 模式、VictoriaMetrics MetricsQL 均已裁决不做（见 15.3） |
 | 消息队列（5） | Apache Pulsar、Apache Kafka、Apache RocketMQ、RabbitMQ、MQTT | — | **范围外**：消息投递/积压/拓扑不是数据访问分析；可作为外部上下文关联，核心不做队列管理 |
 | 注册与配置（4） | etcd、Apache ZooKeeper、Nacos、Consul | — | **范围外**：服务发现/配置/协调是控制面系统，不建分析引擎 |
 
@@ -333,3 +334,63 @@ PostgreSQL（官方裁定）：合法只读写法 214 条，解析器可解析 2
   缺 schema/索引目录不报「缺索引」。
 - 采集边界：核心零 IO 不变；计划、日志、Profiler、工作负载与键空间采集由宿主适配器
   负责，用户显式启用前默认不连接、不扫描。
+
+### 15.3 产品候选终局裁决（2026-12-23）
+
+本节列出的每个候选均已裁决为**不做、不立项**；第 15.1 节是生态盘点，不再是待办清单。
+理由统一为：当前无下游消费方或可复核的产品需求证明扩展收益足以覆盖独立产品契约、官方证据、对抗语料、跨入口回放和长期版本维护成本。已有 MongoDB、Elasticsearch、Redis、Milvus 足以验证多模型架构；再按产品名扩张会把安全承诺变成无法验证的覆盖率竞赛。当前实现与公开契约不变。
+
+| 领域 | 逐项裁决为不做的产品 / 模式 | 理由 |
+| --- | --- | --- |
+| 向量检索 | Qdrant、Weaviate、Chroma | Milvus 已覆盖向量模型的独立契约路线；其余产品规则不可继承，缺少独立消费证据。 |
+| 图查询 | Neo4j / Cypher、NebulaGraph / nGQL | 查询与 PROFILE 的执行语义需要各自的计划证据与边界，当前没有具体使用需求。 |
+| 宽列 | Cassandra CQL、HBase row-key API | CQL 是独立查询方言；row-key 是另一类 API，不能以一个通用模型覆盖。 |
+| 文档与搜索 | DynamoDB API、DynamoDB PartiQL、Easysearch、Solr、CouchDB Mango、Meilisearch、Manticore Search | 请求语言和计划语义各自独立；ES API 兼容不构成可复用规则或计划契约的证据。 |
+| 专有时序 | VictoriaMetrics MetricsQL | 指标语言与查询/监控评估语义不同于当前数据访问请求模型。 |
+| 关系型 SQL | MariaDB、Firebird、CockroachDB、IBM Db2、Informix、Cloud Spanner（GoogleSQL 模式）、Cloud Spanner（PostgreSQL 模式）、InterSystems IRIS SQL、InterSystems Caché SQL、Dolt | 每个产品或兼容模式都要单独验证解析边界、方言事实与官方裁判；没有证据证明新增支持优先于维护现有 14 种方言。 |
+| 分析型 SQL | Apache Cloudberry、Databend、SAP HANA、Vertica、Exasol、Apache Doris、SelectDB、StarRocks、Trino、PrestoSQL、Apache Impala、Dremio、Kylin、Apache Ignite SQL、Apache Phoenix SQL | 每个引擎需独立方言验证和差分语料；Trino 与 PrestoSQL 不建立重复产品面。 |
+| 国产 SQL | OpenTenBase、TiDB、OceanBase、GoldenDB、TDSQL、PolarDB（MySQL 模式）、GreatSQL、GBase、openGauss、GaussDB、KWDB、KingbaseES、HighGo、UXDB、YashanDB、Vastbase、Dameng、Inceptor、ArgoDB、SUNDB、OSCAR、XuguDB | “国产”不是可共享的 SQL 语义类别；每个产品与模式均需独立证据，当前没有消费方需求支持这组维护成本。 |
+| 轻量 SQL | rqlite、Turso / libSQL、Cloudflare D1、Microsoft Access、H2 | 分布式 SQLite 兼容层与独立引擎均需各自证明语法和运行语义；当前无明确接入需求。 |
+| 时序 SQL | QuestDB、TDengine、CnosDB、Apache IoTDB SQL、InfluxDB（InfluxQL / Flux / SQL） | 不同语言与版本需独立模型；不能把“时序数据库”当成一种方言。 |
+| 非引擎条目 | JDBCX 与 Custom 连接卡、Apache Kyuubi 网关、Salesforce SaaS 连接器、Apache Ignite key-value API、IRIS / Caché 对象与 Globals API | 这些是连接配置、SQL 网关、SaaS 连接器或非 SQL API，不建立独立 SQL 分析产品。 |
+
+替代治理方案是继续逐产品提案并在证据齐备后实现：覆盖面更广，但复杂度、差分测试矩阵和发布维护成本随产品线增长；运行时性能不会因此改善，兼容性面和版本承诺却会扩大。此次选择只改路线文档，不改代码、运行时性能或对外契约；无需数据/API 迁移。后续只有出现具名消费方与可验证需求时，才作为新的独立决策重新评估，不作为当前待办。
+
+### 15.4 全谱系重裁与国产兼容系复议（2026-12-24）
+
+15.3（2026-12-23）的裁决由 owner 判定不可信（所用模型质量不足），本节按独立准则重裁一遍；**与 15.3 冲突之处以本节为准**，15.3 保留为历史记录。
+
+裁决准则（五关，每个候选都过）：①受众存量——国内 Java 后端岗在生产真实碰到该库的概率（存量维护算数，纯行业专用按受众重叠打折）；②静态面成立——危险操作发生在可静态解析的文本请求面上，危险面在 Java Admin API 里的等于拦不住，直接出局；③危险面真实——存在 AI 生成代码会幻觉出的破坏性操作；④边际成本——方言包级增量与独立模型级全额（独立契约+官方证据+对抗语料+跨入口回放+永久版本维护）两档计价；⑤证据可冻结——官方文档/发布记录可考。「具名消费方」是复议加速器而非硬门槛——按 15.3 的「无具名消费方不做」一把尺，已收的 Milvus 自身过不了门，门槛必须回到当初收进四模型实际用的这把。
+
+**与 15.3 的差异：**
+
+- 唯一改判（新增收录）：**Memcached 收录，P2 末位**。受众存量不低于已收的 Milvus（Redis+Memcached 双缓存是 2015–2020 建设系统的主流格局，AI 改造存量系统正是幻觉命令高发场景）；静态面为全谱系最小（行式文本协议，无嵌套结构）；危险面 flush_all 与 Redis FLUSHALL 同构；实现可对称复用 034（Redis 命令分析）骨架，为全谱系最低成本；版本 1.6.x 以官方 releases 冻结。立项变更组见 042–045。
+- 理由更换（结论不变）：HBase 的决定性理由是**静态面错位**——危险操作（disable/drop/truncate）发生在 Java Admin API 与运维 shell 里，前者不是文本请求面，后者不是应用代码路径；Phoenix SQL 走 SQL 方言线（原「row-key 是另一类 API」说的只是成本结构）。时序六家（QuestDB、TDengine、CnosDB、IoTDB、InfluxDB、VictoriaMetrics）的决定性理由是**行业受众错位**加语言三代分裂的全额成本（TDengine 列第一复议顺位）。Qdrant、Weaviate、Chroma 的决定性理由是**受众与已收 Milvus 重叠**（Java 后端 RAG 生产选型 Milvus 集中）加向量库危险面窄（无 DDL 面），撑不起全额模型（Qdrant 列第一复议顺位，触发条件=具名下游或受众信号）。
+- 维持不做：Neo4j/Cypher、NebulaGraph/nGQL（受众低、无 Rust 解析器全额成本）、Cassandra CQL（国内受众低）、DynamoDB API/PartiQL（海外云受众错位）、Solr（与 ES 同源不同协议不能传递、存量净迁移）、CouchDB/Meilisearch/Manticore（受众低）。
+- 范围外维持并扩：etcd、ZooKeeper、Nacos、Consul（控制面）之外，**Prometheus 归入观测面范围外**——监控指标面不是数据访问请求面，触达路径是运维面。
+
+**补盘缺口（15.1/15.3 未枚举、本次显式裁决）：**
+
+- 派生规则一（兼容品传递覆盖）：把 Valkey 先例（034 登记表冻结 Redis 8.12、Valkey 特有命令 fail-closed + 提示注记）成文为整类规则——Dragonfly、KeyDB、阿里 Tair、Pika、Kvrocks、OpenSearch、Easysearch、AWS DocumentDB、Cosmos DB Mongo API 一律**不立独立模型**：母模型登记表冻结 + 兼容品特有命令 fail-closed + 提示注记，文档声明兼容边界；Tair 私有扩展命令天然被 fail-closed 覆盖；pgvector 归 SQL 线同口径。
+- 派生规则二（嵌入式范围外）：LevelDB、RocksDB、FAISS、LanceDB、Chroma 嵌入模式——进程内库无网络文本面，与既有「嵌入式部署特性不授权核心做文件 IO」原则一致。
+- 补记不做：Pinecone（海外 SaaS、无版本实体、证据冻结要另立口径）、Couchbase（国内存量低）、Aerospike（行业窄）、Hazelcast/Infinispan（操作面在 Java API，静态面错位）、ArangoDB/Dgraph/GreptimeDB/OpenTSDB（长尾，存量小或文档不可考）。
+
+**国产兼容系复议单（第二批，2026-12-24 按官网/官方文档逐家核查后裁决）：**
+
+结构性结论：22 家中 6 家 MySQL 系、8 家 PG 系、4 家 Oracle 系兼容为主，其余自研/数仓/时序。**基本跟母方言走，但三个事实决定「需要单独做什么」**：① PG 系国产的实际底座是 openGauss（PostgreSQL 9.2.4 起源、官方称 C++ 重构 80%+ 内核），openGauss 官方不以「兼容 PG 某版本」为口径——PG 系国产不能声明现役 PostgreSQL，须先做 openGauss 独立差异包再共享底座；② 双模式产品按租户模式拆目标：OceanBase（社区版仅 MySQL 模式）、KingbaseES（Oracle/PG/MySQL/SQL Server 四模式初始化定一不可改）、GaussDB（底层 openGauss、主推 Oracle 兼容，两条路都要验证）；③ 达梦官方口径是「部分兼容 ORACLE」（COMPATIBLE_MODE 参数化，无百分比），差异包与回放语料须自建。「单独做」的成本档是方言包级增量（母方言兼容声明 + 差异面增补 + 官方裁判与负面探针验证），不是独立模型档；与 15.2「兼容 API ≠ 同一计划格式，逐产品逐模式逐版本声明」判据一致。
+
+| 档位 | 产品 | 母方言 | 文档可考 | 裁决 |
+| --- | --- | --- | --- | --- |
+| 第一批复议 | TiDB | MySQL（5.7/8.0 高度兼容，官方差异清单逐项在档） | 是 | 复议通过：MySQL 兼容方言声明 + TiDB 特有面增补（FLASHBACK CLUSTER、ADMIN 命令族） |
+| 第一批复议 | OceanBase（MySQL 模式） | MySQL（5.7 大部分语法；社区版仅此模式） | 是 | 复议通过：同批按 MySQL 兼容声明处理 |
+| 第一批复议 | 达梦 DM8 | Oracle（官方「部分兼容 ORACLE」，参数化兼容模式） | 是 | 复议通过：Oracle 兼容方言声明 + 差异包 + 自建语料（成本高于前两家） |
+| 第二批观察 | GoldenDB、TDSQL、PolarDB、GreatSQL | MySQL 系高兼容（GreatSQL 为 Percona 分支同方言） | 是/部分 | 方言档可行但增量面小；有具名存量证据再升第一批 |
+| 第二批观察 | openGauss、Vastbase、GBase 8c、UXDB、OSCAR（openGauss 版）、KingbaseES（PG 模式）、HighGo、OpenTenBase | openGauss/PG 系（共享 openGauss 差异包底座） | 是/部分 | 先做 openGauss 独立差异包，其余共享底座各自增补；有具名存量证据再排批 |
+| 第二批观察 | YashanDB、GBase 8s、KingbaseES（Oracle 模式）、GaussDB、OceanBase（Oracle 模式） | Oracle 系兼容（自研内核或模式单列） | 是 | Oracle 兼容方言声明 + 各自差异增补；排 MySQL 系与 openGauss 包之后 |
+| 维持不做 | SUNDB | 自研（「类似 Oracle」无官方文档原文） | 否 | 无公开文档站，无法核查与回放——准则⑤不过 |
+| 维持不做 | GBase 8a | 自研数仓（仅声明 SQL 标准，无母方言兼容声明） | 是 | 无母方言可挂，受众窄 |
+| 维持不做 | XuguDB | 自研多兼容模式 | 是 | 版本不可考（准则⑤），多模式无单一目标 |
+| 维持不做 | KWDB | 时序自研（关系层 PG 语法） | 是 | 归 15.3 时序桶：时序定位，SQL 关卡价值低 |
+| 维持不做 | Inceptor、ArgoDB | Hive-Spark 数仓系 / 自研 MPP 多方言 | 是 | 数仓主干已被现有方言覆盖，多方言无单一母方言 |
+
+第一批落地形态：各自独立 change（兼容声明 + 执行语法语料 + 负面探针 + 官方裁判），排在 Memcached（042–045）之后；逐家的官方口径 URL 与版本边界在各自 change 的 research.md 冻结。本表是路线裁决，不是开发批次或时间表。
