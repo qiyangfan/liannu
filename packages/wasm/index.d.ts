@@ -6,7 +6,7 @@ export interface Advisory {
   level: AdvisoryLevel;
   location?: Span | null;
   message: string;
-  params: Record<string, ParamValue>;
+  params: { [key: string]: ParamValue };
   rule: string;
   statement: number;
   suggestion?: string | null;
@@ -152,7 +152,7 @@ export interface Finding {
   code: Code;
   location?: Span | null;
   message: string;
-  params: Record<string, ParamValue>;
+  params: { [key: string]: ParamValue };
   severity: Severity;
   statement: number;
   suggestion?: string | null;
@@ -235,7 +235,7 @@ export interface InjectedCounts {
   row_conditions: number;
 }
 
-export type IntegerJsonValue = null | boolean | number | string | IntegerJsonValue[] | Record<string, IntegerJsonValue>;
+export type IntegerJsonValue = null | boolean | number | string | IntegerJsonValue[] | { [key: string]: IntegerJsonValue };
 
 export interface InterpretationReport {
   code?: Code | null;
@@ -499,7 +499,7 @@ export type PlanErrorCode = 'PLAN_DIALECT_UNKNOWN' | 'PLAN_FORMAT_UNKNOWN' | 'PL
 export interface PlanFinding {
   message: string;
   node_id?: string | null;
-  params: Record<string, ParamValue>;
+  params: { [key: string]: ParamValue };
   rule: string;
 }
 
@@ -765,7 +765,7 @@ export interface ScopeSummary {
 export interface SemanticFinding {
   location?: Span | null;
   message: string;
-  params: Record<string, ParamValue>;
+  params: { [key: string]: ParamValue };
   rule: string;
   severity: SemanticSeverity;
   statement: number;
@@ -784,12 +784,12 @@ export interface SkippedRule {
 export interface SlimFinding {
   code: Code;
   location?: Span | null;
-  params: Record<string, ParamValue>;
+  params: { [key: string]: ParamValue };
   severity: Severity;
 }
 
 export interface SlimSemantic {
-  params: Record<string, ParamValue>;
+  params: { [key: string]: ParamValue };
   rule: string;
   severity: SemanticSeverity;
 }
@@ -797,7 +797,7 @@ export interface SlimSemantic {
 export interface SourceIdentity {
   namespace: string;
   native_id: string;
-  scope: Record<string, string>;
+  scope: { [key: string]: string };
 }
 
 export type SourceKind = 'table' | 'cte' | 'derived' | 'function' | 'unrecognized';

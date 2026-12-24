@@ -217,7 +217,10 @@ fn render_object(registry: &Registry, obj: &serde_json::Map<String, Value>, ctx:
             Some(Value::Bool(true)) | None => "unknown".into(),
             Some(_) => reject(ctx, "additionalProperties 必须是 schema 或布尔值"),
         };
-        return format!("Record<string, {value_type}>");
+        // 内联索引签名而非 Record<string, T>：后者在类型别名自引用（如
+        // IntegerJsonValue）时是立即求值位，tsc 报 TS2456 循环引用；
+        // 对象字面量位才是延迟求值。联合/数组成员的括号由调用方补。
+        return format!("{{ [key: string]: {value_type} }}");
     };
     let required: Vec<&str> = obj
         .get("required")

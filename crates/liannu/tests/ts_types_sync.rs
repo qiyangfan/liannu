@@ -45,7 +45,10 @@ fn ts_types_preserve_nullable_values_and_arbitrary_json_payloads() {
     assert!(generated.contains("product_version?: string | null;"));
     assert!(generated.contains("payload: IntegerJsonValue;"));
     assert!(generated.contains("export type IntegerJsonValue = null | boolean | number | string"));
-    assert!(generated.contains("Record<string, IntegerJsonValue>"));
+    // 自引用对象位必须内联索引签名（Record<string, T> 是立即求值位，tsc 报
+    // TS2456 循环引用——js-bindings CI 的 TypeScript 严格门实证）。
+    assert!(generated.contains("{ [key: string]: IntegerJsonValue }"));
+    assert!(!generated.contains("Record<string, IntegerJsonValue>"));
     assert!(!generated.contains("Record<string, unknown>"));
     assert!(generated.contains("export type PlanSourceKind = 'actual' | 'dynamic' | 'estimated';"));
 }
