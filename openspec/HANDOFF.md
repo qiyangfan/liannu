@@ -41,6 +41,12 @@
   主流但其版本解析单点在 Adoptium，API 宕机时 CI 必红。
 - **OpenSpec 活跃 change 清零维持**：031–046 十六个 change 已全部归档（上轮），本轮
   收敛批是归档后的质量批，未新立 change。
+- **JDK 口径收敛（2026-12-25 晚，owner 定，6d61825+1bc0b07 已推）**：CI 矩阵
+  java: [22,25]→[25]（22 非 LTS 已停支持）；对外口径=需 JDK 22+（FFM 平台硬下限
+  JEP 454），官方支持只认 LTS 25，17/21 明确不支持（17 孵化器 API 不同源，21
+  需 --enable-preview 且 API 漂移，库不带预览分发；jar 未发布无历史消费者）；
+  maven.compiler.release 仍 22 保低版本可跑。已写进 ADR-0084 与 capabilities.md，
+  防后人把 22 加回矩阵。
 - **4.0.0 尚未发布**（workspace/pyproject/server.json 已对齐 4.0.0；3.0.2 仍是最新
   发布版；发布等 owner 指令）。上轮 559e1e7+9f6f011+87801d5 已推 main 且五工作流全绿。
 
