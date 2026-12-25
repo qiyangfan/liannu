@@ -22,6 +22,7 @@ import "C"
 
 import (
 	"encoding/json"
+	"fmt"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -36,13 +37,24 @@ type Error struct {
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
 func errorOf(code C.int32_t, message string) error {
-	switch code {
-	case 5:
-		return &Error{Code: "policy", Message: message}
-	case 6:
+	// 码名单一来源在 Native 层（liannu_error_code_name）；Go 侧只按查到的名字
+	// 分派错误类型，未知码显式 internal，不再把码 2/3/4 塌缩成 input。
+	name := C.liannu_error_code_name(C.int32_t(code))
+	if name == nil {
+		return &Error{Code: "internal", Message: fmt.Sprintf("unknown code %d", int32(code))}
+	}
+	switch C.GoString(name) {
+	case "ok":
+		// 码 0 不应出现在错误路径；出现即为绑定层内部错误。
 		return &Error{Code: "internal", Message: message}
-	default:
+	case "policy":
+		return &Error{Code: "policy", Message: message}
+	case "engine":
+		return &Error{Code: "internal", Message: message}
+	case "input", "parse", "depth", "too_large":
 		return &Error{Code: "input", Message: message}
+	default:
+		return &Error{Code: "internal", Message: fmt.Sprintf("unknown code %d", int32(code))}
 	}
 }
 

@@ -187,6 +187,23 @@ pub extern "C" fn liannu_version() -> *const c_char {
     concat!("liannu ", env!("CARGO_PKG_VERSION"), "\0").as_ptr() as *const c_char
 }
 
+/// 错误码名称查询（单点码表）：返回七码之一的静态名称字符串
+/// （"ok"/"input"/"parse"/"depth"/"too_large"/"policy"/"engine"，NUL 结尾，
+/// 静态存储，不需要释放）；未知码返回空指针，调用方必须判空。
+#[unsafe(no_mangle)]
+pub extern "C" fn liannu_error_code_name(code: i32) -> *const c_char {
+    match code {
+        0 => c"ok".as_ptr(),
+        1 => c"input".as_ptr(),
+        2 => c"parse".as_ptr(),
+        3 => c"depth".as_ptr(),
+        4 => c"too_large".as_ptr(),
+        5 => c"policy".as_ptr(),
+        6 => c"engine".as_ptr(),
+        _ => std::ptr::null(),
+    }
+}
+
 /// C ABI 版本（018 任务 3.4）：语义解释/计划分析的破坏性迁移升到 2。
 #[unsafe(no_mangle)]
 pub extern "C" fn liannu_abi_version() -> i32 {
@@ -595,8 +612,8 @@ fn op_common(
 
 /// 带 catalog 参数的 `*_policy` 入口公共骨架（check/analyze/interpret/lineage
 /// 四处同构的收敛点）：句柄空检 → SQL 输入检 → 计算闭包 → 规范 JSON 输出，
-/// 外层 catch_unwind 兼底。计算闭包返回 Err 时按参数错误处理（带文案）；
-/// 当前四个调用方全走 Ok，Err 分支留给 guard 类双态映射的未来收敛。
+/// 外层 catch_unwind 兼底。计算闭包返回 Err 表示计算完成但报告序列化失败，
+/// 按引擎错误处理（与 liannu_check 的 CString 失败口径一致）。
 fn policy_op_skeleton(
     engine: *const LiannuEngine,
     policy: *const LiannuPolicy,
@@ -627,7 +644,7 @@ fn policy_op_skeleton(
             Ok(outcome) => emit_ok(out_report, outcome),
             Err(message) => {
                 write_out(out_report, &message);
-                LiannuErrorCode::InvalidArgument as i32
+                LiannuErrorCode::EngineError as i32
             }
         }
     }));
@@ -706,10 +723,8 @@ pub unsafe extern "C" fn liannu_interpret_policy(
         sql,
         out_report,
         |engine, policy, catalog, sql| {
-            Ok(serde_json::to_string(&liannu::interpret::interpret(
-                &engine.analyze(sql, policy, catalog),
-            ))
-            .unwrap_or_else(|_| String::new()))
+            let report = liannu::interpret::interpret(&engine.analyze(sql, policy, catalog));
+            serde_json::to_string(&report).map_err(|e| format!("report serialization failed: {e}"))
         },
     )
 }
@@ -734,10 +749,8 @@ pub unsafe extern "C" fn liannu_lineage_policy(
         sql,
         out_report,
         |engine, policy, catalog, sql| {
-            Ok(
-                serde_json::to_string(&engine.analyze(sql, policy, catalog).lineage)
-                    .unwrap_or_else(|_| String::new()),
-            )
+            serde_json::to_string(&engine.analyze(sql, policy, catalog).lineage)
+                .map_err(|e| format!("report serialization failed: {e}"))
         },
     )
 }
@@ -847,10 +860,15 @@ pub unsafe extern "C" fn liannu_format_engine(
             }
         };
         let report = liannu::format::format_report(sql_text, engine_ref.inner.dialect(), &options);
-        emit_ok(
-            out_report,
-            serde_json::to_string(&report).unwrap_or_else(|_| String::new()),
-        )
+        let text =
+            serde_json::to_string(&report).map_err(|e| format!("report serialization failed: {e}"));
+        match text {
+            Ok(text) => emit_ok(out_report, text),
+            Err(message) => {
+                write_out(out_report, &message);
+                LiannuErrorCode::EngineError as i32
+            }
+        }
     }));
     result.unwrap_or_else(|_| {
         write_out(

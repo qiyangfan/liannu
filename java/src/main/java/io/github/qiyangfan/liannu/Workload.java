@@ -28,11 +28,7 @@ public final class Workload {
                 return Native.takeString(out);
             }
             String message = Native.takeString(out);
-            switch (code) {
-                case 5 -> throw new LiannuPolicyException(message);
-                case 6 -> throw new LiannuException("internal", message);
-                default -> throw new LiannuInputException(message);
-            }
+            throw Native.mapError(code, message);
         } catch (LiannuException e) {
             throw e;
         } catch (Throwable t) {

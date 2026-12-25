@@ -69,6 +69,63 @@ fn canonical_to_value(text: &str) -> Result<serde_json::Value, ErrorCode> {
 
 /// 引擎：构造后不可变。异步任务在 libuv 线程池里重建引擎（Engine 不可 Clone，
 /// 但构造廉价；方言与档位是 Copy，原样带进任务）。
+///
+/// 五个非 SQL 模型（032-035、043）「解析 + 分析 + 规范 JSON 文本」三步的
+/// 收敛点：同步自由函数与异步任务共用 `model_text!` 的同一段内核调用表达。
+/// `$err` 是调用方的错误映射表达（同步侧映射 ErrorCode，异步侧映射
+/// napi::Error），请求输入传借用（&String / &Vec），声明字段传拥有值。
+macro_rules! model_text {
+    // milvus 形态：端点身份在 request 之前（`endpoint $endpoint` 标记）。
+    // 该分支必须排在最前：基本分支的 $request:expr 会把 `endpoint & endpoint`
+    // 当二元表达式吞掉，顺序错了 milvus 调用会错配到 es 分支。
+    ($module:ident, $declaration:ident, $options:ident, $err:expr, endpoint $endpoint:expr, $request:expr, $product:expr, $declared:expr) => {{
+        let input = liannu::$module::parse_input(
+            $endpoint,
+            $request,
+            liannu::$module::$declaration {
+                product: $product,
+                declared_version: $declared,
+            },
+            &liannu::$module::$options::default(),
+        )
+        .map_err($err)?;
+        liannu::$module::analyze(&input).to_canonical_json()
+    }};
+    // 基本形态：request + declaration{product, declared_version} + 默认 options
+    // （mongo / redis / memcached）。
+    ($module:ident, $declaration:ident, $options:ident, $err:expr, $request:expr, $product:expr, $declared:expr) => {{
+        let input = liannu::$module::parse_input(
+            $request,
+            liannu::$module::$declaration {
+                product: $product,
+                declared_version: $declared,
+            },
+            &liannu::$module::$options::default(),
+        )
+        .map_err($err)?;
+        liannu::$module::analyze(&input).to_canonical_json()
+    }};
+    // es 形态：追加 targets 索引 inventory（位置在 declaration 之后、options 之前）。
+    ($module:ident, $declaration:ident, $options:ident, $err:expr, $request:expr, $product:expr, $declared:expr, $targets:expr) => {{
+        let input = liannu::$module::parse_input(
+            $request,
+            liannu::$module::$declaration {
+                product: $product,
+                declared_version: $declared,
+            },
+            $targets,
+            &liannu::$module::$options::default(),
+        )
+        .map_err($err)?;
+        liannu::$module::analyze(&input).to_canonical_json()
+    }};
+}
+
+/// 同步自由函数的错误映射（napi 导出返回 Result<_, ErrorCode>）。
+fn model_input_error(e: liannu::envelope::EnvelopeError) -> Error<ErrorCode> {
+    liannu_error("input", e.to_string())
+}
+
 /// MongoDB（032）：规范 JSON 文本形态。
 #[napi]
 pub fn mongo_text(
@@ -76,16 +133,15 @@ pub fn mongo_text(
     product: String,
     declared_version: String,
 ) -> Result<String, ErrorCode> {
-    let input = liannu::mongo::parse_input(
+    Ok(model_text!(
+        mongo,
+        MongoDeclaration,
+        MongoOptions,
+        model_input_error,
         &request,
-        liannu::mongo::MongoDeclaration {
-            product,
-            declared_version,
-        },
-        &liannu::mongo::MongoOptions::default(),
-    )
-    .map_err(|e| liannu_error("input", e.to_string()))?;
-    Ok(liannu::mongo::analyze(&input).to_canonical_json())
+        product,
+        declared_version
+    ))
 }
 
 /// MongoDB（032）：契约对象形态。
@@ -107,17 +163,16 @@ pub fn es_text(
     declared_version: String,
     targets: Option<Vec<String>>,
 ) -> Result<String, ErrorCode> {
-    let input = liannu::es::parse_input(
+    Ok(model_text!(
+        es,
+        EsDeclaration,
+        EsOptions,
+        model_input_error,
         &request,
-        liannu::es::EsDeclaration {
-            product,
-            declared_version,
-        },
-        targets.unwrap_or_default(),
-        &liannu::es::EsOptions::default(),
-    )
-    .map_err(|e| liannu_error("input", e.to_string()))?;
-    Ok(liannu::es::analyze(&input).to_canonical_json())
+        product,
+        declared_version,
+        targets.unwrap_or_default()
+    ))
 }
 
 /// Elasticsearch（033）：契约对象形态。
@@ -139,16 +194,15 @@ pub fn redis_text(
     product: String,
     declared_version: String,
 ) -> Result<String, ErrorCode> {
-    let input = liannu::redis::parse_input(
+    Ok(model_text!(
+        redis,
+        RedisDeclaration,
+        RedisOptions,
+        model_input_error,
         &request,
-        liannu::redis::RedisDeclaration {
-            product,
-            declared_version,
-        },
-        &liannu::redis::RedisOptions::default(),
-    )
-    .map_err(|e| liannu_error("input", e.to_string()))?;
-    Ok(liannu::redis::analyze(&input).to_canonical_json())
+        product,
+        declared_version
+    ))
 }
 
 /// Redis（034）：契约对象形态。
@@ -170,19 +224,17 @@ pub fn milvus_text(
     product: String,
     declared_version: String,
 ) -> Result<String, ErrorCode> {
-    let input = liannu::milvus::parse_input(
-        &endpoint,
+    Ok(model_text!(
+        milvus,
+        MilvusDeclaration,
+        MilvusOptions,
+        model_input_error,
+        endpoint & endpoint,
         &request,
-        liannu::milvus::MilvusDeclaration {
-            product,
-            declared_version,
-        },
-        &liannu::milvus::MilvusOptions::default(),
-    )
-    .map_err(|e| liannu_error("input", e.to_string()))?;
-    Ok(liannu::milvus::analyze(&input).to_canonical_json())
+        product,
+        declared_version
+    ))
 }
-
 /// Milvus（035）：契约对象形态。
 #[napi]
 pub fn milvus(
@@ -202,16 +254,15 @@ pub fn memcached_text(
     product: String,
     declared_version: String,
 ) -> Result<String, ErrorCode> {
-    let input = liannu::memcached::parse_input(
+    Ok(model_text!(
+        memcached,
+        MemcachedDeclaration,
+        MemcachedOptions,
+        model_input_error,
         &request,
-        liannu::memcached::MemcachedDeclaration {
-            product,
-            declared_version,
-        },
-        &liannu::memcached::MemcachedOptions::default(),
-    )
-    .map_err(|e| liannu_error("input", e.to_string()))?;
-    Ok(liannu::memcached::analyze(&input).to_canonical_json())
+        product,
+        declared_version
+    ))
 }
 
 /// Memcached（043）：契约对象形态。
@@ -243,8 +294,8 @@ impl Engine {
         let d = Dialect::from_name(&dialect).ok_or_else(|| unknown_dialect(&dialect))?;
         // JS 的 number 是 f64：非正整数（小数/0/负数）显式拒绝，不静默截断。
         let max_length = match max_length {
-            None => 64 * 1024,
-            Some(n) if n > 0.0 && n.fract() == 0.0 => n as usize,
+            None => None,
+            Some(n) if n > 0.0 && n.fract() == 0.0 => Some(n as usize),
             Some(n) => {
                 return Err(liannu_error(
                     "input",
@@ -252,10 +303,13 @@ impl Engine {
                 ))
             }
         };
-        let options = EngineOptions {
-            max_depth: max_depth.unwrap_or(32),
-            max_length,
-        };
+        let mut options = EngineOptions::default();
+        if let Some(v) = max_depth {
+            options.max_depth = v;
+        }
+        if let Some(v) = max_length {
+            options.max_length = v;
+        }
         let inner =
             KernelEngine::new(d, options.clone()).map_err(|e| liannu_error("input", e.message))?;
         Ok(Self {
@@ -576,12 +630,12 @@ pub fn contract_version() -> String {
 // 每个任务重建引擎与策略：Engine 不可 Clone，但构造廉价（方言/档位 Copy）。
 // 异步任务的输入全部 Owned：方言与档位 Copy，策略文档 Clone，catalog 是 Value。
 
-/// 异步任务的公共输入。
+/// 异步任务的公共输入；policy 为 None 表示该任务不消费策略（catalog 任务），
+/// 计算时不会构造内核策略对象。
 struct TaskInput {
     dialect: Dialect,
     options: EngineOptions,
-    policy_doc: PolicyDoc,
-    policy_dialect: Dialect,
+    policy: Option<(PolicyDoc, Dialect)>,
     sql: String,
     catalog: serde_json::Value,
     filter: String,
@@ -593,8 +647,11 @@ impl TaskInput {
             .map_err(|e| task_error("input", e.message))
     }
     fn policy(&self) -> napi::Result<KernelPolicy> {
-        KernelPolicy::new(self.policy_doc.clone(), self.policy_dialect)
-            .map_err(|e| task_error("policy", e.message))
+        let Some((doc, dialect)) = &self.policy else {
+            // 只有不消费策略的任务才会是 None；带策略的任务缺策略属绑定层内部错误。
+            return Err(task_error("internal", "policy is required for this task"));
+        };
+        KernelPolicy::new(doc.clone(), *dialect).map_err(|e| task_error("policy", e.message))
     }
     fn catalog(&self) -> napi::Result<Option<Catalog>> {
         if self.catalog.is_null() {
@@ -619,6 +676,28 @@ macro_rules! define_task {
                 let $engine = $input.engine()?;
                 #[allow(unused_variables)]
                 let $policy = $input.policy()?;
+                #[allow(unused_variables)]
+                let $catalog = $input.catalog()?;
+                $compute
+            }
+
+            fn resolve(&mut self, _env: Env, output: String) -> napi::Result<String> {
+                Ok(output)
+            }
+        }
+    };
+
+    // catalog 任务不消费策略：无 $policy 绑定，任务输入不带策略构造。
+    ($name:ident, no_policy, |$input:ident, $engine:ident, $catalog:ident| $compute:block) => {
+        pub struct $name(TaskInput);
+
+        impl Task for $name {
+            type Output = String;
+            type JsValue = String;
+
+            fn compute(&mut self) -> napi::Result<String> {
+                let $input = &self.0;
+                let $engine = $input.engine()?;
                 #[allow(unused_variables)]
                 let $catalog = $input.catalog()?;
                 $compute
@@ -662,7 +741,7 @@ define_task!(LineageTask, |input, engine, policy, catalog| {
     let analysis = engine.analyze(&input.sql, &policy, catalog.as_ref());
     serde_json::to_string(&analysis.lineage).map_err(|e| task_error("internal", e.to_string()))
 });
-define_task!(CatalogTask, |input, engine, policy, catalog| {
+define_task!(CatalogTask, no_policy, |input, engine, catalog| {
     match liannu::catalog::build_from_ddl(&input.sql, engine.dialect().name()) {
         Some(c) => Ok(liannu::catalog::to_canonical_json(&c)),
         None => Ok("null".to_string()),
@@ -699,8 +778,7 @@ fn task_input(
     TaskInput {
         dialect,
         options,
-        policy_doc: policy.doc.clone(),
-        policy_dialect: policy.dialect,
+        policy: Some((policy.doc.clone(), policy.dialect)),
         sql,
         catalog,
         filter,
@@ -828,24 +906,14 @@ impl Engine {
     /// 从建表语句生成目录（异步）。
     #[napi(js_name = "catalog_async")]
     pub fn catalog_async(&self, sql: String) -> AsyncTask<CatalogTask> {
-        AsyncTask::new(CatalogTask(task_input(
-            self.dialect,
-            self.options.clone(),
-            &dummy_policy(),
+        AsyncTask::new(CatalogTask(TaskInput {
+            dialect: self.dialect,
+            options: self.options.clone(),
+            policy: None,
             sql,
-            serde_json::Value::Null,
-            String::new(),
-        )))
-    }
-}
-
-/// catalog_async 不需要策略；给一个空文档占位（引擎构造需要，但计算不消费）。
-fn dummy_policy() -> Policy {
-    Policy {
-        inner: liannu::Policy::new(PolicyDoc::default(), Dialect::Postgres)
-            .expect("default policy constructs"),
-        doc: PolicyDoc::default(),
-        dialect: Dialect::Postgres,
+            catalog: serde_json::Value::Null,
+            filter: String::new(),
+        }))
     }
 }
 
@@ -886,6 +954,10 @@ pub fn format_async(
     }))
 }
 
+/// 非 SQL 模型异步任务；所有输入在入队前取得所有权，在线程池中只跑内核。
+/// 任务输入枚举与 compute 的分派由 `define_model_task!` 与 `model_text!` 共用
+/// 一份内核调用表达（同步自由函数同源），枚举变体带 declared_version 标注。
+#[derive(Debug)]
 enum ModelTaskInput {
     Mongo {
         request: String,
@@ -916,7 +988,6 @@ enum ModelTaskInput {
     },
 }
 
-/// 非 SQL 模型异步任务；所有输入在入队前取得所有权，在线程池中只跑内核。
 pub struct ModelTask(ModelTaskInput);
 
 impl Task for ModelTask {
@@ -924,92 +995,80 @@ impl Task for ModelTask {
     type JsValue = String;
 
     fn compute(&mut self) -> napi::Result<String> {
-        match &self.0 {
+        // 与同步自由函数共用 model_text! 的同一段内核调用表达；错误统一 input 口径
+        // （[code] 前缀形态与 task_error 一致）。
+        let err = |e: liannu::envelope::EnvelopeError| task_error("input", e.to_string());
+        Ok(match &self.0 {
             ModelTaskInput::Mongo {
                 request,
                 product,
                 declared_version,
-            } => {
-                let input = liannu::mongo::parse_input(
-                    request,
-                    liannu::mongo::MongoDeclaration {
-                        product: product.clone(),
-                        declared_version: declared_version.clone(),
-                    },
-                    &liannu::mongo::MongoOptions::default(),
-                )
-                .map_err(|e| task_error("input", e.to_string()))?;
-                Ok(liannu::mongo::analyze(&input).to_canonical_json())
-            }
+            } => model_text!(
+                mongo,
+                MongoDeclaration,
+                MongoOptions,
+                err,
+                request,
+                product.clone(),
+                declared_version.clone()
+            ),
             ModelTaskInput::Es {
                 request,
                 product,
                 declared_version,
                 targets,
-            } => {
-                let input = liannu::es::parse_input(
-                    request,
-                    liannu::es::EsDeclaration {
-                        product: product.clone(),
-                        declared_version: declared_version.clone(),
-                    },
-                    targets.clone(),
-                    &liannu::es::EsOptions::default(),
-                )
-                .map_err(|e| task_error("input", e.to_string()))?;
-                Ok(liannu::es::analyze(&input).to_canonical_json())
-            }
+            } => model_text!(
+                es,
+                EsDeclaration,
+                EsOptions,
+                err,
+                request,
+                product.clone(),
+                declared_version.clone(),
+                targets.clone()
+            ),
             ModelTaskInput::Redis {
                 request,
                 product,
                 declared_version,
-            } => {
-                let input = liannu::redis::parse_input(
-                    request,
-                    liannu::redis::RedisDeclaration {
-                        product: product.clone(),
-                        declared_version: declared_version.clone(),
-                    },
-                    &liannu::redis::RedisOptions::default(),
-                )
-                .map_err(|e| task_error("input", e.to_string()))?;
-                Ok(liannu::redis::analyze(&input).to_canonical_json())
-            }
+            } => model_text!(
+                redis,
+                RedisDeclaration,
+                RedisOptions,
+                err,
+                request,
+                product.clone(),
+                declared_version.clone()
+            ),
             ModelTaskInput::Milvus {
                 request,
                 endpoint,
                 product,
                 declared_version,
-            } => {
-                let input = liannu::milvus::parse_input(
-                    endpoint,
-                    request,
-                    liannu::milvus::MilvusDeclaration {
-                        product: product.clone(),
-                        declared_version: declared_version.clone(),
-                    },
-                    &liannu::milvus::MilvusOptions::default(),
-                )
-                .map_err(|e| task_error("input", e.to_string()))?;
-                Ok(liannu::milvus::analyze(&input).to_canonical_json())
-            }
+            } => model_text!(
+                milvus,
+                MilvusDeclaration,
+                MilvusOptions,
+                err,
+                endpoint endpoint,
+                request,
+                product.clone(),
+                declared_version.clone()
+            ),
             ModelTaskInput::Memcached {
                 request,
                 product,
                 declared_version,
-            } => {
-                let input = liannu::memcached::parse_input(
-                    request,
-                    liannu::memcached::MemcachedDeclaration {
-                        product: product.clone(),
-                        declared_version: declared_version.clone(),
-                    },
-                    &liannu::memcached::MemcachedOptions::default(),
-                )
-                .map_err(|e| task_error("input", e.to_string()))?;
-                Ok(liannu::memcached::analyze(&input).to_canonical_json())
-            }
-        }
+            } => model_text!(
+                memcached,
+                MemcachedDeclaration,
+                MemcachedOptions,
+                err,
+                request,
+                product.clone(),
+                declared_version.clone()
+            ),
+        })
     }
 
     fn resolve(&mut self, _env: Env, output: String) -> napi::Result<String> {

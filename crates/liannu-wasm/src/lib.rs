@@ -80,10 +80,13 @@ impl LiannuEngine {
         max_length: Option<usize>,
     ) -> Result<LiannuEngine, js_sys::Error> {
         let d = Dialect::from_name(dialect).ok_or_else(|| unknown_dialect(dialect))?;
-        let options = EngineOptions {
-            max_depth: max_depth.unwrap_or(32),
-            max_length: max_length.unwrap_or(64 * 1024),
-        };
+        let mut options = EngineOptions::default();
+        if let Some(v) = max_depth {
+            options.max_depth = v;
+        }
+        if let Some(v) = max_length {
+            options.max_length = v;
+        }
         let inner = Engine::new(d, options).map_err(|e| liannu_error("input", &e.message))?;
         Ok(Self { inner })
     }
@@ -361,8 +364,7 @@ pub fn mongo_text(
         &liannu::mongo::MongoOptions::default(),
     )
     .map_err(|e| liannu_error("input", &e.to_string()))?;
-    serde_json::to_string(&liannu::mongo::analyze(&input))
-        .map_err(|e| liannu_error("internal", &e.to_string()))
+    Ok(liannu::mongo::analyze(&input).to_canonical_json())
 }
 
 /// MongoDB（032）：JS 对象形态。
@@ -393,8 +395,7 @@ pub fn es_text(
         &liannu::es::EsOptions::default(),
     )
     .map_err(|e| liannu_error("input", &e.to_string()))?;
-    serde_json::to_string(&liannu::es::analyze(&input))
-        .map_err(|e| liannu_error("internal", &e.to_string()))
+    Ok(liannu::es::analyze(&input).to_canonical_json())
 }
 
 /// Elasticsearch（033）：JS 对象形态。
@@ -424,8 +425,7 @@ pub fn redis_text(
         &liannu::redis::RedisOptions::default(),
     )
     .map_err(|e| liannu_error("input", &e.to_string()))?;
-    serde_json::to_string(&liannu::redis::analyze(&input))
-        .map_err(|e| liannu_error("internal", &e.to_string()))
+    Ok(liannu::redis::analyze(&input).to_canonical_json())
 }
 
 /// Redis（034）：JS 对象形态。
@@ -456,8 +456,7 @@ pub fn milvus_text(
         &liannu::milvus::MilvusOptions::default(),
     )
     .map_err(|e| liannu_error("input", &e.to_string()))?;
-    serde_json::to_string(&liannu::milvus::analyze(&input))
-        .map_err(|e| liannu_error("internal", &e.to_string()))
+    Ok(liannu::milvus::analyze(&input).to_canonical_json())
 }
 
 /// Milvus（035）：JS 对象形态。
@@ -497,8 +496,7 @@ pub fn memcached_text(
         &liannu::memcached::MemcachedOptions::default(),
     )
     .map_err(|e| liannu_error("input", &e.to_string()))?;
-    serde_json::to_string(&liannu::memcached::analyze(&input))
-        .map_err(|e| liannu_error("internal", &e.to_string()))
+    Ok(liannu::memcached::analyze(&input).to_canonical_json())
 }
 
 /// 内置规则清单：与命令行/Python 的 rules 清单同一实现（advisory 规则元数据）。
