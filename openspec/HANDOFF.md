@@ -27,6 +27,18 @@
   perf_corpus + autofix/workload/corpus/envelope 回放 + liannu-cli mcp_gates/mcp_stdio
   全过；语料零漂移（冻结期望 4.0.0 对齐，本批无新差异）；`openspec validate --all
   --strict` 81/81。
+- **CI 终态（本轮收官，五工作流全绿）**：061f107 上 ci/pages/supply-chain/
+  js-bindings/jvm-go-bindings 全部 success。本轮 CI 三连红的定性：①80cfd77 首红
+  两处——js-bindings=macos-15-intel 上传工件 CreateArtifact 五连超时（纯基础设施，
+  重跑即绿）；jvm-go=Adoptium API（temurin 发行版的版本解析入口）因安全事件主动
+  下线，Set up JDK 22 拿到对方「API temporarily offline」页，两作业连挂两轮；
+  ②f3aa8be 换 zulu 后 JVM 侧 ubuntu 22/25 全绿（zulu 实证可用），但 macos 作业
+  仍零步骤 cancelled（#29/#37 同款机器抖动）且 js-bindings macos-latest 同病；
+  ③061f107 按 owner 指令换 corretto 后 jvm-go-bindings 四作业一次全绿（corretto
+  实证可用），js-bindings 重跑后绿（macos 抖动为运行器层，重跑即恢复）。
+  **教训沉淀**：macos 零步骤 cancelled 与工件上传超时一律先重跑再排查代码；
+  setup-java 的发行版可换（corretto/zulu 均不依赖 Adoptium API），temurin 虽最
+  主流但其版本解析单点在 Adoptium，API 宕机时 CI 必红。
 - **OpenSpec 活跃 change 清零维持**：031–046 十六个 change 已全部归档（上轮），本轮
   收敛批是归档后的质量批，未新立 change。
 - **4.0.0 尚未发布**（workspace/pyproject/server.json 已对齐 4.0.0；3.0.2 仍是最新
