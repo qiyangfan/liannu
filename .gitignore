@@ -30,3 +30,8 @@ editors/vscode/out/
 fuzz/corpus/
 fuzz/artifacts/
 fuzz/coverage/
+
+# 本地验证临时产物与系统文件（可随时再生成，不入库）
+reverify-out-*/
+hs_err_pid*.log
+.DS_Store

@@ -276,3 +276,41 @@ fn gate_rejected_documents_skip_draft_scan_but_keep_content_scan() {
         "parse-ok 文档草稿扫描不受影响"
     );
 }
+
+#[test]
+fn implemented_flag_matches_dispatch_arms() {
+    // 注册面与实现面的剪刀差必须由元数据显式标出：implemented=true 的规则
+    // 与 run_advisories 的分发臂一一对应；任何一侧先行变化都要同步这张清单。
+    let rules = liannu::advisory::builtin_rules();
+    let implemented: Vec<&str> = rules
+        .iter()
+        .filter(|r| r.implemented)
+        .map(|r| r.id)
+        .collect();
+    let expected: &[&str] = &[
+        "SEM.001", "SEM.002", "SEM.003", "SEM.005", "SEM.013", "CNT.001", "CNT.002", "CNT.003",
+        "CNT.006", "CNT.007", "CNT.008", "CNT.009", "PERF.001", "PERF.002", "PERF.003", "PERF.004",
+        "PERF.005", "PERF.006", "PERF.008", "PERF.009", "PERF.010", "PERF.011", "PERF.012",
+        "PERF.013", "PERF.014", "PERF.015", "PERF.016", "PERF.017", "PERF.018", "PERF.019",
+        "PERF.020", "PERF.021", "PERF.022", "PERF.023", "PERF.024", "PERF.025", "PERF.026",
+        "PERF.027", "PERF.028", "PERF.029", "PERF.030", "PERF.031", "PERF.032", "PERF.033",
+        "PERF.034", "PERF.035", "PERF.036", "PERF.037", "PERF.038", "PERF.039", "PERF.040",
+        "STY.013", "MIG.001",
+    ];
+    assert_eq!(
+        implemented.len(),
+        expected.len(),
+        "实现面数量 {implemented:?}"
+    );
+    for id in expected {
+        assert!(implemented.contains(id), "{id} 标注为已实现但清单缺失");
+    }
+    // 未实现规则的 implemented 必须省略出 JSON（下游不该消费未实现规则的承诺）
+    let ddl = rules.iter().find(|r| r.id == "DDL.001").unwrap();
+    assert!(!ddl.implemented);
+    let json = serde_json::to_string(ddl).unwrap();
+    assert!(
+        !json.contains("implemented"),
+        "未实现规则不应序列化该字段: {json}"
+    );
+}

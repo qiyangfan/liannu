@@ -147,19 +147,7 @@ pub fn parse_input(
         product,
         declared_version,
     } = declaration;
-    if product.trim().is_empty() {
-        return Err(crate::envelope::EnvelopeError {
-            code: crate::envelope::code::EMPTY_DECLARATION,
-            message: "product declaration must not be empty".to_string(),
-        });
-    }
-    if declared_version.trim().is_empty() {
-        return Err(crate::envelope::EnvelopeError {
-            code: crate::envelope::code::EMPTY_DECLARATION,
-            message: "declared_version must not be empty".to_string(),
-        });
-    }
-
+    crate::envelope::validate_declaration(&product, &declared_version)?;
     let invalid = |code: &'static str, message: String| {
         Ok(MemcachedInput {
             product: product.clone(),
@@ -167,15 +155,8 @@ pub fn parse_input(
             request: MemcachedRequest::Invalid { code, message },
         })
     };
-    if raw.len() > options.max_input_bytes {
-        return invalid(
-            code::INPUT_TOO_LARGE,
-            format!(
-                "input is {} bytes; limit is {} bytes",
-                raw.len(),
-                options.max_input_bytes
-            ),
-        );
+    if let Some(message) = crate::envelope::size_overflow(raw, options.max_input_bytes) {
+        return invalid(code::INPUT_TOO_LARGE, message);
     }
 
     let value = match crate::envelope::parse_json_value(raw) {

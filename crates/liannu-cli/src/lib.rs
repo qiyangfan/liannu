@@ -1124,17 +1124,25 @@ fn read_bounded_file(path: &str, max_input_bytes: usize) -> std::io::Result<Stri
     read_bounded_bytes(std::fs::File::open(path)?, max_input_bytes)
 }
 
-/// `liannu mongo`（032）：读命令文档 → 分析 → 外壳规范 JSON；退出码按结论。
-fn run_mongo(
+/// 多模型证据外壳管线（031/032/033/034/035/043）：读文档 → 空输入检查 →
+/// 各模块 parse_input → analyze → 规范 JSON 输出 → 按结论定退出码。五个
+/// NoSQL 模块的 CLI 入口除模块路径与空输入文案外完全同构，流程只收敛在这一处。
+#[allow(clippy::too_many_arguments)]
+fn run_envelope_pipeline(
     file: Option<&str>,
-    product: &str,
-    declared_version: &str,
-    max_input_bytes: Option<usize>,
+    default_max_input_bytes: usize,
+    empty_input_message: &str,
     stdin: &str,
+    max_input_bytes: Option<usize>,
     out: &mut dyn Write,
     err: &mut dyn Write,
+    parse_and_analyze: impl FnOnce(
+        &str,
+        usize,
+    )
+        -> Result<liannu::ModelEnvelope, liannu::envelope::EnvelopeError>,
 ) -> i32 {
-    let max_input_bytes = max_input_bytes.unwrap_or(liannu::mongo::DEFAULT_MAX_INPUT_BYTES);
+    let max_input_bytes = max_input_bytes.unwrap_or(default_max_input_bytes);
     let raw = match file {
         Some(path) => match read_bounded_file(path, max_input_bytes) {
             Ok(s) => Cow::Owned(s),
@@ -1146,18 +1154,13 @@ fn run_mongo(
         _ => Cow::Borrowed(stdin),
     };
     if raw.trim().is_empty() {
-        let _ = writeln!(err, "error: no request document (pass --file or stdin)");
+        let _ = writeln!(
+            err,
+            "error: no {empty_input_message} (pass --file or stdin)"
+        );
         return 2;
     }
-    let options = liannu::mongo::MongoOptions { max_input_bytes };
-    let input = match liannu::mongo::parse_input(
-        &raw,
-        liannu::mongo::MongoDeclaration {
-            product: product.to_string(),
-            declared_version: declared_version.to_string(),
-        },
-        &options,
-    ) {
+    let input = match parse_and_analyze(&raw, max_input_bytes) {
         Ok(i) => i,
         Err(e) => {
             // 来源声明缺失是调用方用法错误（对齐「方言未登记」语义），退出码 2。
@@ -1165,12 +1168,44 @@ fn run_mongo(
             return 2;
         }
     };
-    let report = liannu::mongo::analyze(&input);
-    let _ = writeln!(out, "{}", report.to_canonical_json());
-    match report.verdict() {
+    let _ = writeln!(out, "{}", input.to_canonical_json());
+    match input.verdict() {
         liannu::Verdict::Pass => 0,
         liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
     }
+}
+
+/// `liannu mongo`（032）：读命令文档 → 分析 → 外壳规范 JSON；退出码按结论。
+fn run_mongo(
+    file: Option<&str>,
+    product: &str,
+    declared_version: &str,
+    max_input_bytes: Option<usize>,
+    stdin: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let declaration = liannu::mongo::MongoDeclaration {
+        product: product.to_string(),
+        declared_version: declared_version.to_string(),
+    };
+    run_envelope_pipeline(
+        file,
+        liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
+        "request document",
+        stdin,
+        max_input_bytes,
+        out,
+        err,
+        |raw, max_input_bytes| {
+            liannu::mongo::parse_input(
+                raw,
+                declaration,
+                &liannu::mongo::MongoOptions { max_input_bytes },
+            )
+            .map(|input| liannu::mongo::analyze(&input))
+        },
+    )
 }
 
 /// `liannu es`（033）：读 search body → 分析 → 外壳规范 JSON；退出码按结论。
@@ -1185,47 +1220,31 @@ fn run_es(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let max_input_bytes = max_input_bytes.unwrap_or(liannu::es::DEFAULT_MAX_INPUT_BYTES);
-    let raw = match file {
-        Some(path) => match read_bounded_file(path, max_input_bytes) {
-            Ok(s) => Cow::Owned(s),
-            Err(e) => {
-                let _ = writeln!(err, "error: cannot read {path}: {e}");
-                return 2;
-            }
-        },
-        _ => Cow::Borrowed(stdin),
+    let declaration = liannu::es::EsDeclaration {
+        product: product.to_string(),
+        declared_version: declared_version.to_string(),
     };
-    if raw.trim().is_empty() {
-        let _ = writeln!(err, "error: no search body (pass --file or stdin)");
-        return 2;
-    }
-    let options = liannu::es::EsOptions { max_input_bytes };
-    let input = match liannu::es::parse_input(
-        &raw,
-        liannu::es::EsDeclaration {
-            product: product.to_string(),
-            declared_version: declared_version.to_string(),
+    run_envelope_pipeline(
+        file,
+        liannu::es::DEFAULT_MAX_INPUT_BYTES,
+        "search body",
+        stdin,
+        max_input_bytes,
+        out,
+        err,
+        |raw, max_input_bytes| {
+            liannu::es::parse_input(
+                raw,
+                declaration,
+                targets,
+                &liannu::es::EsOptions { max_input_bytes },
+            )
+            .map(|input| liannu::es::analyze(&input))
         },
-        targets,
-        &options,
-    ) {
-        Ok(i) => i,
-        Err(e) => {
-            let _ = writeln!(err, "error: {e}");
-            return 2;
-        }
-    };
-    let report = liannu::es::analyze(&input);
-    let _ = writeln!(out, "{}", report.to_canonical_json());
-    match report.verdict() {
-        liannu::Verdict::Pass => 0,
-        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
-    }
+    )
 }
 
 /// `liannu redis`（034）：读命令数组 → 分析 → 外壳规范 JSON；退出码按结论。
-#[allow(clippy::too_many_arguments)]
 fn run_redis(
     file: Option<&str>,
     product: &str,
@@ -1235,42 +1254,27 @@ fn run_redis(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let max_input_bytes = max_input_bytes.unwrap_or(liannu::redis::DEFAULT_MAX_INPUT_BYTES);
-    let raw = match file {
-        Some(path) => match read_bounded_file(path, max_input_bytes) {
-            Ok(s) => Cow::Owned(s),
-            Err(e) => {
-                let _ = writeln!(err, "error: cannot read {path}: {e}");
-                return 2;
-            }
-        },
-        _ => Cow::Borrowed(stdin),
+    let declaration = liannu::redis::RedisDeclaration {
+        product: product.to_string(),
+        declared_version: declared_version.to_string(),
     };
-    if raw.trim().is_empty() {
-        let _ = writeln!(err, "error: no command array (pass --file or stdin)");
-        return 2;
-    }
-    let options = liannu::redis::RedisOptions { max_input_bytes };
-    let input = match liannu::redis::parse_input(
-        &raw,
-        liannu::redis::RedisDeclaration {
-            product: product.to_string(),
-            declared_version: declared_version.to_string(),
+    run_envelope_pipeline(
+        file,
+        liannu::redis::DEFAULT_MAX_INPUT_BYTES,
+        "command array",
+        stdin,
+        max_input_bytes,
+        out,
+        err,
+        |raw, max_input_bytes| {
+            liannu::redis::parse_input(
+                raw,
+                declaration,
+                &liannu::redis::RedisOptions { max_input_bytes },
+            )
+            .map(|input| liannu::redis::analyze(&input))
         },
-        &options,
-    ) {
-        Ok(i) => i,
-        Err(e) => {
-            let _ = writeln!(err, "error: {e}");
-            return 2;
-        }
-    };
-    let report = liannu::redis::analyze(&input);
-    let _ = writeln!(out, "{}", report.to_canonical_json());
-    match report.verdict() {
-        liannu::Verdict::Pass => 0,
-        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
-    }
+    )
 }
 
 /// `liannu milvus`（035）：读请求体 → 按端点分析 → 外壳规范 JSON。
@@ -1285,47 +1289,31 @@ fn run_milvus(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let max_input_bytes = max_input_bytes.unwrap_or(liannu::milvus::DEFAULT_MAX_INPUT_BYTES);
-    let raw = match file {
-        Some(path) => match read_bounded_file(path, max_input_bytes) {
-            Ok(s) => Cow::Owned(s),
-            Err(e) => {
-                let _ = writeln!(err, "error: cannot read {path}: {e}");
-                return 2;
-            }
-        },
-        _ => Cow::Borrowed(stdin),
+    let declaration = liannu::milvus::MilvusDeclaration {
+        product: product.to_string(),
+        declared_version: declared_version.to_string(),
     };
-    if raw.trim().is_empty() {
-        let _ = writeln!(err, "error: no request body (pass --file or stdin)");
-        return 2;
-    }
-    let options = liannu::milvus::MilvusOptions { max_input_bytes };
-    let input = match liannu::milvus::parse_input(
-        endpoint,
-        &raw,
-        liannu::milvus::MilvusDeclaration {
-            product: product.to_string(),
-            declared_version: declared_version.to_string(),
+    run_envelope_pipeline(
+        file,
+        liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
+        "request body",
+        stdin,
+        max_input_bytes,
+        out,
+        err,
+        |raw, max_input_bytes| {
+            liannu::milvus::parse_input(
+                endpoint,
+                raw,
+                declaration,
+                &liannu::milvus::MilvusOptions { max_input_bytes },
+            )
+            .map(|input| liannu::milvus::analyze(&input))
         },
-        &options,
-    ) {
-        Ok(i) => i,
-        Err(e) => {
-            let _ = writeln!(err, "error: {e}");
-            return 2;
-        }
-    };
-    let report = liannu::milvus::analyze(&input);
-    let _ = writeln!(out, "{}", report.to_canonical_json());
-    match report.verdict() {
-        liannu::Verdict::Pass => 0,
-        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
-    }
+    )
 }
 
 /// `liannu memcached`（043）：读命令数组 → 分析 → 外壳规范 JSON。
-#[allow(clippy::too_many_arguments)]
 fn run_memcached(
     file: Option<&str>,
     product: &str,
@@ -1335,41 +1323,27 @@ fn run_memcached(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let max_input_bytes = max_input_bytes.unwrap_or(liannu::memcached::DEFAULT_MAX_INPUT_BYTES);
-    let raw = match file {
-        Some(path) => match read_bounded_file(path, max_input_bytes) {
-            Ok(text) => Cow::Owned(text),
-            Err(error) => {
-                let _ = writeln!(err, "error: cannot read {path}: {error}");
-                return 2;
-            }
-        },
-        None => Cow::Borrowed(stdin),
+    let declaration = liannu::memcached::MemcachedDeclaration {
+        product: product.to_string(),
+        declared_version: declared_version.to_string(),
     };
-    if raw.trim().is_empty() {
-        let _ = writeln!(err, "error: no command array (pass --file or stdin)");
-        return 2;
-    }
-    let input = match liannu::memcached::parse_input(
-        &raw,
-        liannu::memcached::MemcachedDeclaration {
-            product: product.to_string(),
-            declared_version: declared_version.to_string(),
+    run_envelope_pipeline(
+        file,
+        liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
+        "command array",
+        stdin,
+        max_input_bytes,
+        out,
+        err,
+        |raw, max_input_bytes| {
+            liannu::memcached::parse_input(
+                raw,
+                declaration,
+                &liannu::memcached::MemcachedOptions { max_input_bytes },
+            )
+            .map(|input| liannu::memcached::analyze(&input))
         },
-        &liannu::memcached::MemcachedOptions { max_input_bytes },
-    ) {
-        Ok(input) => input,
-        Err(error) => {
-            let _ = writeln!(err, "error: {error}");
-            return 2;
-        }
-    };
-    let report = liannu::memcached::analyze(&input);
-    let _ = writeln!(out, "{}", report.to_canonical_json());
-    match report.verdict() {
-        liannu::Verdict::Pass => 0,
-        liannu::Verdict::Blocked | liannu::Verdict::Error => 1,
-    }
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1730,22 +1704,16 @@ fn run_guard(
         Ok(c) => c,
         Err(()) => return 2,
     };
-    // 含行级规则的策略走逐表注入路径（guard_with_principal 的过滤条件可选）
-    // ——无 --filter 时静默 release 会把显式传入的行级规则整个跳过（fail-open）
-    let guarded = if policy.has_row_rules() {
-        engine.guard_with_principal(
-            &sql,
-            &policy,
-            &bindings,
-            row_filter.as_ref(),
-            catalog.as_ref(),
-        )
-    } else {
-        match row_filter.as_ref() {
-            Some(rf) => engine.guard_with_catalog(&sql, &policy, rf, catalog.as_ref()),
-            None => engine.release_with_catalog(&sql, &policy, catalog.as_ref()),
-        }
-    };
+    // 三通道分派收敛到内核统一入口：含行级规则的策略走逐表注入路径
+    // （guard_with_principal 的过滤条件可选）——无 --filter 时静默 release
+    // 会把显式传入的行级规则整个跳过（fail-open），分派语义与内核同源。
+    let guarded = engine.guard_dispatch(
+        &sql,
+        &policy,
+        &bindings,
+        row_filter.as_ref(),
+        catalog.as_ref(),
+    );
     match guarded {
         Ok(guarded) => {
             if json {

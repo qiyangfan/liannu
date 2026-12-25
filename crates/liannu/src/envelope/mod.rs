@@ -269,6 +269,39 @@ pub(crate) fn parse_json_value(raw: &str) -> Result<serde_json::Value, String> {
     serde_json::from_str(raw).map_err(|e| e.to_string())
 }
 
+/// 模型入口共用的来源声明闸门：product / declared_version 非空白（fail-closed
+/// 与外壳构造同码同文案）。声明为空是调用方用法错误层（Err）。
+pub(crate) fn validate_declaration(
+    product: &str,
+    declared_version: &str,
+) -> Result<(), EnvelopeError> {
+    if product.trim().is_empty() {
+        return Err(EnvelopeError::new(
+            code::EMPTY_DECLARATION,
+            "product declaration must not be empty",
+        ));
+    }
+    if declared_version.trim().is_empty() {
+        return Err(EnvelopeError::new(
+            code::EMPTY_DECLARATION,
+            "declared_version must not be empty",
+        ));
+    }
+    Ok(())
+}
+
+/// 模型入口共用的大小闸门：超限时返回统一文案，由调用方配对各自模型的
+/// `*_INPUT_TOO_LARGE` 稳定码转入 Invalid 负载（ERROR 报告）。
+pub(crate) fn size_overflow(raw: &str, max_input_bytes: usize) -> Option<String> {
+    (raw.len() > max_input_bytes).then(|| {
+        format!(
+            "input is {} bytes; limit is {} bytes",
+            raw.len(),
+            max_input_bytes
+        )
+    })
+}
+
 /// 扫描原始 JSON 文本中的对象级重复键（serde 会以 last-wins 静默覆盖）。
 /// 供外壳解析、模型输入与 Policy/Catalog/主体绑定等文本入口共用：凡调用方
 /// 提供的、驱动判定的 JSON 文档一律拒绝歧义键。

@@ -201,9 +201,10 @@ pub fn command_registry_entry(name: &str) -> Option<RedisCommandEntry> {
 
 /// 解析输入（入口边界调用）。
 ///
-/// 来源声明为空是调用方用法错误层（Err）；输入内容问题（大小 / 非法 JSON /
-/// 非数组 / 非字符串元素 / arity 不合）捕获为 `Invalid`，产出 ERROR 报告。
-/// inline 遗留形态与对象形态一律拒收（spec 输入形态场景）。
+/// 来源声明为空是调用方用法错误层（Err）；输入内容问题（大小 / 歧义键与
+/// 非法 JSON / 非数组 / 非字符串元素 / arity 不合）捕获为 `Invalid`，产出
+/// ERROR 报告。inline 遗留形态与对象形态一律拒收（spec 输入形态场景）；
+/// JSON 须经共享歧义键闸门（031 红线，与其他模型入口同口径）。
 pub fn parse_input(
     raw: &str,
     declaration: RedisDeclaration,
@@ -213,18 +214,7 @@ pub fn parse_input(
         product,
         declared_version,
     } = declaration;
-    if product.trim().is_empty() {
-        return Err(crate::envelope::EnvelopeError {
-            code: crate::envelope::code::EMPTY_DECLARATION,
-            message: "product declaration must not be empty".to_string(),
-        });
-    }
-    if declared_version.trim().is_empty() {
-        return Err(crate::envelope::EnvelopeError {
-            code: crate::envelope::code::EMPTY_DECLARATION,
-            message: "declared_version must not be empty".to_string(),
-        });
-    }
+    crate::envelope::validate_declaration(&product, &declared_version)?;
     let invalid = |code: &'static str, message: String| {
         Ok(RedisInput {
             product: product.clone(),
@@ -232,17 +222,10 @@ pub fn parse_input(
             request: RedisRequest::Invalid { code, message },
         })
     };
-    if raw.len() > options.max_input_bytes {
-        return invalid(
-            code::INPUT_TOO_LARGE,
-            format!(
-                "input is {} bytes; limit is {} bytes",
-                raw.len(),
-                options.max_input_bytes
-            ),
-        );
+    if let Some(message) = crate::envelope::size_overflow(raw, options.max_input_bytes) {
+        return invalid(code::INPUT_TOO_LARGE, message);
     }
-    let value: serde_json::Value = match serde_json::from_str(raw) {
+    let value: serde_json::Value = match crate::envelope::parse_json_value(raw) {
         Ok(v) => v,
         Err(e) => return invalid(code::INPUT_MALFORMED, format!("invalid command json: {e}")),
     };
@@ -905,6 +888,32 @@ mod tests {
             &input.request,
             RedisRequest::Invalid { code, .. } if *code == code::INPUT_TOO_LARGE
         ));
+    }
+
+    // 共享 JSON 闸门：数组元素对象里的歧义键在 serde 静默覆盖之前拒绝（与其他模型同口径）。
+    #[test]
+    fn duplicate_json_keys_rejected() {
+        let raw = r#"["SET", {"a":1,"a":2}]"#;
+        let input = parse_input(raw, decl(), &RedisOptions::default()).expect("declaration");
+        assert!(matches!(
+            &input.request,
+            RedisRequest::Invalid { code, message }
+                if *code == code::INPUT_MALFORMED && message.contains("duplicate JSON object key")
+        ));
+    }
+
+    #[test]
+    fn empty_declaration_rejected_at_entry() {
+        let err = parse_input(
+            r#"["GET","k"]"#,
+            RedisDeclaration {
+                product: " ".to_string(),
+                declared_version: "8.12".to_string(),
+            },
+            &RedisOptions::default(),
+        )
+        .expect_err("empty product");
+        assert_eq!(err.code, crate::envelope::code::EMPTY_DECLARATION);
     }
 
     // —— 未登记命令 fail-closed ——

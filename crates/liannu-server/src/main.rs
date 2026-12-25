@@ -128,14 +128,9 @@ impl Service {
         }
     }
 
-    fn policy_for(&self, dialect: &str) -> Result<Policy, (StatusCode, Value)> {
-        let d = Dialect::from_name(dialect).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": format!("unknown dialect \"{dialect}\"")}),
-            )
-        })?;
-        Policy::new(PolicyDoc::default(), d).map_err(|e| {
+    /// 默认策略构造（方言已解析后调用）。
+    fn policy_for(&self, dialect: Dialect) -> Result<Policy, (StatusCode, Value)> {
+        Policy::new(PolicyDoc::default(), dialect).map_err(|e| {
             (
                 StatusCode::BAD_REQUEST,
                 serde_json::json!({"error": e.message}),
@@ -143,14 +138,27 @@ impl Service {
         })
     }
 
-    fn check(&self, dialect: &str, sql: &str) -> Result<String, (StatusCode, Value)> {
-        let policy = self.policy_for(dialect)?;
-        let engine = self.engines.get(dialect).ok_or_else(|| {
+    /// 方言解析 + 引擎查找两步合一：入口统一按请求方言名解析，再按规范名取
+    /// 引擎；解析失败与引擎缺失同义（未知方言），错误文案只有这一处口径。
+    fn resolve(&self, dialect: &str) -> Result<(&Engine, Dialect), (StatusCode, Value)> {
+        let d = Dialect::from_name(dialect).ok_or_else(|| {
             (
                 StatusCode::BAD_REQUEST,
                 serde_json::json!({"error": format!("unknown dialect \"{dialect}\"")}),
             )
         })?;
+        let engine = self.engines.get(d.name()).ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                serde_json::json!({"error": format!("unknown dialect \"{dialect}\"")}),
+            )
+        })?;
+        Ok((engine, d))
+    }
+
+    fn check(&self, dialect: &str, sql: &str) -> Result<String, (StatusCode, Value)> {
+        let (engine, dialect) = self.resolve(dialect)?;
+        let policy = self.policy_for(dialect)?;
         let report = engine.check_with_catalog(sql, &policy, None);
         Ok(report.to_canonical_json())
     }
@@ -161,13 +169,8 @@ impl Service {
         sql: &str,
         catalog: Option<&Catalog>,
     ) -> Result<String, (StatusCode, Value)> {
+        let (engine, dialect) = self.resolve(dialect)?;
         let policy = self.policy_for(dialect)?;
-        let engine = self.engines.get(dialect).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": format!("unknown dialect \"{dialect}\"")}),
-            )
-        })?;
         let analysis =
             engine.analyze_with_options(sql, &policy, catalog, &AdvisoryOptions::default());
         Ok(analysis.to_canonical_json())
@@ -175,13 +178,8 @@ impl Service {
 
     /// 语义解释（018 迁移）：`interpretation/1` 规范 JSON（与 CLI 同一实现）。
     fn interpret(&self, dialect: &str, sql: &str) -> Result<String, (StatusCode, Value)> {
+        let (engine, dialect) = self.resolve(dialect)?;
         let policy = self.policy_for(dialect)?;
-        let engine = self.engines.get(dialect).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": format!("unknown dialect \"{dialect}\"")}),
-            )
-        })?;
         let analysis = engine.analyze_with_options(sql, &policy, None, &AdvisoryOptions::default());
         Ok(
             serde_json::to_string(&liannu::interpret::interpret(&analysis))
@@ -222,18 +220,7 @@ impl Service {
     /// 查询计划分析（018）：计划输入信封 → `query-plan-analysis/1` 规范 JSON。
     /// 载荷畸形/超限/格式不识别 = 200 与 status=ERROR 的报告；信封字段不合法 = 400。
     fn guard(&self, request: GuardRequest) -> Result<String, (StatusCode, Value)> {
-        let dialect = Dialect::from_name(&request.dialect).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": "unknown dialect"}),
-            )
-        })?;
-        let engine = self.engines.get(dialect.name()).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": "unknown dialect"}),
-            )
-        })?;
+        let (engine, dialect) = self.resolve(&request.dialect)?;
         let policy_doc = match request.policy {
             Some(value) => serde_json::from_value::<PolicyDoc>(value).map_err(|error| {
                 (
@@ -267,36 +254,20 @@ impl Service {
             .map(liannu::parse_filter)
             .transpose()
             .map_err(|error| (StatusCode::BAD_REQUEST, serde_json::json!({"error": error})))?;
-        let guarded = if policy.has_row_rules() {
-            engine.guard_with_principal(
+        let guarded = engine
+            .guard_dispatch(
                 &request.sql,
                 &policy,
                 &bindings,
                 filter.as_ref(),
                 catalog.as_ref(),
             )
-        } else if let Some(filter) = filter.as_ref() {
-            engine.guard_with_catalog(&request.sql, &policy, filter, catalog.as_ref())
-        } else {
-            engine.release_with_catalog(&request.sql, &policy, catalog.as_ref())
-        }
-        .map_err(guard_error_response)?;
+            .map_err(guard_error_response)?;
         Ok(guarded.to_canonical_json())
     }
 
     fn lint(&self, request: LintRequest) -> Result<String, (StatusCode, Value)> {
-        let dialect = Dialect::from_name(&request.dialect).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": "unknown dialect"}),
-            )
-        })?;
-        let engine = self.engines.get(dialect.name()).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": "unknown dialect"}),
-            )
-        })?;
+        let (engine, dialect) = self.resolve(&request.dialect)?;
         let migration_profile = match request.profile.as_deref() {
             None => false,
             Some("migration") => true,
@@ -307,12 +278,7 @@ impl Service {
                 ))
             }
         };
-        let policy = Policy::new(PolicyDoc::default(), dialect).map_err(|error| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": error.message}),
-            )
-        })?;
+        let policy = self.policy_for(dialect)?;
         let catalog = parse_inline_catalog(request.catalog.as_ref())?;
         let options = AdvisoryOptions {
             migration_profile,
@@ -330,12 +296,7 @@ impl Service {
                 serde_json::json!({"error": "both range_start and range_end are required"}),
             ));
         }
-        let dialect = Dialect::from_name(&request.dialect).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": "unknown dialect"}),
-            )
-        })?;
+        let (_, dialect) = self.resolve(&request.dialect)?;
         let range = request.range_start.zip(request.range_end);
         liannu::format::format_cli_json(
             &request.sql,
@@ -347,19 +308,8 @@ impl Service {
     }
 
     fn lineage(&self, request: LineageRequest) -> Result<String, (StatusCode, Value)> {
-        let dialect = Dialect::from_name(&request.dialect).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": "unknown dialect"}),
-            )
-        })?;
-        let engine = self.engines.get(dialect.name()).ok_or_else(|| {
-            (
-                StatusCode::BAD_REQUEST,
-                serde_json::json!({"error": "unknown dialect"}),
-            )
-        })?;
-        let policy = self.policy_for(dialect.name())?;
+        let (engine, dialect) = self.resolve(&request.dialect)?;
+        let policy = self.policy_for(dialect)?;
         let catalog = parse_inline_catalog(request.catalog.as_ref())?;
         let analysis = engine.analyze(&request.sql, &policy, catalog.as_ref());
         Ok(serde_json::to_string(&analysis.lineage).expect("lineage serialization"))

@@ -355,6 +355,27 @@ impl Engine {
         )
     }
 
+    /// 三通道统一入口：按策略形态与过滤条件在逐表注入 / 行级过滤放行 / 列级
+    /// 放行之间分派（调用方不再各自复制 if/else 分派，分派口径只有这一处）。
+    /// 行为与各通道直调逐字节相同。
+    pub fn guard_dispatch(
+        &self,
+        sql: &str,
+        policy: &Policy,
+        bindings: &crate::authorization::SubjectBindings,
+        filter: Option<&RowFilter>,
+        catalog: Option<&Catalog>,
+    ) -> Result<Guarded, GuardError> {
+        if policy.has_row_rules() {
+            self.guard_with_principal(sql, policy, bindings, filter, catalog)
+        } else {
+            match filter {
+                Some(rf) => self.guard_with_catalog(sql, policy, rf, catalog),
+                None => self.release_with_catalog(sql, policy, catalog),
+            }
+        }
+    }
+
     /// 逐表注入放行（026）：主体属性绑定显式带入。策略行级规则引用的主体属性
     /// 缺失即输入错误（不产出 SQL）；过滤条件折算成主表上的临时行级规则参与
     /// 逐表注入（006 口径）。

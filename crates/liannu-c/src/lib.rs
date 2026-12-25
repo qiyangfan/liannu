@@ -593,19 +593,17 @@ fn op_common(
     }
 }
 
-/// 判定（019）：`sql` 为 C 字符串；输出 `report` 规范 JSON（liannu_string_free 释放）。
-///
-/// # Safety
-///
-/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
-/// liannu_string_free 释放。
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn liannu_check_policy(
+/// 带 catalog 参数的 `*_policy` 入口公共骨架（check/analyze/interpret/lineage
+/// 四处同构的收敛点）：句柄空检 → SQL 输入检 → 计算闭包 → 规范 JSON 输出，
+/// 外层 catch_unwind 兼底。计算闭包返回 Err 时按参数错误处理（带文案）；
+/// 当前四个调用方全走 Ok，Err 分支留给 guard 类双态映射的未来收敛。
+fn policy_op_skeleton(
     engine: *const LiannuEngine,
     policy: *const LiannuPolicy,
     catalog: *const LiannuCatalog,
     sql: *const c_char,
     out_report: *mut *mut c_char,
+    op: impl FnOnce(&Engine, &Policy, Option<&Catalog>, &str) -> Result<String, String>,
 ) -> i32 {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
@@ -620,14 +618,18 @@ pub unsafe extern "C" fn liannu_check_policy(
         let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
             return LiannuErrorCode::InvalidArgument as i32;
         };
-        let outcome = {
-            let engine = &engine_ref.inner;
-            let policy = &policy_ref.inner;
-            let _catalog = catalog_ref.map(|c| &c.inner);
-            let sql = sql_text;
-            engine.check(sql, policy).to_canonical_json()
-        };
-        emit_ok(out_report, outcome)
+        match op(
+            &engine_ref.inner,
+            &policy_ref.inner,
+            catalog_ref.map(|c| &c.inner),
+            sql_text,
+        ) {
+            Ok(outcome) => emit_ok(out_report, outcome),
+            Err(message) => {
+                write_out(out_report, &message);
+                LiannuErrorCode::InvalidArgument as i32
+            }
+        }
     }));
     result.unwrap_or_else(|_| {
         write_out(
@@ -636,6 +638,29 @@ pub unsafe extern "C" fn liannu_check_policy(
         );
         LiannuErrorCode::EngineError as i32
     })
+}
+/// 判定（019）：`sql` 为 C 字符串；输出 `report` 规范 JSON（liannu_string_free 释放）。
+///
+/// # Safety
+///
+/// 不变量：输入以 NUL 结尾且在调用期间有效；输出由调用方通过
+/// liannu_string_free 释放。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liannu_check_policy(
+    engine: *const LiannuEngine,
+    policy: *const LiannuPolicy,
+    catalog: *const LiannuCatalog,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    policy_op_skeleton(
+        engine,
+        policy,
+        catalog,
+        sql,
+        out_report,
+        |engine, policy, _catalog, sql| Ok(engine.check(sql, policy).to_canonical_json()),
+    )
 }
 /// 统一分析（019）：输出 `Analysis` 规范 JSON（判定+语义+审核+血缘+画像）。
 ///
@@ -651,35 +676,14 @@ pub unsafe extern "C" fn liannu_analyze_policy(
     sql: *const c_char,
     out_report: *mut *mut c_char,
 ) -> i32 {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
-            write_out(out_report, "invalid argument: engine handle is null");
-            return LiannuErrorCode::InvalidArgument as i32;
-        };
-        let Some(policy_ref) = (unsafe { policy.as_ref() }) else {
-            write_out(out_report, "invalid argument: policy handle is null");
-            return LiannuErrorCode::InvalidArgument as i32;
-        };
-        let catalog_ref = unsafe { catalog.as_ref() };
-        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
-            return LiannuErrorCode::InvalidArgument as i32;
-        };
-        let outcome = {
-            let engine = &engine_ref.inner;
-            let policy = &policy_ref.inner;
-            let catalog = catalog_ref.map(|c| &c.inner);
-            let sql = sql_text;
-            engine.analyze(sql, policy, catalog).to_canonical_json()
-        };
-        emit_ok(out_report, outcome)
-    }));
-    result.unwrap_or_else(|_| {
-        write_out(
-            out_report,
-            "internal error: the kernel panicked during the operation",
-        );
-        LiannuErrorCode::EngineError as i32
-    })
+    policy_op_skeleton(
+        engine,
+        policy,
+        catalog,
+        sql,
+        out_report,
+        |engine, policy, catalog, sql| Ok(engine.analyze(sql, policy, catalog).to_canonical_json()),
+    )
 }
 /// 语义解释（019）：输出 `interpretation/1` 规范 JSON。
 ///
@@ -695,38 +699,19 @@ pub unsafe extern "C" fn liannu_interpret_policy(
     sql: *const c_char,
     out_report: *mut *mut c_char,
 ) -> i32 {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
-            write_out(out_report, "invalid argument: engine handle is null");
-            return LiannuErrorCode::InvalidArgument as i32;
-        };
-        let Some(policy_ref) = (unsafe { policy.as_ref() }) else {
-            write_out(out_report, "invalid argument: policy handle is null");
-            return LiannuErrorCode::InvalidArgument as i32;
-        };
-        let catalog_ref = unsafe { catalog.as_ref() };
-        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
-            return LiannuErrorCode::InvalidArgument as i32;
-        };
-        let outcome = {
-            let engine = &engine_ref.inner;
-            let policy = &policy_ref.inner;
-            let catalog = catalog_ref.map(|c| &c.inner);
-            let sql = sql_text;
-            serde_json::to_string(&liannu::interpret::interpret(
+    policy_op_skeleton(
+        engine,
+        policy,
+        catalog,
+        sql,
+        out_report,
+        |engine, policy, catalog, sql| {
+            Ok(serde_json::to_string(&liannu::interpret::interpret(
                 &engine.analyze(sql, policy, catalog),
             ))
-            .unwrap_or_else(|_| String::new())
-        };
-        emit_ok(out_report, outcome)
-    }));
-    result.unwrap_or_else(|_| {
-        write_out(
-            out_report,
-            "internal error: the kernel panicked during the operation",
-        );
-        LiannuErrorCode::EngineError as i32
-    })
+            .unwrap_or_else(|_| String::new()))
+        },
+    )
 }
 /// 血缘（019）：输出 `lineage/1` JSON（含 Mermaid 文本）。
 ///
@@ -742,36 +727,19 @@ pub unsafe extern "C" fn liannu_lineage_policy(
     sql: *const c_char,
     out_report: *mut *mut c_char,
 ) -> i32 {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
-            write_out(out_report, "invalid argument: engine handle is null");
-            return LiannuErrorCode::InvalidArgument as i32;
-        };
-        let Some(policy_ref) = (unsafe { policy.as_ref() }) else {
-            write_out(out_report, "invalid argument: policy handle is null");
-            return LiannuErrorCode::InvalidArgument as i32;
-        };
-        let catalog_ref = unsafe { catalog.as_ref() };
-        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
-            return LiannuErrorCode::InvalidArgument as i32;
-        };
-        let outcome = {
-            let engine = &engine_ref.inner;
-            let policy = &policy_ref.inner;
-            let catalog = catalog_ref.map(|c| &c.inner);
-            let sql = sql_text;
-            serde_json::to_string(&engine.analyze(sql, policy, catalog).lineage)
-                .unwrap_or_else(|_| String::new())
-        };
-        emit_ok(out_report, outcome)
-    }));
-    result.unwrap_or_else(|_| {
-        write_out(
-            out_report,
-            "internal error: the kernel panicked during the operation",
-        );
-        LiannuErrorCode::EngineError as i32
-    })
+    policy_op_skeleton(
+        engine,
+        policy,
+        catalog,
+        sql,
+        out_report,
+        |engine, policy, catalog, sql| {
+            Ok(
+                serde_json::to_string(&engine.analyze(sql, policy, catalog).lineage)
+                    .unwrap_or_else(|_| String::new()),
+            )
+        },
+    )
 }
 
 /// 带行级过滤放行（019）：`filter` 为 `列名:eq` 或 `列名:in:个数` 的过滤

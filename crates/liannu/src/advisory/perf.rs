@@ -204,6 +204,25 @@ fn lookup_table(
     catalog.find_table(None, (name, name_quoted), mode)
 }
 
+/// 目录门槛统一入口：查表且列清单完整才返回表事实；否则记一次跳过并返回
+/// None（017 D5「把未知当未知」的判定前置，五处规则共用同一道门）。
+fn complete_table_gate(
+    ctx: &PerfContext,
+    catalog: &Catalog,
+    table_name: &str,
+    table_quoted: bool,
+    rule: &'static str,
+    skipped: &mut Vec<SkippedRule>,
+) -> Option<crate::catalog::Table> {
+    match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
+        TableLookup::Found(_, table) if table.complete => Some(table),
+        _ => {
+            skip_once(skipped, rule, MISSING_COLUMNS);
+            None
+        }
+    }
+}
+
 /// 列类型 → 类型族（未知 None；json 等没有核实比较语义的家族不猜）。
 fn type_family(type_text: &str) -> Option<&'static str> {
     let base = type_text
@@ -813,17 +832,11 @@ fn rule_016(
         else {
             continue;
         };
-        let found = match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
-            TableLookup::Found(_, table) => table,
-            _ => {
-                skip_once(skipped, "PERF.016", MISSING_COLUMNS);
-                continue;
-            }
-        };
-        if !found.complete {
-            skip_once(skipped, "PERF.016", MISSING_COLUMNS);
+        let Some(found) =
+            complete_table_gate(ctx, catalog, table_name, table_quoted, "PERF.016", skipped)
+        else {
             continue;
-        }
+        };
         let Some(pk) = &found.primary_key else {
             // 列清单完整但主键未登记：无法证明唯一性，如实跳过
             skip_once(skipped, "PERF.016", MISSING_COLUMNS);
@@ -971,17 +984,11 @@ fn rule_018(
         else {
             return;
         };
-        let table = match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
-            TableLookup::Found(_, table) => table,
-            _ => {
-                skip_once(skipped, "PERF.018", MISSING_COLUMNS);
-                return;
-            }
-        };
-        if !table.complete {
-            skip_once(skipped, "PERF.018", MISSING_COLUMNS);
+        let Some(table) =
+            complete_table_gate(ctx, catalog, table_name, table_quoted, "PERF.018", skipped)
+        else {
             return;
-        }
+        };
         if !table.indexes_complete {
             skip_once(skipped, "PERF.018", MISSING_INDEXES);
             return;
@@ -1188,18 +1195,16 @@ fn rule_023(
                         else {
                             continue;
                         };
-                        let table =
-                            match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
-                                TableLookup::Found(_, table) => table,
-                                _ => {
-                                    skip_once(skipped, "PERF.023", MISSING_COLUMNS);
-                                    continue;
-                                }
-                            };
-                        if !table.complete {
-                            skip_once(skipped, "PERF.023", MISSING_COLUMNS);
+                        let Some(table) = complete_table_gate(
+                            ctx,
+                            catalog,
+                            table_name,
+                            table_quoted,
+                            "PERF.023",
+                            skipped,
+                        ) else {
                             continue;
-                        }
+                        };
                         if !table.indexes_complete {
                             skip_once(skipped, "PERF.023", MISSING_INDEXES);
                             continue;
@@ -1711,17 +1716,11 @@ fn rule_033(
         else {
             continue;
         };
-        let table = match lookup_table(catalog, table_name, table_quoted, ctx.table_mode) {
-            TableLookup::Found(_, table) => table,
-            _ => {
-                skip_once(skipped, "PERF.033", MISSING_COLUMNS);
-                continue;
-            }
-        };
-        if !table.complete {
-            skip_once(skipped, "PERF.033", MISSING_COLUMNS);
+        let Some(table) =
+            complete_table_gate(ctx, catalog, table_name, table_quoted, "PERF.033", skipped)
+        else {
             continue;
-        }
+        };
         // 排序键：全部为简单列才可判；表达式键不猜
         let mut keys: Vec<String> = Vec::new();
         for item in &root.order_by {

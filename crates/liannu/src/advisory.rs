@@ -116,6 +116,10 @@ pub struct RuleMetadata {
     pub requires_index_completeness: bool,
     pub fix_category: FixCategory,
     pub description: &'static str,
+    /// 规则是否已有判定实现（注册面与实现面的剪刀差由元数据显式标出：
+    /// false 时 JSON 导出省略该字段，避免下游消费未实现规则的产出承诺）。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub implemented: bool,
 }
 
 /// 一条审核问题项（沿用 001 问题项的字段结构；017 增可选位置）。
@@ -207,8 +211,51 @@ macro_rules! rule {
             requires_index_completeness: $idx,
             fix_category: FixCategory::$fix,
             description: $desc,
+            implemented: is_implemented($id),
         }
     };
+}
+
+/// 已实现规则白名单（与判定产出源一一对应）：SEM 5 条（001/002/003/013 由
+/// semantic::check 直出，005 走修法草稿通道；004/006-012/014/015 暂无判定
+/// 实现）、CNT 7 条（001-003 直出，006-009 走 PII 校验器）、PERF 全量 39 条
+/// （007 未注册，已并入 004）、STY.013 与 MIG.001。新增规则落地时在此追加
+/// id 并补对应判定产出，两边同步。
+const IMPLEMENTED_RULES: &[&str] = &[
+    "SEM.001", "SEM.002", "SEM.003", "SEM.005", "SEM.013", "CNT.001", "CNT.002", "CNT.003",
+    "CNT.006", "CNT.007", "CNT.008", "CNT.009", "PERF.001", "PERF.002", "PERF.003", "PERF.004",
+    "PERF.005", "PERF.006", "PERF.008", "PERF.009", "PERF.010", "PERF.011", "PERF.012", "PERF.013",
+    "PERF.014", "PERF.015", "PERF.016", "PERF.017", "PERF.018", "PERF.019", "PERF.020", "PERF.021",
+    "PERF.022", "PERF.023", "PERF.024", "PERF.025", "PERF.026", "PERF.027", "PERF.028", "PERF.029",
+    "PERF.030", "PERF.031", "PERF.032", "PERF.033", "PERF.034", "PERF.035", "PERF.036", "PERF.037",
+    "PERF.038", "PERF.039", "PERF.040", "STY.013", "MIG.001",
+];
+
+/// 常量上下文用的字符串全等（static 初始化里不能调 PartialEq）。
+const fn rule_id_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const fn is_implemented(id: &str) -> bool {
+    let mut i = 0;
+    while i < IMPLEMENTED_RULES.len() {
+        if rule_id_eq(IMPLEMENTED_RULES[i], id) {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }
 
 pub static RULES: &[RuleMetadata] = &[
