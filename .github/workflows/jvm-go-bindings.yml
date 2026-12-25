@@ -22,9 +22,9 @@ jobs:
       - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
-          # zulu 走自身 CDN 解析版本，不依赖 Adoptium API（temurin 的版本解析入口，
-          # 2026-12-25 因安全事件下线连挂两轮 CI）
-          distribution: zulu
+          # corretto：不依赖 Adoptium API（temurin 的版本解析入口，2026-12-25 因
+          # 安全事件下线连挂两轮 CI；zulu 同批 macos 作业仍零步骤 cancelled）
+          distribution: corretto
           java-version: ${{ matrix.java }}
           cache: maven
       # Maven Central 对托管运行器偶发 429 限流（50220343086 实录），失败重试一次
