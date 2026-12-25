@@ -175,8 +175,12 @@ npm 的 scope 是包名的一部分且一经发布不可迁移（迁移=弃号�
 - **主代码零第三方依赖**；测试侧 Jackson + JUnit（test scope）。
 - **分发**：开发/CI 用 `LIANNU_NATIVE_LIB` 指向 target/release 的 cdylib；
   分平台 jar（`liannu-java-native-<os>-<arch>`）为发布形态，Maven Central 上传
-  需 owner 账号（发布动作不在 019）。实测：JDK 25（Temurin）本机全绿；
-  CI 矩阵 JDK 22/25。FFM 陷阱登记：canonicalLayouts 键名因 JDK 而异
+  需 owner 账号（发布动作不在 019）。实测：JDK 25（Temurin）本机全绿。
+  **JDK 口径（2026-12-25 收敛，owner 定）**：需要 JDK 22+（FFM 正式化的平台硬下限，
+  JEP 454 落在 22），官方支持只认 LTS 25，CI 矩阵只测 25；22 能跑不承诺、17/21
+  明确不支持（17 的 FFM 是孵化器 API 与正式版不同源，21 需 `--enable-preview`
+  且 API 有漂移，库不携带预览要求分发；jar 未发布，无既有消费者锁死旧版）。
+  FFM 陷阱登记：canonicalLayouts 键名因 JDK 而异
   （pointer/void*，回退链取用）；返回指针段长度为 0，读前须 reinterpret；
   MethodHandle 变长调用用 invokeWithArguments（描述符参数个数必须与 C 函数
   精确一致——差一个参数 FFM 会静默丢弃尾参，排障靠 C 侧日志）。

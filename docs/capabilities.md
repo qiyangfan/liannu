@@ -52,7 +52,7 @@ Databricks、Teradata 为登记档，按证据等级给出支持承诺。
 | Python | `uv pip install liannu`（abi3，Python ≥3.9，零运行时依赖；同时提供 `liannu` 命令行入口） | Python 服务进程内或本地 CLI |
 | Node | `npm i @qiuyefei/liannu`（主包 + 五平台可选依赖自动选择） | Node 服务进程内 |
 | WASM | `npm i @qiuyefei/liannu-wasm`（纯 wasm 面，浏览器/边缘可跑；接口与 Node 面一致） | 浏览器、无原生二进制环境 |
-| JVM | `liannu-java`（FFM，JDK ≥22，无预览特性；源码构建） | Java 服务进程内 |
+| JVM | `liannu-java`（FFM，需 JDK 22+，官方支持 LTS 25；无预览特性；源码构建） | Java 服务进程内 |
 | Go | `liannu-go`（cgo，Go ≥1.24；源码构建） | Go 服务进程内 |
 | C ABI | `liannu-c`（ABI 版本 2，cbindgen 头文件；加式扩展不升 ABI） | 任意有 C FFI 的运行时 |
 | MCP | `liannu mcp`；注册表 identifier `io.github.qiyangfan/liannu` | Agent / 工具编排 |
@@ -81,7 +81,7 @@ JVM / Go / WASM / Node / Python / C 等入口对同一份冻结语料（主案 1
 - **契约独立语义化版本**：JSON 契约（report/policy 2.0.0 等）与 Rust 包版本（当前工作树为 4.0.0）
   独立演进；新增可选字段/码/规则/方言=次版本，删除字段/改码含义/收紧已发布方言
   默认行为=主版本。Rust API 破坏随主版本（3.0.0 的迁移表见 versioning.md）。
-- **最低支持**：Rust 1.98.1（CI 固定跑最低版本检查）；Python 3.9+；JDK 22+；Go 1.24+。
+- **最低支持**：Rust 1.98.1（CI 固定跑最低版本检查）；Python 3.9+；JDK 22+（FFM 平台硬下限，官方支持只认 LTS 25，17/21 不支持）；Go 1.24+。
 
 ## 质量证据
 
