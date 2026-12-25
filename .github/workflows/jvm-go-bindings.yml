@@ -12,7 +12,9 @@ jobs:
       matrix:
         # macos-14 作业自上线起 8/8 零步骤取消（runner 未下发），换 macos-15
         os: [ubuntu-24.04, macos-15]
-        java: [22, 25]
+        # JDK 22 非 LTS，2026-09 已停止支持；JVM 绑定只验 LTS 25。最低编译口径
+        # 仍是 22（pom maven.compiler.release），25 向下兼容覆盖产物可运行面
+        java: [25]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
