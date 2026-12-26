@@ -46,11 +46,19 @@
 7. **CI 抖动先重跑**：macos 零步骤 cancelled、工件上传 CreateArtifact 超时一律先
    重跑再排查代码；setup-java 用 corretto（temurin 版本解析单点在 Adoptium API）。
 
-## Dependabot 未决 PR（2026-12-26 盘点，13 个）
+## Dependabot PR 处置结果（2026-12-26 执行完毕）
 
-结论=可合 11 个：#17(vite patch)、#21(rmcp 3.16+tokio 1.55，仅 lock，注意 js-gates
-Bun wasm 回放一红待重跑定性)、#9(maven minor 组)、#7(vsce 4.x)、#16(setup-go v7)、
-#14(setup-java v6)、#15(upload-artifact v7)、#13(upload-pages-artifact v5)、
-#12(setup-node v7)、#11(JUnit 6.1.3，大版本但 Java 17+ 要求满足、仓内用法无
-breaking API)。暂缓 2 个：#19/#18（TypeScript 5→7.1.2，跨两个大版本且 7 是 Go 重写
-引擎，属 owner 明令警惕的不稳定大版本线，等生态稳定）。
+已合 9 个（squash）：#17(vite 8.4.4 patch)、#7(vsce 4.1.1)、#4(wasmparser 0.264，
+API 适配已随 PR)、#9(maven minor 组 jackson 2.23/surefire 3.7)、#16(setup-go v7)、
+#15(upload-artifact v7)、#13(upload-pages-artifact v5)、#11(JUnit 6.1.3，大版本；
+jvm-go 作业在 PR 分支全绿=mvn test 过，coverage 红为 profraw 损坏抖动重跑转绿)、
+#21(rmcp 3.16+tokio 1.55 仅 lock；本地 `cargo check -p liannu-cli` 过；js-gates
+Bun wasm 回放内存越界红按抖动重跑中)。**#21 合并后 Cargo.lock rmcp=3.16.0 但
+Cargo.toml 仍钉 `rmcp = "3.14.0"`——下次动 liannu-cli 依赖时把 toml 版本要求放宽
+或对齐 3.16**（现态能编译：3.16 满足 "3.14.0" 的 caret 语义）。
+权限受阻 2 个：#14(setup-java v6)、#12(setup-node v7)——会话令牌缺 `workflow`
+scope，改工作流文件的 PR 一律拒合（含 admin 标志）；owner 需给令牌补 scope 或网页
+合并。#16 同类却合成功=它走在了分支 force-push 后的窗口期，勿据此认为权限已修复。
+暂缓 2 个：#19/#18（TypeScript 5.9.3→7.1.2，跨两个大版本且 7 是 Go 重写引擎，属
+owner 明令警惕的不稳定大版本线；Dependabot 已 force-push 重开，建议直接关掉等
+TS 7 生态稳定后再手动升）。
