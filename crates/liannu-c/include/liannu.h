@@ -76,6 +76,13 @@ void liannu_string_free(char *string);
 const char *liannu_version(void);
 
 /**
+ * 错误码名称查询（单点码表）：返回七码之一的静态名称字符串
+ * （"ok"/"input"/"parse"/"depth"/"too_large"/"policy"/"engine"，NUL 结尾，
+ * 静态存储，不需要释放）；未知码返回空指针，调用方必须判空。
+ */
+const char *liannu_error_code_name(int32_t code);
+
+/**
  * C ABI 版本（018 任务 3.4）：语义解释/计划分析的破坏性迁移升到 2。
  */
 int32_t liannu_abi_version(void);

@@ -59,6 +59,44 @@ final class Native {
     static final MethodHandle STRING_FREE =
             downcall("liannu_string_free", FunctionDescriptor.ofVoid(POINTER));
 
+    /** 错误码名称查询（码表单点在 Native 层 liannu_error_code_name）：码 → 静态名。 */
+    static final MethodHandle ERROR_CODE_NAME =
+            downcall("liannu_error_code_name", FunctionDescriptor.of(POINTER, C_INT));
+
+    /**
+     * 查错误码名称（"ok"/"input"/"parse"/"depth"/"too_large"/"policy"/"engine"）；
+     * 未知码返回 null。返回的是静态存储指针，只读不释放。
+     */
+    static String errorCodeName(int code) {
+        try {
+            MemorySegment p = (MemorySegment) ERROR_CODE_NAME.invokeWithArguments(code);
+            if (p == null || p.equals(MemorySegment.NULL)) {
+                return null;
+            }
+            // 静态存储指针：reinterpret 后读字符串，不做 liannu_string_free。
+            return p.reinterpret(Long.MAX_VALUE).getString(0);
+        } catch (Throwable t) {
+            throw new LiannuException("internal", "error_code_name failed: " + t);
+        }
+    }
+
+    /**
+     * 错误码 → 异常（Engine/Workload 三处同构 switch 的收敛点）：先问 Native 层
+     * 码名再分派；未知码显式 internal，不再把码 2/3/4 塌缩成输入错误。
+     */
+    static RuntimeException mapError(int code, String message) {
+        String name = errorCodeName(code);
+        if (name == null) {
+            return new LiannuException("internal", "unknown code " + code);
+        }
+        return switch (name) {
+            case "policy" -> new LiannuPolicyException(message);
+            case "engine", "ok" -> new LiannuException("internal", message);
+            case "input", "parse", "depth", "too_large" -> new LiannuInputException(message);
+            default -> new LiannuException("internal", "unknown code " + code);
+        };
+    }
+
     /**
      * 取出操作结果：out 参数里存的是 C 层返回的 char*（指针的指针），先解引用
      * 再读字符串，读完立即 liannu_string_free 归还（内存约定：输出由调用方释放）。
