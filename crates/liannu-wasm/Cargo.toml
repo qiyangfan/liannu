@@ -19,7 +19,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 wasm-bindgen-test.workspace = true
-wasmparser = "0.240"
+wasmparser = "0.264"
 
 # wasm-pack 的 wasm-opt 130 需要显式开 bulk-memory-opt（Rust 产物含 memory.copy）
 [package.metadata.wasm-pack.profile.release]
