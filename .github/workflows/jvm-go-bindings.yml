@@ -32,7 +32,7 @@ jobs:
       # Maven Central 对托管运行器偶发 429 限流（50220343086 实录），失败重试一次
       - name: JVM binding tests
         run: mvn -q -f java/pom.xml test || { sleep 30; mvn -q -f java/pom.xml test; }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.24.x"
       # cgo 只带 -L 链接路径，linux 运行时还要能找到 libliannu_c.so
