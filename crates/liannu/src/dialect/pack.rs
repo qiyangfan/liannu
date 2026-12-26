@@ -198,6 +198,12 @@ pub struct DialectPack {
     pub remote_marker: bool,
     /// 表提示是锁提示（SQL Server 的 `WITH (UPDLOCK)`：命中由行锁规则拒绝）。
     pub lock_hints: bool,
+    /// 客户端 `DELIMITER` 指令是该方言语法的一部分（MySQL 系）：lint 预处理
+    /// 按它切分语句；其余方言遇到该指令只出提示、不改变切分。
+    pub client_delimiter_directive: bool,
+    /// 该方言支持数据修改语句带 LIMIT（MySQL 形态）：PERF.012 只在此类
+    /// 方言上判定，其他方言解析器不会建成该形态。
+    pub dml_limit_supported: bool,
 }
 
 impl DialectPack {
@@ -375,6 +381,8 @@ mod is_certified_tests {
             sequence_pseudo_columns: &[],
             remote_marker: false,
             lock_hints: false,
+            client_delimiter_directive: false,
+            dml_limit_supported: false,
         };
         assert!(!pack.is_certified());
     }

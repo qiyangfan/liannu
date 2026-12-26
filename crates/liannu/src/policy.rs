@@ -821,6 +821,16 @@ impl Policy {
     /// 拒绝模式（默认）：拦方言默认清单与策略清单里的函数（001 语义）。
     /// 严格模式：只放行登记表里 `pure` 的函数与策略显式允许的；`nondeterministic`
     /// 默认不放行；不在登记表的函数拦（不认识的就拦），建议文本指向策略允许。
+    /// 是否禁止指定函数（单段名，信息面用：LSP 悬停提示与判定面共用此口径）。
+    /// 内部转调 [`Self::forbid_func`]，把名字包成未加引号的单段标识符。
+    pub fn forbids_function(&self, name: &str) -> bool {
+        self.forbid_func(&[crate::model::Ident {
+            text: name.to_string(),
+            quoted: false,
+            span: None,
+        }])
+    }
+
     pub(crate) fn forbid_func(&self, path: &[crate::model::Ident]) -> bool {
         let listed = self
             .effective

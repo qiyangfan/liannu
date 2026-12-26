@@ -450,6 +450,27 @@ pub struct Span {
     pub end: Position,
 }
 
+impl Span {
+    /// 由解析器位置元组 `(起行, 起列, 止行, 止列)` 构造；行列从 1 计，
+    /// 字节偏移置 0，由 engine 的 CharMap 统一回填。全仓唯一的解析器
+    /// 元组 → Span 换算点。
+    pub(crate) fn from_tuple(loc: (u64, u64, u64, u64)) -> Span {
+        let (l1, c1, l2, c2) = loc;
+        Span {
+            start: Position {
+                line: l1 as usize,
+                column: c1 as usize,
+                offset: 0,
+            },
+            end: Position {
+                line: l2 as usize,
+                column: c2 as usize,
+                offset: 0,
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Position {
     pub line: usize,
@@ -505,6 +526,19 @@ pub struct Finding {
     pub params: Params,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<String>,
+}
+
+/// 有可选位置的载体（Finding / SemanticFinding / Advisory / ResolvedColumn /
+/// ResolvedTable）。三种问题项契约独立，但位置回填的共性逻辑只有这一份：
+/// engine 的 CharMap 回填统一经本 trait 取写 location。
+pub(crate) trait Located {
+    fn location_mut(&mut self) -> &mut Option<Span>;
+}
+
+impl Located for Finding {
+    fn location_mut(&mut self) -> &mut Option<Span> {
+        &mut self.location
+    }
 }
 
 impl Finding {

@@ -21,7 +21,7 @@ use liannu::advisory::AdvisoryOptions;
 use liannu::catalog::Catalog;
 use liannu::dialect::Dialect;
 
-use liannu::{default_policy_json, format_report, Engine, EngineOptions, Policy, PolicyDoc};
+use liannu::{default_policy_json, format_report, Engine, Policy, PolicyDoc};
 
 /// 并发限速默认（mcp-server 规格：默认 32，超限立即拒绝不排队）。
 const MAX_CONCURRENCY: usize = 32;
@@ -42,15 +42,8 @@ impl Default for McpServer {
 impl McpServer {
     #[must_use]
     pub fn new() -> Self {
-        let mut engines = BTreeMap::new();
-        for dialect in Dialect::all() {
-            engines.insert(
-                dialect.name().to_string(),
-                Engine::new(*dialect, EngineOptions::default()).expect("typed dialect"),
-            );
-        }
         Self {
-            engines: Arc::new(engines),
+            engines: Arc::new(liannu::engine_table()),
             permits: Arc::new(Semaphore::new(MAX_CONCURRENCY)),
         }
     }
@@ -127,6 +120,40 @@ fn structured_result(summary: String, json: String) -> Result<CallToolResult, Mc
     let mut result = CallToolResult::structured(value);
     result.content = vec![ContentBlock::text(summary), ContentBlock::text(json)];
     Ok(result)
+}
+
+/// 五个 NoSQL 检查工具（check_mongo/es/redis/milvus/memcached）的共享执行体：
+/// 统一门面解析分析 → 「请求 JSON 本身解析失败」归工具层用法错误（与 SQL 工具
+/// 的参数校验同层），其余坏输入走内核 ERROR 外壳 → 结构化回包。
+fn check_model(
+    model: liannu::ModelKind,
+    request: &str,
+    product: &str,
+    declared_version: &str,
+    targets: &[String],
+    endpoint: &str,
+    label: &str,
+) -> Result<CallToolResult, McpError> {
+    let report = match liannu::envelope::analyze_model(
+        model,
+        request,
+        (product, declared_version),
+        targets,
+        endpoint,
+        liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
+    ) {
+        Ok(report) => report,
+        Err(e) => return Ok(tool_error_result(format!("invalid declaration: {e}"))),
+    };
+    if report.verdict() == liannu::Verdict::Error
+        && serde_json::from_str::<serde_json::Value>(request).is_err()
+    {
+        return Ok(tool_error_result(format!("invalid {label} request JSON")));
+    }
+    structured_result(
+        format!("{label} analysis: {}", report.verdict().word()),
+        report.to_canonical_json(),
+    )
 }
 
 fn json_kind(v: &serde_json::Value) -> &'static str {
@@ -524,29 +551,14 @@ impl McpServer {
         Parameters(p): Parameters<MongoParams>,
     ) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
-        let input = try_tool!(liannu::mongo::parse_input(
+        check_model(
+            liannu::ModelKind::Mongodb,
             &p.request,
-            liannu::mongo::MongoDeclaration {
-                product: p.product.clone(),
-                declared_version: p.declared_version.clone(),
-            },
-            &liannu::mongo::MongoOptions::default(),
-        )
-        .map_err(|e| tool_error_result(format!("invalid declaration: {e}"))));
-        if matches!(
-            &input.request,
-            liannu::mongo::MongoRequest::Invalid { code, .. }
-                if *code == liannu::mongo::code::INPUT_MALFORMED
-        ) && serde_json::from_str::<serde_json::Value>(&p.request).is_err()
-        {
-            return Ok(tool_error_result(
-                "invalid MongoDB request JSON".to_string(),
-            ));
-        }
-        let report = liannu::mongo::analyze(&input);
-        structured_result(
-            format!("mongodb analysis: {}", report.verdict().word()),
-            report.to_canonical_json(),
+            &p.product,
+            &p.declared_version,
+            &[],
+            "",
+            "MongoDB",
         )
     }
 
@@ -558,30 +570,14 @@ impl McpServer {
     )]
     fn check_es(&self, Parameters(p): Parameters<EsParams>) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
-        let input = try_tool!(liannu::es::parse_input(
+        check_model(
+            liannu::ModelKind::Elasticsearch,
             &p.request,
-            liannu::es::EsDeclaration {
-                product: p.product.clone(),
-                declared_version: p.declared_version.clone(),
-            },
-            p.targets.clone().unwrap_or_default(),
-            &liannu::es::EsOptions::default(),
-        )
-        .map_err(|e| tool_error_result(format!("invalid declaration: {e}"))));
-        if matches!(
-            &input.request,
-            liannu::es::EsRequest::Invalid { code, .. }
-                if *code == liannu::es::code::INPUT_MALFORMED
-        ) && serde_json::from_str::<serde_json::Value>(&p.request).is_err()
-        {
-            return Ok(tool_error_result(
-                "invalid Elasticsearch request JSON".to_string(),
-            ));
-        }
-        let report = liannu::es::analyze(&input);
-        structured_result(
-            format!("elasticsearch analysis: {}", report.verdict().word()),
-            report.to_canonical_json(),
+            &p.product,
+            &p.declared_version,
+            &p.targets.clone().unwrap_or_default(),
+            "",
+            "Elasticsearch",
         )
     }
 
@@ -596,27 +592,14 @@ impl McpServer {
         Parameters(p): Parameters<RedisParams>,
     ) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
-        let input = try_tool!(liannu::redis::parse_input(
+        check_model(
+            liannu::ModelKind::Redis,
             &p.request,
-            liannu::redis::RedisDeclaration {
-                product: p.product.clone(),
-                declared_version: p.declared_version.clone(),
-            },
-            &liannu::redis::RedisOptions::default(),
-        )
-        .map_err(|e| tool_error_result(format!("invalid declaration: {e}"))));
-        if matches!(
-            &input.request,
-            liannu::redis::RedisRequest::Invalid { code, .. }
-                if *code == liannu::redis::code::INPUT_MALFORMED
-        ) && serde_json::from_str::<serde_json::Value>(&p.request).is_err()
-        {
-            return Ok(tool_error_result("invalid Redis request JSON".to_string()));
-        }
-        let report = liannu::redis::analyze(&input);
-        structured_result(
-            format!("redis analysis: {}", report.verdict().word()),
-            report.to_canonical_json(),
+            &p.product,
+            &p.declared_version,
+            &[],
+            "",
+            "Redis",
         )
     }
 
@@ -631,29 +614,14 @@ impl McpServer {
         Parameters(p): Parameters<MemcachedParams>,
     ) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
-        let input = try_tool!(liannu::memcached::parse_input(
+        check_model(
+            liannu::ModelKind::Memcached,
             &p.request,
-            liannu::memcached::MemcachedDeclaration {
-                product: p.product.clone(),
-                declared_version: p.declared_version.clone(),
-            },
-            &liannu::memcached::MemcachedOptions::default(),
-        )
-        .map_err(|e| tool_error_result(format!("invalid declaration: {e}"))));
-        if matches!(
-            &input.request,
-            liannu::memcached::MemcachedRequest::Invalid { code, .. }
-                if *code == liannu::memcached::code::INPUT_MALFORMED
-        ) && serde_json::from_str::<serde_json::Value>(&p.request).is_err()
-        {
-            return Ok(tool_error_result(
-                "invalid Memcached request JSON".to_string(),
-            ));
-        }
-        let report = liannu::memcached::analyze(&input);
-        structured_result(
-            format!("memcached analysis: {}", report.verdict().word()),
-            report.to_canonical_json(),
+            &p.product,
+            &p.declared_version,
+            &[],
+            "",
+            "Memcached",
         )
     }
 
@@ -668,28 +636,14 @@ impl McpServer {
         Parameters(p): Parameters<MilvusToolParams>,
     ) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
-        let input = try_tool!(liannu::milvus::parse_input(
-            &p.endpoint,
+        check_model(
+            liannu::ModelKind::Milvus,
             &p.request,
-            liannu::milvus::MilvusDeclaration {
-                product: p.product.clone(),
-                declared_version: p.declared_version.clone(),
-            },
-            &liannu::milvus::MilvusOptions::default(),
-        )
-        .map_err(|e| tool_error_result(format!("invalid declaration: {e}"))));
-        if matches!(
-            &input.request,
-            liannu::milvus::MilvusRequest::Invalid { code, .. }
-                if *code == liannu::milvus::code::INPUT_MALFORMED
-        ) && serde_json::from_str::<serde_json::Value>(&p.request).is_err()
-        {
-            return Ok(tool_error_result("invalid Milvus request JSON".to_string()));
-        }
-        let report = liannu::milvus::analyze(&input);
-        structured_result(
-            format!("milvus analysis: {}", report.verdict().word()),
-            report.to_canonical_json(),
+            &p.product,
+            &p.declared_version,
+            &[],
+            &p.endpoint,
+            "Milvus",
         )
     }
 

@@ -503,13 +503,16 @@ pub fn parse_input(
             request: MongoRequest::Invalid { code, message },
         })
     };
-    if let Some(message) = crate::envelope::size_overflow(raw, options.max_input_bytes) {
-        return invalid(code::INPUT_TOO_LARGE, message);
-    }
-    let value: Value = match crate::envelope::parse_json_value(raw) {
-        Ok(v) => v,
-        Err(e) => return invalid(code::INPUT_MALFORMED, format!("invalid request json: {e}")),
-    };
+    let value: Value =
+        match crate::envelope::gate_input(raw, options.max_input_bytes, "invalid request json") {
+            Ok(v) => v,
+            Err(crate::envelope::InputGateError::TooLarge(message)) => {
+                return invalid(code::INPUT_TOO_LARGE, message)
+            }
+            Err(crate::envelope::InputGateError::Malformed(message)) => {
+                return invalid(code::INPUT_MALFORMED, message)
+            }
+        };
     let Some(obj) = value.as_object() else {
         return invalid(
             code::INPUT_MALFORMED,
@@ -564,7 +567,7 @@ pub fn parse_input(
         }
         if obj
             .get("limit")
-            .is_some_and(|limit| as_int(limit).is_none())
+            .is_some_and(|limit| as_extended_int(limit).is_none())
         {
             return invalid(
                 code::INPUT_MALFORMED,
@@ -658,7 +661,7 @@ pub fn parse_input(
             if delete.get("q").and_then(Value::as_object).is_none()
                 || delete
                     .get("limit")
-                    .and_then(as_int)
+                    .and_then(as_extended_int)
                     .is_none_or(|limit| !matches!(limit, 0 | 1))
             {
                 return invalid(
@@ -689,7 +692,7 @@ pub fn parse_input(
             stage
                 .as_object()
                 .and_then(|object| object.get("$limit"))
-                .is_some_and(|limit| as_int(limit).is_none_or(|limit| limit <= 0))
+                .is_some_and(|limit| as_extended_int(limit).is_none_or(|limit| limit <= 0))
         }) {
             return invalid(
                 code::INPUT_MALFORMED,
@@ -791,13 +794,24 @@ pub fn parse_input(
                 .cloned()
                 .unwrap_or_default(),
         },
-        _ => MongoCommand::MapReduce {
+        "mapReduce" => MongoCommand::MapReduce {
             collection: obj
                 .get("mapReduce")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string(),
         },
+        // &str 字面量匹配编译器无法证明穷尽；上游已按 SUPPORTED_COMMANDS 白名单
+        // 过滤且七臂俱全，此臂对可达输入不可达。按红线保留为拒绝出口而非静默兜底。
+        _ => {
+            return invalid(
+                code::INPUT_MALFORMED,
+                format!(
+                    "unsupported command {command_name:?}; supported: find, aggregate, \
+                         count, distinct, update, delete, mapReduce"
+                ),
+            )
+        }
     };
     Ok(MongoInput {
         product,
@@ -944,11 +958,7 @@ pub fn analyze(input: &MongoInput) -> ModelEnvelope {
         ),
         MongoRequest::Command(cmd) => {
             let findings = run_rules(cmd);
-            let verdict = if findings.is_empty() {
-                crate::report::Verdict::Pass
-            } else {
-                crate::report::Verdict::Blocked
-            };
+            let verdict = crate::envelope::verdict_for(false, !findings.is_empty());
             (verdict, payload_for(cmd, findings))
         }
     };
@@ -1079,7 +1089,7 @@ fn run_rules(cmd: &MongoCommand) -> Vec<MongoFinding> {
                     "$limit" | "$count" => true,
                     "$sample" => value
                         .get("size")
-                        .and_then(as_int)
+                        .and_then(as_extended_int)
                         .is_some_and(|size| size > 0),
                     _ => false,
                 }
@@ -1201,7 +1211,7 @@ fn run_rules(cmd: &MongoCommand) -> Vec<MongoFinding> {
                 d.get("q")
                     .map(|q| q.as_object().map(|o| o.is_empty()).unwrap_or(false))
                     .unwrap_or(true)
-                    && d.get("limit").and_then(as_int) == Some(0)
+                    && d.get("limit").and_then(as_extended_int) == Some(0)
             }) {
                 findings.push(MongoFinding {
                     code: MongoCode::WriteAllDocs,
@@ -1321,12 +1331,14 @@ fn js_key_in_command(cmd: &MongoCommand) -> Option<&'static str> {
 fn is_unbounded_limit(limit: Option<&Value>) -> bool {
     match limit {
         None => true,
-        Some(v) => as_int(v) == Some(0),
+        Some(v) => as_extended_int(v) == Some(0),
     }
 }
 
-/// 数值提取：整数（含 relaxed 裸数与 canonical $numberLong 字符串）。
-fn as_int(value: &Value) -> Option<i64> {
+/// 数值提取：整数（含 relaxed 裸数与 canonical $numberInt/$numberLong 扩展
+/// JSON 字符串）。与 es/milvus 各自的纯数字 `as_int` 语义不同（那里没有
+/// 扩展 JSON 形态），名字点明差异，避免三处同名不同义。
+fn as_extended_int(value: &Value) -> Option<i64> {
     match value {
         Value::Number(n) => n
             .as_i64()

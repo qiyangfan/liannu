@@ -313,18 +313,17 @@ pub fn parse_input(
             request: EsRequest::Invalid { code, message },
         })
     };
-    if let Some(message) = crate::envelope::size_overflow(raw, options.max_input_bytes) {
-        return invalid(code::INPUT_TOO_LARGE, message);
-    }
-    let body: Value = match crate::envelope::parse_json_value(raw) {
-        Ok(v) => v,
-        Err(e) => {
-            return invalid(
-                code::INPUT_MALFORMED,
-                format!("invalid search body json: {e}"),
-            )
-        }
-    };
+    let body: Value =
+        match crate::envelope::gate_input(raw, options.max_input_bytes, "invalid search body json")
+        {
+            Ok(v) => v,
+            Err(crate::envelope::InputGateError::TooLarge(message)) => {
+                return invalid(code::INPUT_TOO_LARGE, message)
+            }
+            Err(crate::envelope::InputGateError::Malformed(message)) => {
+                return invalid(code::INPUT_MALFORMED, message)
+            }
+        };
     let Some(obj) = body.as_object() else {
         return invalid(
             code::INPUT_MALFORMED,
@@ -716,11 +715,7 @@ pub fn analyze(input: &EsInput) -> ModelEnvelope {
         }
         EsRequest::Body(body) => {
             let findings = run_rules(body);
-            let verdict = if findings.is_empty() {
-                crate::report::Verdict::Pass
-            } else {
-                crate::report::Verdict::Blocked
-            };
+            let verdict = crate::envelope::verdict_for(false, !findings.is_empty());
             (
                 verdict,
                 EsPayload {

@@ -68,7 +68,7 @@ pub use authorization::{
     MAX_PREDICATE_DEPTH, MAX_PREDICATE_NODES,
 };
 pub use dialect::{dialects_json, Dialect, Evidence, Tier};
-pub use engine::{Engine, EngineOptions};
+pub use engine::{engine_table, Engine, EngineOptions};
 pub use envelope::{
     build as build_envelope, duplicate_json_key, parse_envelope, EnvelopeBuild, EnvelopeError,
     EvidenceCategory, ModelEnvelope, ModelKind, SamplingCompleteness, TimeWindow, TimeWindowUnit,

@@ -1,7 +1,5 @@
 //! 引擎门面：构造与 check / guard 两个方法，把各层串成管线（code-design 3.1 / 3.4）。
 
-use sqlparser::ast::{SetExpr, Statement};
-
 use crate::catalog::Catalog;
 use crate::columns;
 use crate::dialect::{Dialect, Evidence, Tier};
@@ -12,7 +10,7 @@ use crate::parse::gate::{parse_gate, Limits, Parsed};
 use crate::parse::render;
 use crate::policy::Policy;
 use crate::report::{
-    Code, Finding, Guarded, Params, Report, RowFilter, Span, StatementInfo, TableRef,
+    Code, Finding, Guarded, Located, Params, Report, RowFilter, StatementInfo, TableRef,
 };
 use crate::rules;
 use crate::scope::{self, Qualifier, ScopeReason};
@@ -53,6 +51,20 @@ pub struct Engine {
 struct ResolutionStage {
     section: Option<crate::resolve::ResolvedSection>,
     catalog_digest: Option<String>,
+}
+
+/// 全方言引擎登记表（`方言名 → 引擎`，默认选项）：HTTP 边车与 MCP 面此前
+/// 各自内联同一循环构造（评审 ⑤ 去重）；方言是类型枚举，构造不会失败。
+pub fn engine_table() -> std::collections::BTreeMap<String, Engine> {
+    Dialect::all()
+        .iter()
+        .map(|dialect| {
+            (
+                dialect.name().to_string(),
+                Engine::new(*dialect, EngineOptions::default()).expect("typed dialect"),
+            )
+        })
+        .collect()
 }
 
 impl Engine {
@@ -217,6 +229,60 @@ impl Engine {
         }
     }
 
+    /// 列级阶段（006）：目录缺位拒绝 + 动作匹配产出改写目标 + CTE 主表星号
+    /// 展开。放行通道（release / guard）共用的前置段；返回 Blocked 表示已
+    /// 按列级口径拒绝（目录缺位、动作不匹配或既有发现非空），Err 面装箱
+    /// （Guarded 是大枚举），调用方解箱透传。`has_column_rules()==false` 时不触碰列级面，原样返回 None。
+    fn column_stage(
+        &self,
+        sql: &str,
+        parsed: &Parsed,
+        policy: &Policy,
+        findings: &mut Vec<Finding>,
+        catalog: Option<&Catalog>,
+    ) -> Result<Option<crate::columns::ColumnTargets>, Box<Guarded>> {
+        if !policy.has_column_rules() {
+            if findings.is_empty() {
+                return Ok(None);
+            }
+            let report =
+                self.build_report_with_extras(sql, parsed, std::mem::take(findings), catalog);
+            return Err(Box::new(Guarded::Blocked(Box::new(report))));
+        }
+        let Some(catalog) = catalog else {
+            findings.push(columns::catalog_required_finding("NO_CATALOG"));
+            let report = self.build_report_with_extras(sql, parsed, std::mem::take(findings), None);
+            return Err(Box::new(Guarded::Blocked(Box::new(report))));
+        };
+        let (targets, star) = match self.column_targets_for(parsed, policy, catalog) {
+            Err(mut column_findings) => {
+                findings.append(&mut column_findings);
+                let report = self.build_report_with_extras(
+                    sql,
+                    parsed,
+                    std::mem::take(findings),
+                    Some(catalog),
+                );
+                return Err(Box::new(Guarded::Blocked(Box::new(report))));
+            }
+            Ok(pair) => pair,
+        };
+        let mut column_targets = targets;
+        if let (Some(targets), columns::StarRef::Cte(name)) = (&mut column_targets, &star) {
+            // CTE 主表的星号：展开为定义体投影（内层脱敏替换按 span 独立生效）
+            targets.star_items = parsed
+                .statements
+                .first()
+                .and_then(|(s, _)| parse::columns::cte_projection_text(s, name));
+        }
+        if !findings.is_empty() {
+            let report =
+                self.build_report_with_extras(sql, parsed, std::mem::take(findings), Some(catalog));
+            return Err(Box::new(Guarded::Blocked(Box::new(report))));
+        }
+        Ok(column_targets)
+    }
+
     /// 列级放行（006）：无行级过滤的放行通道——列级权限 + 脱敏改写 + 产物自检；
     /// 不做谓词注入（没有过滤条件就没有注入位），CTE 等主表形态可用。
     /// 策略含列级规则而未给目录时按 CATALOG_REQUIRED 拒绝（fail-closed）。
@@ -233,36 +299,11 @@ impl Engine {
             return Ok(Guarded::Blocked(Box::new(report)));
         }
         findings.extend(self.limit_findings(&parsed, policy));
-        let mut column_targets: Option<crate::columns::ColumnTargets> = None;
-        if policy.has_column_rules() {
-            let Some(catalog) = catalog else {
-                findings.push(columns::catalog_required_finding("NO_CATALOG"));
-                let report = self.build_report_with_extras(sql, &parsed, findings, None);
-                return Ok(Guarded::Blocked(Box::new(report)));
+        let mut column_targets =
+            match self.column_stage(sql, &parsed, policy, &mut findings, catalog) {
+                Err(blocked) => return Ok(*blocked),
+                Ok(targets) => targets,
             };
-            let (targets, star) = match self.column_targets_for(&parsed, policy, catalog) {
-                Err(mut column_findings) => {
-                    findings.append(&mut column_findings);
-                    let report =
-                        self.build_report_with_extras(sql, &parsed, findings, Some(catalog));
-                    return Ok(Guarded::Blocked(Box::new(report)));
-                }
-                Ok(pair) => pair,
-            };
-            column_targets = targets;
-            if let Some(targets) = &mut column_targets {
-                if let columns::StarRef::Cte(name) = &star {
-                    targets.star_items = parsed
-                        .statements
-                        .first()
-                        .and_then(|(s, _)| parse::columns::cte_projection_text(s, name));
-                }
-            }
-        }
-        if !findings.is_empty() {
-            let report = self.build_report_with_extras(sql, &parsed, findings, catalog);
-            return Ok(Guarded::Blocked(Box::new(report)));
-        }
         // 列改写（无谓词注入）：不可改写形态 fail-closed 拒绝。
         let (stmt, _) = parsed
             .statements
@@ -273,27 +314,14 @@ impl Engine {
         {
             targets.star_items = parse::columns::cte_projection_text(stmt, &name);
         }
-        let product_sql = match &column_targets {
-            Some(targets) => {
-                let masks: Vec<crate::parse::columns::MaskSpec> = targets
-                    .masks
-                    .iter()
-                    .map(|(span, expr_sql, alias)| crate::parse::columns::MaskSpec {
-                        span: *span,
-                        expr_sql: expr_sql.clone(),
-                        alias: alias.clone(),
-                    })
-                    .collect();
-                let star =
-                    targets
-                        .star_items
-                        .as_ref()
-                        .map(|items| crate::parse::columns::StarSpec {
-                            items_sql: items.clone(),
-                        });
-                crate::parse::columns::rewrite(stmt, &masks, star.as_ref(), self.dialect)
-                    .map(|s| s.to_string())
-            }
+        // 主表 CTE 形态的星号已在 column_stage 展开定义体投影；此处兜底覆盖
+        // release 直调时主表为 CTE 的形态（与 guard 通道同一口径）。
+        // 无列级目标时保持原 SQL 文本（不走渲染，避免渲染归一差异）。
+        let product_sql = match column_targets.as_ref() {
+            Some(targets) => self
+                .apply_column_rewrite(stmt, Some(targets))
+                .ok()
+                .map(|s| s.to_string()),
             None => Some(sql.to_string()),
         };
         let Some(product_sql) = product_sql else {
@@ -426,35 +454,10 @@ impl Engine {
         }
         // ④ 列级权限（006）：只在放行通道执行——判定入口不受影响（column-permissions
         //    规格「列级权限不影响判定入口」）。
-        let mut column_targets: Option<crate::columns::ColumnTargets> = None;
-        if policy.has_column_rules() {
-            let Some(catalog) = catalog else {
-                findings.push(columns::catalog_required_finding("NO_CATALOG"));
-                let report = self.build_report_with_extras(sql, &parsed, findings, None);
-                return Ok(Guarded::Blocked(Box::new(report)));
-            };
-            let (targets, star) = match self.column_targets_for(&parsed, policy, catalog) {
-                Err(mut column_findings) => {
-                    findings.append(&mut column_findings);
-                    let report =
-                        self.build_report_with_extras(sql, &parsed, findings, Some(catalog));
-                    return Ok(Guarded::Blocked(Box::new(report)));
-                }
-                Ok(pair) => pair,
-            };
-            column_targets = targets;
-            if let (Some(targets), columns::StarRef::Cte(name)) = (&mut column_targets, &star) {
-                // CTE 主表的星号：展开为定义体投影（内层脱敏替换按 span 独立生效）
-                targets.star_items = parsed
-                    .statements
-                    .first()
-                    .and_then(|(s, _)| parse::columns::cte_projection_text(s, name));
-            }
-        }
-        if !findings.is_empty() {
-            let report = self.build_report_with_extras(sql, &parsed, findings, catalog);
-            return Ok(Guarded::Blocked(Box::new(report)));
-        }
+        let column_targets = match self.column_stage(sql, &parsed, policy, &mut findings, catalog) {
+            Err(blocked) => return Ok(*blocked),
+            Ok(targets) => targets,
+        };
         // ⑤ 注入计划 → 列改写 → 渲染 → 产物自检（code-design 3.4）。
         if policy.has_row_rules() {
             self.inject_per_table(
@@ -927,83 +930,9 @@ impl Engine {
         findings
     }
 
-    /// 血缘阶段借用解析门里的语句，只保留公开输出所需的列数据。
+    /// 血缘阶段转调 lineage 模块（AST 遍历与输出列构造都在那里）。
     fn lineage_stage(&self, parsed: &Parsed, report: &Report) -> crate::lineage::LineageOutput {
-        let root_select = parsed.statements.first().and_then(|(stmt, _)| {
-            let Statement::Query(query) = stmt else {
-                return None;
-            };
-            let SetExpr::Select(select) = effective_body(&query.body) else {
-                return None;
-            };
-            Some(select)
-        });
-        let mut outputs = root_select
-            .map(|select| {
-                let mut outputs: Vec<crate::resolve::OutputColumn> = Vec::new();
-                for item in &select.projection {
-                    match item {
-                        sqlparser::ast::SelectItem::UnnamedExpr(expr) => {
-                            let (name, source) = expr_name(expr);
-                            let quoted = match expr {
-                                sqlparser::ast::Expr::Identifier(id) => id.quote_style.is_some(),
-                                sqlparser::ast::Expr::CompoundIdentifier(parts) => parts
-                                    .last()
-                                    .map(|ident| ident.quote_style.is_some())
-                                    .unwrap_or(false),
-                                _ => false,
-                            };
-                            outputs.push(crate::resolve::OutputColumn {
-                                name,
-                                quoted,
-                                source_table: source.0,
-                                source_column: source.1,
-                                is_passthrough: source.2,
-                            });
-                        }
-                        sqlparser::ast::SelectItem::ExprWithAlias { expr, alias } => {
-                            let (_, source) = expr_name(expr);
-                            outputs.push(crate::resolve::OutputColumn {
-                                name: alias.value.clone(),
-                                quoted: alias.quote_style.is_some(),
-                                source_table: source.0,
-                                source_column: source.1,
-                                is_passthrough: source.2,
-                            });
-                        }
-                        _ => outputs.push(crate::resolve::OutputColumn {
-                            name: "*".to_string(),
-                            quoted: false,
-                            source_table: None,
-                            source_column: None,
-                            is_passthrough: false,
-                        }),
-                    }
-                }
-                outputs
-            })
-            .unwrap_or_default();
-
-        if let Some(section) = &report.resolved {
-            for output in &mut outputs {
-                if output.source_table.is_none() {
-                    if let Some(column) = &output.source_column {
-                        for resolved in &section.columns {
-                            if resolved.column.as_deref() == Some(column.as_str())
-                                && resolved.status == crate::resolve::ResolveStatus::Resolved
-                            {
-                                output.source_table = resolved.table.clone();
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        let empty = crate::resolve::ResolvedSection::default();
-        let section = report.resolved.as_ref().unwrap_or(&empty);
-        crate::lineage::lineage(section, &outputs)
+        crate::lineage::lineage_stage(parsed, report)
     }
 
     /// 画像阶段复用解析门构建的 AST 与结构模型。
@@ -1056,35 +985,22 @@ impl Engine {
         semantic: &mut [crate::semantic::SemanticFinding],
         advisory: &mut crate::advisory::AdvisoryReport,
     ) {
-        for item in &mut advisory.advisories {
-            if let Some(span) = &mut item.location {
-                if !char_map.apply(span) {
-                    item.location = None;
+        // 三种问题项形状（advisory / semantic / resolve）契约独立，但「回填失败置
+        // None」的共性只有一处实现：统一经 Located 取出 location 后回填。
+        fn backfill<T: Located>(items: &mut [T], char_map: &CharMap) {
+            for item in items.iter_mut() {
+                if let Some(span) = item.location_mut() {
+                    if !char_map.apply(span) {
+                        *item.location_mut() = None;
+                    }
                 }
             }
         }
-        for finding in semantic {
-            if let Some(span) = &mut finding.location {
-                if !char_map.apply(span) {
-                    finding.location = None;
-                }
-            }
-        }
+        backfill(advisory.advisories.as_mut_slice(), char_map);
+        backfill(semantic, char_map);
         if let Some(section) = report.resolved.as_mut() {
-            for column in &mut section.columns {
-                if let Some(span) = &mut column.location {
-                    if !char_map.apply(span) {
-                        column.location = None;
-                    }
-                }
-            }
-            for table in &mut section.tables {
-                if let Some(span) = &mut table.location {
-                    if !char_map.apply(span) {
-                        table.location = None;
-                    }
-                }
-            }
+            backfill(section.columns.as_mut_slice(), char_map);
+            backfill(section.tables.as_mut_slice(), char_map);
         }
     }
 
@@ -1351,32 +1267,6 @@ fn stmt_literals(stmt: &sqlparser::ast::Statement) -> Vec<Literal> {
     visitor.current
 }
 
-fn expr_name(expr: &sqlparser::ast::Expr) -> (String, (Option<String>, Option<String>, bool)) {
-    match expr {
-        sqlparser::ast::Expr::Identifier(id) => {
-            (id.value.clone(), (None, Some(id.value.clone()), true))
-        }
-        sqlparser::ast::Expr::CompoundIdentifier(parts) => {
-            let last = parts.last().expect("non-empty").value.clone();
-            let table = if parts.len() >= 2 {
-                Some(parts[parts.len() - 2].value.clone())
-            } else {
-                None
-            };
-            let last_ref = last.clone();
-            (last_ref, (table, Some(last), true))
-        }
-        other => (other.to_string(), (None, None, false)),
-    }
-}
-
-fn effective_body(body: &SetExpr) -> &SetExpr {
-    match body {
-        SetExpr::Query(inner) => effective_body(&inner.body),
-        other => other,
-    }
-}
-
 /// 站点内多条件 AND 合并（各自加括号，不化简）；单条件原样。
 fn fold_and_nested(conditions: &mut Vec<sqlparser::ast::Expr>) -> sqlparser::ast::Expr {
     let mut acc = conditions.remove(0);
@@ -1522,10 +1412,6 @@ fn map_positions(findings: &mut [Finding], sql: &str) {
         }
     }
 }
-
-// Statement 与 Span 只在测试里直接用到时才需要导入；这里保留 Params 的引用供后续扩展。
-#[allow(unused)]
-fn _assert_types(_: Params, _: Span, _: &Statement) {}
 
 // ═════════════════════════════════════════════════════════════════════════════
 

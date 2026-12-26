@@ -31,7 +31,37 @@ pub(crate) struct PerfContext<'a> {
 
 /// 单条规则入口（由 run_advisories 按注册表逐条调；启停与目录缺位已在入口筛过）。
 /// 依赖目录的规则在入口已保证 `catalog` 为 Some。
-pub(crate) fn run_rule(
+pub(crate) fn run_perf(
+    meta: &RuleMetadata,
+    ctx: &super::RuleRunCtx<'_>,
+    out: &mut Vec<Advisory>,
+    skipped: &mut Vec<SkippedRule>,
+) {
+    let inner = PerfContext {
+        dialect: ctx.dialect,
+        statements: ctx.statements,
+        catalog: ctx.catalog,
+        // 表类口径与语义校验同源（023 D2）：方言事实 + 目录策略取更严格者
+        table_mode: ctx
+            .dialect
+            .pack()
+            .identifier_matching
+            .with_policy_stricter(ctx.catalog.map(|c| c.case_sensitive).unwrap_or(false))
+            .table_mode(),
+        // 列类口径与目录 canonical 名比较同源（023 D1）
+        column_mode: ctx
+            .dialect
+            .pack()
+            .identifier_matching
+            .with_policy_stricter(ctx.catalog.map(|c| c.case_sensitive).unwrap_or(false))
+            .column_mode(),
+        options: ctx.options,
+        profile: ctx.profile,
+    };
+    run_rule(meta, &inner, out, skipped)
+}
+
+fn run_rule(
     meta: &RuleMetadata,
     ctx: &PerfContext,
     out: &mut Vec<Advisory>,
@@ -95,18 +125,7 @@ fn push(
     params: crate::report::Params,
     suggestion: Option<String>,
 ) {
-    let location = span.map(|(l1, c1, l2, c2)| crate::report::Span {
-        start: crate::report::Position {
-            line: l1 as usize,
-            column: c1 as usize,
-            offset: 0,
-        },
-        end: crate::report::Position {
-            line: l2 as usize,
-            column: c2 as usize,
-            offset: 0,
-        },
-    });
+    let location = span.map(crate::report::Span::from_tuple);
     out.push(Advisory {
         rule,
         level,
@@ -675,8 +694,8 @@ fn rule_011(ctx: &PerfContext, level: AdvisoryLevel, out: &mut Vec<Advisory>) {
 }
 
 fn rule_012(ctx: &PerfContext, level: AdvisoryLevel, out: &mut Vec<Advisory>) {
-    // 仅在支持 DML LIMIT 的方言判定（MySQL；解析器在其他方言上不会建成此形态）
-    if ctx.dialect != Dialect::Mysql {
+    // 仅在支持 DML LIMIT 的方言判定（能力位；其他方言解析器不会建成此形态）
+    if !ctx.dialect.pack().dml_limit_supported {
         return;
     }
     for (i, stmt) in ctx.statements.iter().enumerate() {

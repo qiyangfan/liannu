@@ -6,6 +6,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use sqlparser::ast::{Expr, SetExpr, Statement};
+
+use crate::parse::gate::Parsed;
+use crate::parse::render;
+use crate::report::Report;
 use crate::resolve::{OutputColumn, ResolvedSection};
 
 /// 源列边的关系。
@@ -266,6 +271,104 @@ pub fn diff(before: &LineageOutput, after: &LineageOutput) -> LineageDiff {
 // 变异补漏（夜批 2026-12-20）：diff 的 unchanged 臂与表增删字段此前零覆盖
 // （既有测试只断 amount/added）。直接构造 LineageOutput/LineageEdge（pub 字段；
 // diff 为纯函数无 IO）。
+/// 血缘阶段：从解析门语句取根 Select 的投影，构造输出列清单，再沿归属表
+/// 推断列级血缘。engine 只调这一行；AST 遍历细节收敛在本模块。
+pub(crate) fn lineage_stage(parsed: &Parsed, report: &Report) -> LineageOutput {
+    let root_select = parsed.statements.first().and_then(|(stmt, _)| {
+        let Statement::Query(query) = stmt else {
+            return None;
+        };
+        let SetExpr::Select(select) = render::effective_body(&query.body) else {
+            return None;
+        };
+        Some(select)
+    });
+    let mut outputs = root_select
+        .map(|select| {
+            let mut outputs: Vec<OutputColumn> = Vec::new();
+            for item in &select.projection {
+                match item {
+                    sqlparser::ast::SelectItem::UnnamedExpr(expr) => {
+                        let (name, source) = expr_name(expr);
+                        let quoted = match expr {
+                            Expr::Identifier(id) => id.quote_style.is_some(),
+                            Expr::CompoundIdentifier(parts) => parts
+                                .last()
+                                .map(|ident| ident.quote_style.is_some())
+                                .unwrap_or(false),
+                            _ => false,
+                        };
+                        outputs.push(OutputColumn {
+                            name,
+                            quoted,
+                            source_table: source.0,
+                            source_column: source.1,
+                            is_passthrough: source.2,
+                        });
+                    }
+                    sqlparser::ast::SelectItem::ExprWithAlias { expr, alias } => {
+                        let (_, source) = expr_name(expr);
+                        outputs.push(OutputColumn {
+                            name: alias.value.clone(),
+                            quoted: alias.quote_style.is_some(),
+                            source_table: source.0,
+                            source_column: source.1,
+                            is_passthrough: source.2,
+                        });
+                    }
+                    _ => outputs.push(OutputColumn {
+                        name: "*".to_string(),
+                        quoted: false,
+                        source_table: None,
+                        source_column: None,
+                        is_passthrough: false,
+                    }),
+                }
+            }
+            outputs
+        })
+        .unwrap_or_default();
+
+    if let Some(section) = &report.resolved {
+        for output in &mut outputs {
+            if output.source_table.is_none() {
+                if let Some(column) = &output.source_column {
+                    for resolved in &section.columns {
+                        if resolved.column.as_deref() == Some(column.as_str())
+                            && resolved.status == crate::resolve::ResolveStatus::Resolved
+                        {
+                            output.source_table = resolved.table.clone();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let empty = ResolvedSection::default();
+    let section = report.resolved.as_ref().unwrap_or(&empty);
+    lineage(section, &outputs)
+}
+
+/// 输出列的显示名与来源（表, 列, 是否直通）；表达式列名用渲染文本。
+fn expr_name(expr: &Expr) -> (String, (Option<String>, Option<String>, bool)) {
+    match expr {
+        Expr::Identifier(id) => (id.value.clone(), (None, Some(id.value.clone()), true)),
+        Expr::CompoundIdentifier(parts) => {
+            let last = parts.last().expect("non-empty").value.clone();
+            let table = if parts.len() >= 2 {
+                Some(parts[parts.len() - 2].value.clone())
+            } else {
+                None
+            };
+            let last_ref = last.clone();
+            (last_ref, (table, Some(last), true))
+        }
+        other => (other.to_string(), (None, None, false)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

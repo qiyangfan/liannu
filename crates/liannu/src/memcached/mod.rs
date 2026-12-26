@@ -155,19 +155,16 @@ pub fn parse_input(
             request: MemcachedRequest::Invalid { code, message },
         })
     };
-    if let Some(message) = crate::envelope::size_overflow(raw, options.max_input_bytes) {
-        return invalid(code::INPUT_TOO_LARGE, message);
-    }
-
-    let value = match crate::envelope::parse_json_value(raw) {
-        Ok(value) => value,
-        Err(error) => {
-            return invalid(
-                code::INPUT_MALFORMED,
-                format!("invalid command json: {error}"),
-            )
-        }
-    };
+    let value =
+        match crate::envelope::gate_input(raw, options.max_input_bytes, "invalid command json") {
+            Ok(value) => value,
+            Err(crate::envelope::InputGateError::TooLarge(message)) => {
+                return invalid(code::INPUT_TOO_LARGE, message)
+            }
+            Err(crate::envelope::InputGateError::Malformed(message)) => {
+                return invalid(code::INPUT_MALFORMED, message)
+            }
+        };
     let Some(items) = value.as_array() else {
         return invalid(
             code::INPUT_MALFORMED,
@@ -474,20 +471,17 @@ pub fn analyze(input: &MemcachedInput) -> ModelEnvelope {
         }
     };
 
-    let verdict = if findings.is_empty() {
-        crate::report::Verdict::Pass
-    } else if findings.iter().any(|finding| {
-        matches!(
-            finding.code,
-            MemcachedCode::InputMalformed
-                | MemcachedCode::InputTooLarge
-                | MemcachedCode::ArityMismatch
-        )
-    }) {
-        crate::report::Verdict::Error
-    } else {
-        crate::report::Verdict::Blocked
-    };
+    let verdict = crate::envelope::verdict_for(
+        findings.iter().any(|finding| {
+            matches!(
+                finding.code,
+                MemcachedCode::InputMalformed
+                    | MemcachedCode::InputTooLarge
+                    | MemcachedCode::ArityMismatch
+            )
+        }),
+        !findings.is_empty(),
+    );
     let payload = serde_json::to_value(MemcachedPayload {
         contract_version: CONTRACT_VERSION,
         command,

@@ -24,7 +24,9 @@ pub(crate) fn main_table_alias(stmt: &Statement) -> Option<PIdent> {
     alias.as_ref().map(|a| a.name.clone())
 }
 
-fn effective_body(body: &SetExpr) -> &SetExpr {
+/// 剥掉集合运算嵌套（`Query` 套娃）后的最外层查询体；全仓唯一的
+/// 「取根 Select」入口，adapt / engine / render 共用。
+pub(crate) fn effective_body(body: &SetExpr) -> &SetExpr {
     match body {
         SetExpr::Query(inner) => effective_body(&inner.body),
         other => other,

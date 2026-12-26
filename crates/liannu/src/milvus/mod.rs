@@ -542,11 +542,7 @@ pub fn analyze(input: &MilvusInput) -> ModelEnvelope {
         }
         MilvusRequest::Body { endpoint, body } => {
             let findings = run_rules(*endpoint, body);
-            let verdict = if findings.is_empty() {
-                crate::report::Verdict::Pass
-            } else {
-                crate::report::Verdict::Blocked
-            };
+            let verdict = crate::envelope::verdict_for(false, !findings.is_empty());
             (
                 verdict,
                 MilvusPayload {

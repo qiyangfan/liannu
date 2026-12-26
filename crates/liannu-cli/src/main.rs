@@ -6,19 +6,7 @@
 use std::io::{IsTerminal, Read};
 
 use clap::Parser;
-use liannu_cli::{run, Cli, CliInput};
-
-fn read_bounded<R: Read>(reader: R, max_input_bytes: usize) -> std::io::Result<String> {
-    let mut bytes = Vec::new();
-    reader
-        .take(max_input_bytes.saturating_add(1) as u64)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > max_input_bytes {
-        return Ok(String::from_utf8_lossy(&bytes).into_owned());
-    }
-    String::from_utf8(bytes)
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
-}
+use liannu_cli::{read_bounded_bytes, run, Cli, CliInput};
 
 fn main() {
     let cli = match Cli::try_parse() {
@@ -32,7 +20,7 @@ fn main() {
     if needs_stdin {
         let mut source = std::io::stdin();
         let read_result = if let Some(limit) = input_limit {
-            read_bounded(&mut source, limit).map(|text| stdin = text)
+            read_bounded_bytes(&mut source, limit).map(|text| stdin = text)
         } else {
             source.read_to_string(&mut stdin).map(|_| ())
         };
@@ -52,22 +40,8 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::read_bounded;
     use clap::Parser;
     use liannu_cli::Cli;
-    use std::io::Cursor;
-
-    #[test]
-    fn bounded_reader_stops_after_limit_plus_one_bytes() {
-        assert_eq!(read_bounded(Cursor::new(b"abc"), 3).unwrap(), "abc");
-        assert_eq!(read_bounded(Cursor::new(b"abcdef"), 3).unwrap(), "abcd");
-        assert!(
-            read_bounded(Cursor::new([b'a', 0xc3, 0xa9]), 1)
-                .unwrap()
-                .len()
-                > 1
-        );
-    }
 
     #[test]
     fn stdin_uses_declared_or_default_limits() {

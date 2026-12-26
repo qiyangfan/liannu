@@ -56,4 +56,6 @@ pub static PACK: DialectPack = DialectPack {
     sequence_pseudo_columns: &["nextval", "currval", "setval"],
     remote_marker: true,
     lock_hints: false,
+    client_delimiter_directive: false,
+    dml_limit_supported: false,
 };

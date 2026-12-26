@@ -39,6 +39,20 @@ fn band(complexity: &str) -> &'static str {
 }
 
 fn main() {
+    // 破坏性命令名单（登记字段 `destructive` 的数据源）。官方元数据没有
+    // DESTRUCTIVE flag，ACL 类别也无法机械推导（FLUSHALL/FLUSHDB 含 @dangerous，
+    // 但 CLUSTER RESET 的 acl 为空、SCRIPT FLUSH/FUNCTION FLUSH 只含 @scripting），
+    // 名单即数据单点；增删条目在此维护，重新生成即可传导到规则层。
+    const DESTRUCTIVE: &[&str] = &[
+        "CLUSTER RESET",
+        "FLUSHALL",
+        "FLUSHDB",
+        "FUNCTION FLUSH",
+        "SCRIPT FLUSH",
+        "SFLUSH",
+        "SWAPDB",
+        "TRIMSLOTS",
+    ];
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../corpus/redis/metadata/commands-8.12.json");
     let raw = std::fs::read_to_string(&path).expect("commands-8.12.json snapshot");
@@ -65,7 +79,7 @@ fn main() {
     out.push_str("/// 官方命令元数据登记条目。\n");
     out.push_str("#[derive(Debug, Clone, Copy)]\npub(crate) struct CommandEntry {\n");
     out.push_str("    pub name: &'static str,\n    pub arity: i32,\n    /// 官方 command_flags（UPPERCASE）。\n    pub flags: &'static [&'static str],\n");
-    out.push_str("    /// 官方 ACL 类别（@ 前缀，空格分隔）。\n    pub acl: &'static str,\n    /// 官方 group。\n    pub group: &'static str,\n    /// 官方 since。\n    pub since: &'static str,\n    /// 复杂度带（机械推导：Fast / Scaled / Other）。\n    pub band: Band,\n    /// 登记字段依据版本化官方 Redis 命令元数据（复杂度带按 complexity 推导）。\n    pub evidence_grade: super::RedisEvidenceGrade,\n    /// 对应 Redis 8.12 官方命令 JSON 源文件。\n    pub official_source: &'static str,\n}\n\n");
+    out.push_str("    /// 官方 ACL 类别（@ 前缀，空格分隔）。\n    pub acl: &'static str,\n    /// 官方 group。\n    pub group: &'static str,\n    /// 官方 since。\n    pub since: &'static str,\n    /// 复杂度带（机械推导：Fast / Scaled / Other）。\n    pub band: Band,\n    /// 破坏性登记（自命名甄别口径：官方无 DESTRUCTIVE flag，名单见生成器）。\n    pub destructive: bool,\n    /// 登记字段依据版本化官方 Redis 命令元数据（复杂度带按 complexity 推导）。\n    pub evidence_grade: super::RedisEvidenceGrade,\n    /// 对应 Redis 8.12 官方命令 JSON 源文件。\n    pub official_source: &'static str,\n}\n\n");
     out.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub(crate) enum Band {\n    Fast,\n    Scaled,\n    Other,\n}\n\nimpl Band {\n    pub(crate) fn as_str(self) -> &'static str {\n        match self {\n            Band::Fast => \"fast\",\n            Band::Scaled => \"scaled\",\n            Band::Other => \"other\",\n        }\n    }\n}\n\n");
     out.push_str(&format!(
         "/// 官方命令元数据（Redis 8.12，{} 条可执行命令；{} 条源条目含 {} 个容器项，按名字典序）。\npub(crate) static COMMANDS: &[CommandEntry] = &[\n",
@@ -140,8 +154,9 @@ fn main() {
             "Scaled" => "Band::Scaled",
             _ => "Band::Other",
         };
+        let destructive = DESTRUCTIVE.binary_search(&name.as_str()).is_ok();
         out.push_str(&format!(
-            "  CommandEntry {{\n    name: {},\n    arity: {},\n    flags: {},\n    acl: {},\n    group: {},\n    since: {},\n    band: {},\n    evidence_grade: super::RedisEvidenceGrade::OfficialCommandMetadata,\n    official_source: {},\n  }},\n",
+            "  CommandEntry {{\n    name: {},\n    arity: {},\n    flags: {},\n    acl: {},\n    group: {},\n    since: {},\n    band: {},\n    destructive: {},\n    evidence_grade: super::RedisEvidenceGrade::OfficialCommandMetadata,\n    official_source: {},\n  }},\n",
             rust_str(name),
             arity,
             flags_block,
@@ -149,6 +164,7 @@ fn main() {
             rust_str(&group),
             rust_str(&since),
             band_token,
+            destructive,
             rust_str(&official_source)
         ));
     }

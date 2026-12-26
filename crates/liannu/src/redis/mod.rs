@@ -222,13 +222,16 @@ pub fn parse_input(
             request: RedisRequest::Invalid { code, message },
         })
     };
-    if let Some(message) = crate::envelope::size_overflow(raw, options.max_input_bytes) {
-        return invalid(code::INPUT_TOO_LARGE, message);
-    }
-    let value: serde_json::Value = match crate::envelope::parse_json_value(raw) {
-        Ok(v) => v,
-        Err(e) => return invalid(code::INPUT_MALFORMED, format!("invalid command json: {e}")),
-    };
+    let value: serde_json::Value =
+        match crate::envelope::gate_input(raw, options.max_input_bytes, "invalid command json") {
+            Ok(v) => v,
+            Err(crate::envelope::InputGateError::TooLarge(message)) => {
+                return invalid(code::INPUT_TOO_LARGE, message)
+            }
+            Err(crate::envelope::InputGateError::Malformed(message)) => {
+                return invalid(code::INPUT_MALFORMED, message)
+            }
+        };
     // 数组形态：首元素命令名（大小写不敏感，按登记归一），其余为字符串参数。
     let Some(items) = value.as_array() else {
         return invalid(
@@ -327,6 +330,7 @@ pub fn analyze(input: &RedisInput) -> ModelEnvelope {
                 _ => RedisCode::InputMalformed,
             };
             (
+                // Invalid 一律 ERROR（031 口径）：输入层拒绝不属于静态发现。
                 crate::report::Verdict::Error,
                 RedisPayload {
                     contract_version: CONTRACT_VERSION,
@@ -369,11 +373,7 @@ pub fn analyze(input: &RedisInput) -> ModelEnvelope {
         RedisRequest::Command { name, args } => {
             let entry = lookup(name).expect("registry entry exists for parsed command");
             let findings = run_rules(name, args, entry);
-            let verdict = if findings.is_empty() {
-                crate::report::Verdict::Pass
-            } else {
-                crate::report::Verdict::Blocked
-            };
+            let verdict = crate::envelope::verdict_for(false, !findings.is_empty());
             (
                 verdict,
                 RedisPayload {
@@ -497,19 +497,9 @@ fn run_rules(name: &str, args: &[String], entry: &CommandEntry) -> Vec<RedisFind
         });
     }
 
-    // 破坏性（自命名类别：官方无 DESTRUCTIVE flag；FLUSHALL/FLUSHDB 的 ACL 类别
-    // 含 @dangerous，键模式不可达语义随说明带上）。
-    if matches!(
-        name,
-        "FLUSHALL"
-            | "FLUSHDB"
-            | "SWAPDB"
-            | "CLUSTER RESET"
-            | "SCRIPT FLUSH"
-            | "FUNCTION FLUSH"
-            | "SFLUSH"
-            | "TRIMSLOTS"
-    ) {
+    // 破坏性（自命名甄别口径：官方无 DESTRUCTIVE flag、ACL 类别不可推导，
+    // 登记表 destructive 字段即数据单点，名单维护在 gen_redis_commands 生成器）。
+    if entry.destructive {
         let effect = match name {
             "SFLUSH" | "TRIMSLOTS" => "removes keys in the requested slot ranges",
             _ => "discards data at keyserver scale",

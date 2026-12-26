@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use liannu::advisory::AdvisoryOptions;
 use liannu::catalog::Catalog;
-use liannu::{Dialect, Engine, EngineOptions, Policy, PolicyDoc};
+use liannu::{Dialect, Engine, Policy, PolicyDoc};
 
 /// 请求体上限（http-sidecar 规格：默认 1 MiB，超出 413）。
 const MAX_BODY_BYTES: usize = 1024 * 1024;
@@ -115,15 +115,8 @@ struct Service {
 
 impl Service {
     fn new() -> Self {
-        let mut engines = std::collections::BTreeMap::new();
-        for dialect in Dialect::all() {
-            engines.insert(
-                dialect.name().to_string(),
-                Engine::new(*dialect, EngineOptions::default()).expect("engine"),
-            );
-        }
         Self {
-            engines,
+            engines: liannu::engine_table(),
             permits: std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENCY)),
         }
     }
@@ -560,7 +553,7 @@ async fn check(
     };
     match service.check(&request.dialect, &request.sql) {
         Ok(report) => json_body(StatusCode::OK, report),
-        Err((status, error)) => (status, Json(error)).into_response(),
+        Err((status, error)) => coded_error(status, error),
     }
 }
 
@@ -578,7 +571,7 @@ async fn analyze(
     };
     match service.analyze(&request.dialect, &request.sql, None) {
         Ok(result) => json_body(StatusCode::OK, result),
-        Err((status, error)) => (status, Json(error)).into_response(),
+        Err((status, error)) => coded_error(status, error),
     }
 }
 
@@ -596,7 +589,7 @@ async fn interpret(
     };
     match service.interpret(&request.dialect, &request.sql) {
         Ok(result) => json_body(StatusCode::OK, result),
-        Err((status, error)) => (status, Json(error)).into_response(),
+        Err((status, error)) => coded_error(status, error),
     }
 }
 
@@ -610,7 +603,7 @@ async fn explain(
     };
     match service.explain(&body) {
         Ok(result) => json_body(StatusCode::OK, result),
-        Err((status, error)) => (status, Json(error)).into_response(),
+        Err((status, error)) => coded_error(status, error),
     }
 }
 
@@ -624,7 +617,7 @@ async fn workload(
     };
     match service.workload(&body) {
         Ok(result) => json_body(StatusCode::OK, result),
-        Err((status, error)) => (status, Json(error)).into_response(),
+        Err((status, error)) => coded_error(status, error),
     }
 }
 
@@ -721,7 +714,7 @@ macro_rules! model_handler {
                 },
             ) {
                 Ok(result) => cli_json_body(StatusCode::OK, result),
-                Err((status, error)) => (status, Json(error)).into_response(),
+                Err((status, error)) => coded_error(status, error),
             }
         }
     };

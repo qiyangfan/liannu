@@ -146,12 +146,9 @@ fn stmt_kind(stmt: &Statement) -> StmtKind {
     }
 }
 
-/// 剥掉括号后的查询体。
+/// 最外层有效查询体（剥掉集合运算嵌套）；实现转调 parse::render 的单点。
 fn effective_body(body: &SetExpr) -> &SetExpr {
-    match body {
-        SetExpr::Query(inner) => effective_body(&inner.body),
-        other => other,
-    }
+    crate::parse::render::effective_body(body)
 }
 
 /// 最外层有效查询（剥掉括号后）FROM 的首项因子；集合运算与 VALUES 没有主表。

@@ -302,6 +302,46 @@ pub(crate) fn size_overflow(raw: &str, max_input_bytes: usize) -> Option<String>
     })
 }
 
+/// 输入闸门前两步的失败（大小超限 / JSON 解析失败，含重复键拒绝）。
+/// 模型专属的形状检查（对象 / 数组 / 字段白名单）不在此列，由各模型在
+/// [`gate_input`] 通过后自行执行。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum InputGateError {
+    /// 超过大小上限；文案即 [`size_overflow`] 的统一文案。
+    TooLarge(String),
+    /// JSON 解析失败；文案为「模型前缀: serde 错误」，与既有逐字节一致。
+    Malformed(String),
+}
+
+/// 模型入口共用的前两步闸门（大小 → JSON 解析），替代五份手工排布的
+/// 「size_overflow → parse_json_value」序列：闸门顺序与重复键拒绝口径
+/// 在此单点固化，调用方只负责把失败映射到自家稳定码。
+pub(crate) fn gate_input(
+    raw: &str,
+    max_input_bytes: usize,
+    malformed_prefix: &str,
+) -> Result<serde_json::Value, InputGateError> {
+    if let Some(message) = size_overflow(raw, max_input_bytes) {
+        return Err(InputGateError::TooLarge(message));
+    }
+    parse_json_value(raw)
+        .map_err(|error| InputGateError::Malformed(format!("{malformed_prefix}: {error}")))
+}
+
+/// 外壳结论的统一规则（031–043 五模型同口径）：输入层拒绝（内容非法）
+/// 一律 ERROR；有静态发现即 BLOCKED；干净即 PASS。此前 mongo/es/redis/
+/// milvus 各写一份 `is_empty ? Pass : Blocked`，memcached 另写一份按码
+/// 扫描的三态，口径漂移无门禁。
+pub(crate) fn verdict_for(has_error_level: bool, has_findings: bool) -> Verdict {
+    if has_error_level {
+        Verdict::Error
+    } else if has_findings {
+        Verdict::Blocked
+    } else {
+        Verdict::Pass
+    }
+}
+
 /// 扫描原始 JSON 文本中的对象级重复键（serde 会以 last-wins 静默覆盖）。
 /// 供外壳解析、模型输入与 Policy/Catalog/主体绑定等文本入口共用：凡调用方
 /// 提供的、驱动判定的 JSON 文档一律拒绝歧义键。
@@ -563,6 +603,77 @@ pub fn parse_envelope(raw: &str) -> Result<ModelEnvelope, EnvelopeError> {
         verdict: raw.verdict,
         payload: raw.payload,
     })
+}
+
+// ---------------------------------------------------------------------------
+// 统一分析门面（031–043 五模型同构入口的单点收敛）
+// ---------------------------------------------------------------------------
+
+/// 五模型统一分析入口：按 [`ModelKind`] 分派到各家 `parse_input` + `analyze`。
+///
+/// 此前 CLI、MCP、Python 门面各自把「解析 → 分析 → 规格化 JSON」抄成一份；
+/// 新增模型或多一层校验时要同步改多处。收敛后入口层只剩参数装配。
+/// 参数按模型取用：`targets` 仅 Elasticsearch 消费，`endpoint` 仅 Milvus 消费，
+/// `max_input_bytes` 覆盖各家默认上限（不需要覆盖时传对应 `DEFAULT_MAX_INPUT_BYTES`），
+/// 无关参数被忽略。
+pub fn analyze_model(
+    model: ModelKind,
+    raw: &str,
+    declaration: (&str, &str),
+    targets: &[String],
+    endpoint: &str,
+    max_input_bytes: usize,
+) -> Result<ModelEnvelope, EnvelopeError> {
+    let (product, declared_version) = (declaration.0.to_string(), declaration.1.to_string());
+    match model {
+        ModelKind::Mongodb => crate::mongo::parse_input(
+            raw,
+            crate::mongo::MongoDeclaration {
+                product,
+                declared_version,
+            },
+            &crate::mongo::MongoOptions { max_input_bytes },
+        )
+        .map(|input| crate::mongo::analyze(&input)),
+        ModelKind::Elasticsearch => crate::es::parse_input(
+            raw,
+            crate::es::EsDeclaration {
+                product,
+                declared_version,
+            },
+            targets.to_vec(),
+            &crate::es::EsOptions { max_input_bytes },
+        )
+        .map(|input| crate::es::analyze(&input)),
+        ModelKind::Redis => crate::redis::parse_input(
+            raw,
+            crate::redis::RedisDeclaration {
+                product,
+                declared_version,
+            },
+            &crate::redis::RedisOptions { max_input_bytes },
+        )
+        .map(|input| crate::redis::analyze(&input)),
+        ModelKind::Milvus => crate::milvus::parse_input(
+            endpoint,
+            raw,
+            crate::milvus::MilvusDeclaration {
+                product,
+                declared_version,
+            },
+            &crate::milvus::MilvusOptions { max_input_bytes },
+        )
+        .map(|input| crate::milvus::analyze(&input)),
+        ModelKind::Memcached => crate::memcached::parse_input(
+            raw,
+            crate::memcached::MemcachedDeclaration {
+                product,
+                declared_version,
+            },
+            &crate::memcached::MemcachedOptions { max_input_bytes },
+        )
+        .map(|input| crate::memcached::analyze(&input)),
+    }
 }
 
 #[cfg(test)]

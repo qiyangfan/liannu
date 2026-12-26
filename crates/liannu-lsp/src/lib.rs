@@ -23,13 +23,13 @@ use gen_lsp_types::{
     DocumentSymbol, DocumentSymbolResponse, InlayHint, InlayHintKind, Label, MarkupContent,
     MarkupKind, Message, SemanticToken, SemanticTokens, TextEdit, Uri,
 };
-use liannu::advisory::AdvisoryLevel;
+use liannu::advisory::{AdvisoryLevel, FixCategory};
 use liannu::dialect::Dialect;
 use liannu::parser_for;
 use liannu::profile::ComplexityBand;
 use liannu::{
-    Engine, EngineOptions, FormatOptions as KernelFormatOptions, FunctionCategory, FunctionMode,
-    Policy, PolicyDoc,
+    Engine, EngineOptions, FormatOptions as KernelFormatOptions, FunctionCategory, Policy,
+    PolicyDoc,
 };
 
 use crate::config::WorkspaceConfig;
@@ -258,13 +258,9 @@ impl Core {
     pub fn dialect_for(&self, uri: &str) -> Result<Dialect, String> {
         // 1. 首行声明 `-- liannu:dialect=`
         if let Some((_, text)) = self.docs.get(uri) {
-            let first_line = text.lines().next().unwrap_or("");
-            if let Some(d) = first_line.strip_prefix("-- liannu:dialect=") {
-                return Dialect::from_name(d.trim()).ok_or_else(|| {
-                    format!(
-                        "first-line declaration names unknown dialect `{}`",
-                        d.trim()
-                    )
+            if let Some(declared) = Dialect::from_first_line(text) {
+                return declared.map_err(|name| {
+                    format!("first-line declaration names unknown dialect `{name}`")
                 });
             }
         }
@@ -590,28 +586,11 @@ impl Core {
         serde_json::to_value(hover).map_err(|e| RequestError::internal(e.to_string()))
     }
 
-    /// 函数禁用判定（信息面重放，不是判定面）：deny 模式下 side-effecting
-    /// 类别或策略清单命中即为禁止；strict 模式下不在允许清单即为禁止。
+    /// 函数禁用判定（信息面重放，不是判定面）：直接复用内核 `Policy::forbid_func`
+    /// 的同一条规则链（deny 拦类别与清单、strict 按允许清单与登记表 pure 位），
+    /// LSP 悬停提示与真实判定共用一个口径，不再各自维护一份语义。
     fn function_prohibited(&self, dialect: Dialect, name: &str) -> bool {
-        let doc = &self.policy_doc;
-        let folded = name.to_lowercase();
-        if doc
-            .forbidden_functions
-            .iter()
-            .any(|f| f.to_lowercase() == folded)
-        {
-            return true;
-        }
-        match doc.function_mode {
-            FunctionMode::Deny => dialect
-                .registry()
-                .category_of(name)
-                .is_some_and(|c| c == FunctionCategory::SideEffecting),
-            FunctionMode::Strict => !doc
-                .allowed_functions
-                .iter()
-                .any(|f| f.to_lowercase() == folded),
-        }
+        self.policy_for(dialect).forbids_function(name)
     }
 
     /// 大纲：每条语句一个符号；CTE 为子符号。
@@ -753,11 +732,11 @@ impl Core {
         serde_json::to_value(hints).map_err(|e| RequestError::internal(e.to_string()))
     }
 
-    /// 代码动作：修正按规则码注册（可修正的规则给快速修正——编辑；不安全的给
-    /// 需要确认的命令）。当前修正表：范围内 `COUNT(1)` → `COUNT(*)` 的机械改写
-    /// （规格场景；内核 PERF 包补齐后由诊断驱动接入）。
+    /// 代码动作：由内核审核结果的 `fix` 字段驱动——带安全级修正的问题项在
+    /// 请求范围内给快速修正编辑；不安全修正不自动出编辑。字节偏移来自内核
+    /// 字符表换算（021），协议层不做二次字符串搜索。
     fn code_actions(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
-        let (uri, _dialect, text) = self.doc_text(params)?;
+        let (uri, dialect, text) = self.doc_text(params)?;
         let start_line = params
             .pointer("/range/start/line")
             .and_then(|v| v.as_u64())
@@ -767,29 +746,50 @@ impl Core {
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as usize;
         let mut actions: Vec<CodeActionResponse> = Vec::new();
-        if let Some((range, old, new)) = mechanical_count_fix(&text, start_line, end_line) {
-            let changes = HashMap::from([(
-                Uri(uri.to_string()),
-                vec![TextEdit {
-                    range,
-                    new_text: new.clone(),
-                }],
-            )]);
-            actions.push(CodeActionResponse::CodeAction(CodeAction::new(
-                format!("liannu: rewrite `{old}` → `{new}`"),
-                Some(CodeActionKind::QuickFix),
-                None,
-                Some(true),
-                None,
-                Some(gen_lsp_types::WorkspaceEdit {
-                    changes: Some(changes),
-                    document_changes: None,
-                    change_annotations: None,
-                }),
-                None,
-                None,
-                None,
-            )));
+        if let Ok(engine) = Engine::new(dialect, EngineOptions::default()) {
+            let policy = self.policy_for(dialect);
+            let analysis = engine.analyze(&text, &policy, None);
+            let line_index = LineIndex::new(&text);
+            for advisory in &analysis.advisory.advisories {
+                let Some(fix) = &advisory.fix else {
+                    continue;
+                };
+                if fix.safety != FixCategory::Safe {
+                    continue;
+                }
+                let (start_byte, end_byte) = (fix.start_byte as usize, fix.end_byte as usize);
+                let fix_line = line_of(&text, start_byte);
+                if fix_line < start_line || fix_line > end_line {
+                    continue;
+                }
+                let range = line_index.to_range(
+                    &text,
+                    (fix_line + 1, start_byte),
+                    (line_of(&text, end_byte) + 1, end_byte),
+                );
+                let changes = HashMap::from([(
+                    Uri(uri.to_string()),
+                    vec![TextEdit {
+                        range,
+                        new_text: fix.replacement.clone(),
+                    }],
+                )]);
+                actions.push(CodeActionResponse::CodeAction(CodeAction::new(
+                    advisory.message.clone(),
+                    Some(CodeActionKind::QuickFix),
+                    None,
+                    Some(true),
+                    None,
+                    Some(gen_lsp_types::WorkspaceEdit {
+                        changes: Some(changes),
+                        document_changes: None,
+                        change_annotations: None,
+                    }),
+                    None,
+                    None,
+                    None,
+                )));
+            }
         }
         serde_json::to_value(actions).map_err(|e| RequestError::internal(e.to_string()))
     }
@@ -943,36 +943,6 @@ fn cte_symbols(dialect: Dialect, segment: &str) -> Vec<DocumentSymbol> {
         }
     }
     out
-}
-
-/// 范围内的 `count(1)` 机械改写（大小写不敏感；返回 LSP range）。
-/// 在原文上逐字节做 ASCII 大小写不敏感匹配——`text.to_lowercase()` 会改变字节
-/// 长度（如 `İ`），按小写文本找出的偏移在原文里错位。
-fn mechanical_count_fix(
-    text: &str,
-    start_line: usize,
-    end_line: usize,
-) -> Option<(gen_lsp_types::Range, String, String)> {
-    const NEEDLE: &[u8; 8] = b"count(1)";
-    let bytes = text.as_bytes();
-    let mut i = 0usize;
-    while i + NEEDLE.len() <= bytes.len() {
-        if bytes[i..i + NEEDLE.len()].eq_ignore_ascii_case(NEEDLE) {
-            let line = line_of(text, i);
-            if line >= start_line && line <= end_line {
-                let end_abs = i + NEEDLE.len();
-                let line_index = LineIndex::new(text);
-                let range = line_index.to_range(
-                    text,
-                    (line_of(text, i) + 1, i),
-                    (line_of(text, end_abs) + 1, end_abs),
-                );
-                return Some((range, text[i..end_abs].to_string(), "count(*)".to_string()));
-            }
-        }
-        i += 1;
-    }
-    None
 }
 
 #[cfg(test)]
@@ -1171,8 +1141,17 @@ mod tests {
             .expect("actions");
         let actions = result.as_array().expect("actions");
         assert_eq!(actions.len(), 1);
-        assert!(actions[0].to_string().contains("count(*)"));
+        // 标题来自内核审核文案（STY.013），编辑来自 fix 字段。
+        assert!(
+            actions[0]
+                .to_string()
+                .contains("COUNT(1) can be written as COUNT(*)."),
+            "{}",
+            actions[0]
+        );
         assert!(actions[0].to_string().contains("quickfix"));
+        let edit = actions[0].to_string();
+        assert!(edit.contains(r#""newText":"*""#), "{edit}");
     }
 
     #[test]
@@ -1267,8 +1246,9 @@ mod tests {
     #[test]
     fn quickfix_count_scan_is_offset_safe_under_length_changing_lowercase() {
         let mut core = Core::new();
-        // `İ` 的小写展开比原文多一个字节：按小写文本找出的偏移在原文里会错位
-        // （把 COUNT 扫成 OUNT）——扫描必须在原文上做大小写不敏感匹配。
+        // `İ` 的小写展开比原文多一个字节：任何按小写文本找偏移的实现都会错位
+        // （把 COUNT 扫成 OUNT）。内核经字符表换算字节偏移，天然免疫这类
+        // 长度变化——偏移安全由内核承担，协议层不再做字符串搜索。
         open(
             &mut core,
             "file:///a.sql",
@@ -1290,7 +1270,13 @@ mod tests {
             "旧文本取自原文: {}",
             actions[0]
         );
-        assert!(actions[0].to_string().contains("count(*)"));
+        assert!(
+            actions[0]
+                .to_string()
+                .contains("COUNT(1) can be written as COUNT(*)."),
+            "{}",
+            actions[0]
+        );
     }
 
     #[test]

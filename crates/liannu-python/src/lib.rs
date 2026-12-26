@@ -345,16 +345,16 @@ fn mongo(py: Python<'_>, request: &str, product: &str, declared_version: &str) -
     let product = product.to_string();
     let declared_version = declared_version.to_string();
     py.detach(move || -> Result<String, String> {
-        let input = liannu::mongo::parse_input(
+        let report = liannu::envelope::analyze_model(
+            liannu::ModelKind::Mongodb,
             &request,
-            liannu::mongo::MongoDeclaration {
-                product,
-                declared_version,
-            },
-            &liannu::mongo::MongoOptions::default(),
+            (&product, &declared_version),
+            &[],
+            "",
+            liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
         )
         .map_err(|e| e.to_string())?;
-        Ok(liannu::mongo::analyze(&input).to_canonical_json())
+        Ok(report.to_canonical_json())
     })
     .map_err(InputError::new_err)
 }
@@ -375,17 +375,16 @@ fn es(
     let declared_version = declared_version.to_string();
     let targets = targets.unwrap_or_default();
     py.detach(move || -> Result<String, String> {
-        let input = liannu::es::parse_input(
+        let report = liannu::envelope::analyze_model(
+            liannu::ModelKind::Elasticsearch,
             &request,
-            liannu::es::EsDeclaration {
-                product,
-                declared_version,
-            },
-            targets,
-            &liannu::es::EsOptions::default(),
+            (&product, &declared_version),
+            &targets,
+            "",
+            liannu::es::DEFAULT_MAX_INPUT_BYTES,
         )
         .map_err(|e| e.to_string())?;
-        Ok(liannu::es::analyze(&input).to_canonical_json())
+        Ok(report.to_canonical_json())
     })
     .map_err(InputError::new_err)
 }
@@ -398,16 +397,16 @@ fn redis(py: Python<'_>, request: &str, product: &str, declared_version: &str) -
     let product = product.to_string();
     let declared_version = declared_version.to_string();
     py.detach(move || -> Result<String, String> {
-        let input = liannu::redis::parse_input(
+        let report = liannu::envelope::analyze_model(
+            liannu::ModelKind::Redis,
             &request,
-            liannu::redis::RedisDeclaration {
-                product,
-                declared_version,
-            },
-            &liannu::redis::RedisOptions::default(),
+            (&product, &declared_version),
+            &[],
+            "",
+            liannu::redis::DEFAULT_MAX_INPUT_BYTES,
         )
         .map_err(|e| e.to_string())?;
-        Ok(liannu::redis::analyze(&input).to_canonical_json())
+        Ok(report.to_canonical_json())
     })
     .map_err(InputError::new_err)
 }
@@ -427,17 +426,16 @@ fn milvus(
     let product = product.to_string();
     let declared_version = declared_version.to_string();
     py.detach(move || -> Result<String, String> {
-        let input = liannu::milvus::parse_input(
-            &endpoint,
+        let report = liannu::envelope::analyze_model(
+            liannu::ModelKind::Milvus,
             &request,
-            liannu::milvus::MilvusDeclaration {
-                product,
-                declared_version,
-            },
-            &liannu::milvus::MilvusOptions::default(),
+            (&product, &declared_version),
+            &[],
+            &endpoint,
+            liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
         )
         .map_err(|e| e.to_string())?;
-        Ok(liannu::milvus::analyze(&input).to_canonical_json())
+        Ok(report.to_canonical_json())
     })
     .map_err(InputError::new_err)
 }
@@ -455,16 +453,16 @@ fn memcached(
     let product = product.to_string();
     let declared_version = declared_version.to_string();
     py.detach(move || -> Result<String, String> {
-        let input = liannu::memcached::parse_input(
+        let report = liannu::envelope::analyze_model(
+            liannu::ModelKind::Memcached,
             &request,
-            liannu::memcached::MemcachedDeclaration {
-                product,
-                declared_version,
-            },
-            &liannu::memcached::MemcachedOptions::default(),
+            (&product, &declared_version),
+            &[],
+            "",
+            liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
         )
         .map_err(|e| e.to_string())?;
-        Ok(liannu::memcached::analyze(&input).to_canonical_json())
+        Ok(report.to_canonical_json())
     })
     .map_err(InputError::new_err)
 }

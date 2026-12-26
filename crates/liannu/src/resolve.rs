@@ -165,6 +165,18 @@ pub struct ResolvedTable {
     pub location: Option<crate::report::Span>,
 }
 
+impl crate::report::Located for ResolvedColumn {
+    fn location_mut(&mut self) -> &mut Option<crate::report::Span> {
+        &mut self.location
+    }
+}
+
+impl crate::report::Located for ResolvedTable {
+    fn location_mut(&mut self) -> &mut Option<crate::report::Span> {
+        &mut self.location
+    }
+}
+
 /// 作用域树 + 五遍解析。解析失败（调用方保证解析门已过）不应发生。
 pub(crate) fn resolve(
     stmt: &Statement,
@@ -574,18 +586,7 @@ impl<'a> ScopeBuilder<'a> {
     fn resolve_columns(&self, section: &mut ResolvedSection) {
         for (index, r) in self.column_refs.iter().enumerate() {
             let result = self.resolve_one(r);
-            let location = r.span.map(|(l1, c1, l2, c2)| crate::report::Span {
-                start: crate::report::Position {
-                    line: l1 as usize,
-                    column: c1 as usize,
-                    offset: 0,
-                },
-                end: crate::report::Position {
-                    line: l2 as usize,
-                    column: c2 as usize,
-                    offset: 0,
-                },
-            });
+            let location = r.span.map(crate::report::Span::from_tuple);
             section.columns.push(ResolvedColumn {
                 index,
                 scope: r.scope,
@@ -907,18 +908,7 @@ fn resolved_table_of(name: &ObjectName, entry: &SourceEntry) -> Option<ResolvedT
         schema,
         kind: entry.kind,
         catalog: entry.catalog_table.as_ref().map(|t| t.name.clone()),
-        location: last.span.map(|(l1, c1, l2, c2)| crate::report::Span {
-            start: crate::report::Position {
-                line: l1 as usize,
-                column: c1 as usize,
-                offset: 0,
-            },
-            end: crate::report::Position {
-                line: l2 as usize,
-                column: c2 as usize,
-                offset: 0,
-            },
-        }),
+        location: last.span.map(crate::report::Span::from_tuple),
     })
 }
 

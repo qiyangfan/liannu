@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::Catalog;
-use crate::report::{Params, Position, Span};
+use crate::report::{Params, Span};
 
 /// 语义问题的四档级别（加「停用」由 004 的策略承载）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -46,6 +46,12 @@ pub struct SemanticFinding {
     pub suggestion: Option<String>,
 }
 
+impl crate::report::Located for SemanticFinding {
+    fn location_mut(&mut self) -> &mut Option<Span> {
+        &mut self.location
+    }
+}
+
 impl SemanticFinding {
     fn new(
         rule: &'static str,
@@ -71,20 +77,7 @@ impl SemanticFinding {
     }
 
     fn with_location(mut self, loc: Option<(u64, u64, u64, u64)>) -> Self {
-        if let Some((l1, c1, l2, c2)) = loc {
-            self.location = Some(Span {
-                start: Position {
-                    line: l1 as usize,
-                    column: c1 as usize,
-                    offset: 0,
-                },
-                end: Position {
-                    line: l2 as usize,
-                    column: c2 as usize,
-                    offset: 0,
-                },
-            });
-        }
+        self.location = loc.map(Span::from_tuple);
         self
     }
 }

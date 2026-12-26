@@ -60,7 +60,9 @@ fn preprocess_lint_sql(sql: &str, dialect: Dialect) -> (String, Vec<LintNotice>)
             let line = &bytes[line_start..line_end];
             if lint_prefix_is_trivia(&bytes[statement_start..line_start]) {
                 if let Some(next_delimiter) = parse_delimiter_directive(line) {
-                    if dialect != Dialect::Mysql {
+                    // DELIMITER 指令只属于把它当语法的方言（能力位）；其余方言
+                    // 该行是普通标识符误用，保留原文并出提示。
+                    if !dialect.pack().client_delimiter_directive {
                         notices.push(LintNotice {
                             kind: LintNoticeKind::MysqlDelimiterIgnored,
                             offset: line_start,
@@ -148,7 +150,8 @@ fn preprocess_lint_sql(sql: &str, dialect: Dialect) -> (String, Vec<LintNotice>)
         }
         if !delimiter.is_empty() && bytes[index..].starts_with(&delimiter) {
             let end = index + delimiter.len();
-            if dialect == Dialect::Mysql {
+            // 自定义分隔符替换是 DELIMITER 指令的后续语义，同一能力位管辖。
+            if dialect.pack().client_delimiter_directive {
                 if let Some(routine_offset) =
                     create_routine_type_offset(&bytes[statement_start..index])
                 {

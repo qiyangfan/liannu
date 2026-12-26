@@ -101,8 +101,29 @@ pub struct FixDraft {
     pub fix: Option<DraftSpan>,
 }
 
+/// 单条规则的判定执行体：把该规则的产出并入 out（依赖缺位时写 skipped）。
+/// 元数据表直接持有它，注册面与实现面由编译器强制一致（P1-2：不再有并列
+/// 的字符串白名单与分派 match）。
+pub(crate) type RuleRun =
+    fn(&RuleMetadata, &RuleRunCtx<'_>, &mut Vec<Advisory>, &mut Vec<SkippedRule>);
+
+/// 判定执行上下文：各包实现共用的输入面（run_advisories 构造一次）。
+pub(crate) struct RuleRunCtx<'a> {
+    pub dialect: crate::dialect::Dialect,
+    pub statements: &'a [&'a crate::model::StatementModel],
+    /// 语义包产出（SEM 直出结果，归属表承载）。
+    pub semantic: &'a [crate::semantic::SemanticFinding],
+    /// 修法草稿（SEM.005 / STY.013 走草稿通道）。
+    pub drafts: &'a [Advisory],
+    pub catalog: Option<&'a Catalog>,
+    pub options: &'a AdvisoryOptions,
+    pub profile: &'a crate::profile::Profile,
+    /// 内容扫描产出（CNT 消费；已按规则分好区）。
+    pub content_findings: &'a [Advisory],
+}
+
 /// 规则元数据（`liannu rules` 导出的就是这份；004 任务 1.3；017 增列完整性依赖）。
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct RuleMetadata {
     pub id: &'static str,
     pub pack: RulePack,
@@ -116,10 +137,18 @@ pub struct RuleMetadata {
     pub requires_index_completeness: bool,
     pub fix_category: FixCategory,
     pub description: &'static str,
-    /// 规则是否已有判定实现（注册面与实现面的剪刀差由元数据显式标出：
-    /// false 时 JSON 导出省略该字段，避免下游消费未实现规则的产出承诺）。
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub implemented: bool,
+    /// 判定执行体；None = 注册未实现（剪刀差由指针有无承载，不再另有白名单）。
+    /// JSON 导出只看 [`Self::implemented`]，函数指针不序列化。
+    #[serde(skip)]
+    pub(crate) run: Option<RuleRun>,
+}
+
+impl RuleMetadata {
+    /// 规则是否已有判定实现（false 时 JSON 导出省略该字段，避免下游消费
+    /// 未实现规则的产出承诺）。派生自 `run.is_some()`，与注册面不可能漂移。
+    pub fn implemented(&self) -> bool {
+        self.run.is_some()
+    }
 }
 
 /// 一条审核问题项（沿用 001 问题项的字段结构；017 增可选位置）。
@@ -138,6 +167,12 @@ pub struct Advisory {
     /// 可自动应用的修法（021；无修法的规则省略该字段）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fix: Option<FixDetail>,
+}
+
+impl crate::report::Located for Advisory {
+    fn location_mut(&mut self) -> &mut Option<crate::report::Span> {
+        &mut self.location
+    }
 }
 
 /// 依赖缺位的规则逐条列明（不静默跳过；004 任务 1.9；017 D5）。
@@ -199,7 +234,7 @@ pub fn builtin_rules() -> &'static [RuleMetadata] {
 }
 
 /// 元数据条目构造宏：编号、包、默认级别、目录依赖、列完整性、索引完整性、
-/// 修正类别、说明。
+/// 修正类别、说明；带第 9 参时该规则有判定实现（函数指针进注册表）。
 macro_rules! rule {
     ($id:literal, $pack:ident, $level:ident, $cat:literal, $col:literal, $idx:literal, $fix:ident, $desc:literal) => {
         RuleMetadata {
@@ -211,52 +246,26 @@ macro_rules! rule {
             requires_index_completeness: $idx,
             fix_category: FixCategory::$fix,
             description: $desc,
-            implemented: is_implemented($id),
+            run: None,
+        }
+    };
+    ($id:literal, $pack:ident, $level:ident, $cat:literal, $col:literal, $idx:literal, $fix:ident, $desc:literal, $run:expr) => {
+        RuleMetadata {
+            id: $id,
+            pack: RulePack::$pack,
+            default_level: AdvisoryLevel::$level,
+            requires_catalog: $cat,
+            requires_column_completeness: $col,
+            requires_index_completeness: $idx,
+            fix_category: FixCategory::$fix,
+            description: $desc,
+            run: Some($run),
         }
     };
 }
 
-/// 已实现规则白名单（与判定产出源一一对应）：SEM 5 条（001/002/003/013 由
-/// semantic::check 直出，005 走修法草稿通道；004/006-012/014/015 暂无判定
-/// 实现）、CNT 7 条（001-003 直出，006-009 走 PII 校验器）、PERF 全量 39 条
-/// （007 未注册，已并入 004）、STY.013 与 MIG.001。新增规则落地时在此追加
-/// id 并补对应判定产出，两边同步。
-const IMPLEMENTED_RULES: &[&str] = &[
-    "SEM.001", "SEM.002", "SEM.003", "SEM.005", "SEM.013", "CNT.001", "CNT.002", "CNT.003",
-    "CNT.006", "CNT.007", "CNT.008", "CNT.009", "PERF.001", "PERF.002", "PERF.003", "PERF.004",
-    "PERF.005", "PERF.006", "PERF.008", "PERF.009", "PERF.010", "PERF.011", "PERF.012", "PERF.013",
-    "PERF.014", "PERF.015", "PERF.016", "PERF.017", "PERF.018", "PERF.019", "PERF.020", "PERF.021",
-    "PERF.022", "PERF.023", "PERF.024", "PERF.025", "PERF.026", "PERF.027", "PERF.028", "PERF.029",
-    "PERF.030", "PERF.031", "PERF.032", "PERF.033", "PERF.034", "PERF.035", "PERF.036", "PERF.037",
-    "PERF.038", "PERF.039", "PERF.040", "STY.013", "MIG.001",
-];
-
-/// 常量上下文用的字符串全等（static 初始化里不能调 PartialEq）。
-const fn rule_id_eq(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-const fn is_implemented(id: &str) -> bool {
-    let mut i = 0;
-    while i < IMPLEMENTED_RULES.len() {
-        if rule_id_eq(IMPLEMENTED_RULES[i], id) {
-            return true;
-        }
-        i += 1;
-    }
-    false
-}
+/// （元数据条目的第 9 参即判定执行体，implemented 由 run.is_some() 派生。）
+use perf::run_perf;
 
 pub static RULES: &[RuleMetadata] = &[
     // ── 语义包（SEM，15 条；003 交付检查本身）──
@@ -268,7 +277,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "表不在目录里"
+        "表不在目录里",
+        run_sem
     ),
     rule!(
         "SEM.002",
@@ -278,9 +288,20 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "列不在所属表里（含增删改语句的目标列）"
+        "列不在所属表里（含增删改语句的目标列）",
+        run_sem
     ),
-    rule!("SEM.003", Sem, Error, true, false, false, None, "列有歧义"),
+    rule!(
+        "SEM.003",
+        Sem,
+        Error,
+        true,
+        false,
+        false,
+        None,
+        "列有歧义",
+        run_sem
+    ),
     rule!(
         "SEM.004",
         Sem,
@@ -299,7 +320,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Unsafe,
-        "DISTINCT 的排序项不在选择列表（只在不要求排序列必须在选择列表的方言里报）"
+        "DISTINCT 的排序项不在选择列表（只在不要求排序列必须在选择列表的方言里报）",
+        run_sem
     ),
     rule!(
         "SEM.006",
@@ -379,7 +401,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Unsafe,
-        "CTE 定义了没被引用"
+        "CTE 定义了没被引用",
+        run_sem
     ),
     rule!(
         "SEM.014",
@@ -903,7 +926,17 @@ pub static RULES: &[RuleMetadata] = &[
         "复合主键的列数超过阈值（默认 3）"
     ),
     // ── 迁移安全包（MIG，50 条；默认停用，声明迁移文件范围后启用）──
-    rule!("MIG.001", Mig, Error, false, false, false, None, "删除表"),
+    rule!(
+        "MIG.001",
+        Mig,
+        Error,
+        false,
+        false,
+        false,
+        None,
+        "删除表",
+        run_mig
+    ),
     rule!("MIG.002", Mig, Error, false, false, false, None, "删除列"),
     rule!("MIG.003", Mig, Error, false, false, false, None, "改列名"),
     rule!("MIG.004", Mig, Error, false, false, false, None, "改表名"),
@@ -1367,7 +1400,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "SELECT *（列清单应显式）"
+        "SELECT *（列清单应显式）",
+        run_perf
     ),
     rule!(
         "PERF.002",
@@ -1377,7 +1411,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "查询没有行数上限"
+        "查询没有行数上限",
+        run_perf
     ),
     rule!(
         "PERF.003",
@@ -1387,7 +1422,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "LIKE 以 % 或 _ 开头（前缀型索引可能不适用）"
+        "LIKE 以 % 或 _ 开头（前缀型索引可能不适用）",
+        run_perf
     ),
     rule!(
         "PERF.004",
@@ -1397,7 +1433,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Unsafe,
-        "对列套函数或做运算之后再比较"
+        "对列套函数或做运算之后再比较",
+        run_perf
     ),
     rule!(
         "PERF.005",
@@ -1407,7 +1444,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "IN 列表元素超过阈值（默认 100）"
+        "IN 列表元素超过阈值（默认 100）",
+        run_perf
     ),
     rule!(
         "PERF.006",
@@ -1417,7 +1455,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "负向条件（NOT IN、NOT LIKE、<>）"
+        "负向条件（NOT IN、NOT LIKE、<>）",
+        run_perf
     ),
     rule!(
         "PERF.008",
@@ -1427,7 +1466,8 @@ pub static RULES: &[RuleMetadata] = &[
         true,
         false,
         None,
-        "列与字面量的类型族不同（可能隐式转换）"
+        "列与字面量的类型族不同（可能隐式转换）",
+        run_perf
     ),
     rule!(
         "PERF.009",
@@ -1437,7 +1477,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "按随机数排序（ORDER BY RAND()、random()）"
+        "按随机数排序（ORDER BY RAND()、random()）",
+        run_perf
     ),
     rule!(
         "PERF.010",
@@ -1447,7 +1488,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "分页偏移量超过阈值（默认 10000）"
+        "分页偏移量超过阈值（默认 10000）",
+        run_perf
     ),
     rule!(
         "PERF.011",
@@ -1457,7 +1499,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "LIMIT 没有 ORDER BY（结果顺序不确定）"
+        "LIMIT 没有 ORDER BY（结果顺序不确定）",
+        run_perf
     ),
     rule!(
         "PERF.012",
@@ -1467,7 +1510,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "UPDATE 或 DELETE 带 LIMIT（仅支持该语法的方言判定）"
+        "UPDATE 或 DELETE 带 LIMIT（仅支持该语法的方言判定）",
+        run_perf
     ),
     rule!(
         "PERF.013",
@@ -1477,7 +1521,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "逗号连接与显式连接混用"
+        "逗号连接与显式连接混用",
+        run_perf
     ),
     rule!(
         "PERF.014",
@@ -1487,7 +1532,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "连接没有条件（候选行组合）"
+        "连接没有条件（候选行组合）",
+        run_perf
     ),
     rule!(
         "PERF.015",
@@ -1497,7 +1543,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Unsafe,
-        "去重的 UNION（应确认能不能用 UNION ALL）"
+        "去重的 UNION（应确认能不能用 UNION ALL）",
+        run_perf
     ),
     rule!(
         "PERF.016",
@@ -1507,7 +1554,8 @@ pub static RULES: &[RuleMetadata] = &[
         true,
         false,
         Unsafe,
-        "疑似多余的 DISTINCT（完整目录证明单表唯一键时判定）"
+        "疑似多余的 DISTINCT（完整目录证明单表唯一键时判定）",
+        run_perf
     ),
     rule!(
         "PERF.017",
@@ -1517,7 +1565,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Unsafe,
-        "COUNT(列) 忽略 NULL（与 COUNT(*) 语义不同）"
+        "COUNT(列) 忽略 NULL（与 COUNT(*) 语义不同）",
+        run_perf
     ),
     rule!(
         "PERF.018",
@@ -1527,7 +1576,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         true,
         None,
-        "对列判空且完整索引清单里没有前导列匹配的索引"
+        "对列判空且完整索引清单里没有前导列匹配的索引",
+        run_perf
     ),
     rule!(
         "PERF.019",
@@ -1537,7 +1587,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "IN / NOT IN 的列表里有 NULL 字面量（按形态分级）"
+        "IN / NOT IN 的列表里有 NULL 字面量（按形态分级）",
+        run_perf
     ),
     rule!(
         "PERF.020",
@@ -1547,7 +1598,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "子查询嵌套超过阈值（默认 3）"
+        "子查询嵌套超过阈值（默认 3）",
+        run_perf
     ),
     rule!(
         "PERF.021",
@@ -1557,7 +1609,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "选择列表里的相关子查询"
+        "选择列表里的相关子查询",
+        run_perf
     ),
     rule!(
         "PERF.022",
@@ -1567,7 +1620,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Unsafe,
-        "用 OR 连接的多列等值条件"
+        "用 OR 连接的多列等值条件",
+        run_perf
     ),
     rule!(
         "PERF.023",
@@ -1577,7 +1631,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         true,
         None,
-        "连接列或外键列上没有已登记的可用索引前缀"
+        "连接列或外键列上没有已登记的可用索引前缀",
+        run_perf
     ),
     rule!(
         "PERF.024",
@@ -1587,7 +1642,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Unsafe,
-        "HAVING 里的非聚合条件看似可前置（分组语义须复核）"
+        "HAVING 里的非聚合条件看似可前置（分组语义须复核）",
+        run_perf
     ),
     rule!(
         "PERF.025",
@@ -1597,7 +1653,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "窗口函数没有分区"
+        "窗口函数没有分区",
+        run_perf
     ),
     rule!(
         "PERF.026",
@@ -1607,7 +1664,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Safe,
-        "可证明恒真或恒假的条件"
+        "可证明恒真或恒假的条件",
+        run_perf
     ),
     rule!(
         "PERF.027",
@@ -1617,7 +1675,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "INSERT 没有列名清单"
+        "INSERT 没有列名清单",
+        run_perf
     ),
     rule!(
         "PERF.028",
@@ -1627,7 +1686,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "使用方言特有的 upsert 语法"
+        "使用方言特有的 upsert 语法",
+        run_perf
     ),
     rule!(
         "PERF.029",
@@ -1637,7 +1697,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "没有行数限制的全量排序"
+        "没有行数限制的全量排序",
+        run_perf
     ),
     rule!(
         "PERF.030",
@@ -1647,7 +1708,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "DISTINCT 与 ORDER BY 同时使用"
+        "DISTINCT 与 ORDER BY 同时使用",
+        run_perf
     ),
     rule!(
         "PERF.031",
@@ -1657,7 +1719,8 @@ pub static RULES: &[RuleMetadata] = &[
         true,
         false,
         None,
-        "连接两侧的列类型族不同"
+        "连接两侧的列类型族不同",
+        run_perf
     ),
     rule!(
         "PERF.032",
@@ -1667,7 +1730,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "复杂度评分超过阈值（默认 15；结构代理量）"
+        "复杂度评分超过阈值（默认 15；结构代理量）",
+        run_perf
     ),
     rule!(
         "PERF.033",
@@ -1677,7 +1741,8 @@ pub static RULES: &[RuleMetadata] = &[
         true,
         true,
         None,
-        "分页排序键无法由目录证明唯一"
+        "分页排序键无法由目录证明唯一",
+        run_perf
     ),
     rule!(
         "PERF.034",
@@ -1687,7 +1752,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Unsafe,
-        "连接了却没有任何列被使用的表（去掉会改变行数）"
+        "连接了却没有任何列被使用的表（去掉会改变行数）",
+        run_perf
     ),
     rule!(
         "PERF.035",
@@ -1697,7 +1763,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "只读查询里带行锁子句"
+        "只读查询里带行锁子句",
+        run_perf
     ),
     rule!(
         "PERF.036",
@@ -1707,7 +1774,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "多行 INSERT 的行数超过阈值（默认 1000）"
+        "多行 INSERT 的行数超过阈值（默认 1000）",
+        run_perf
     ),
     rule!(
         "PERF.037",
@@ -1717,7 +1785,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Unsafe,
-        "结构相同的子查询重复出现"
+        "结构相同的子查询重复出现",
+        run_perf
     ),
     rule!(
         "PERF.038",
@@ -1727,7 +1796,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "一条查询读到的表数超过阈值（默认 10）"
+        "一条查询读到的表数超过阈值（默认 10）",
+        run_perf
     ),
     rule!(
         "PERF.039",
@@ -1737,7 +1807,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "最外层 SELECT 有 FROM 但没有 WHERE（旧规划 PERF.001 迁移）"
+        "最外层 SELECT 有 FROM 但没有 WHERE（旧规划 PERF.001 迁移）",
+        run_perf
     ),
     rule!(
         "PERF.040",
@@ -1747,7 +1818,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "UPDATE 或 DELETE 没有 WHERE（旧规划 PERF.002 迁移）"
+        "UPDATE 或 DELETE 没有 WHERE（旧规划 PERF.002 迁移）",
+        run_perf
     ),
     // ── 风格包（STY，30 条）──
     rule!(
@@ -1878,7 +1950,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         Safe,
-        "COUNT(1) 统一成 COUNT(*)"
+        "COUNT(1) 统一成 COUNT(*)",
+        run_sty
     ),
     rule!(
         "STY.014",
@@ -2250,7 +2323,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "隐藏字符（零宽与双向控制字符；原文全量扫描）"
+        "隐藏字符（零宽与双向控制字符；原文全量扫描）",
+        run_cnt
     ),
     rule!(
         "CNT.002",
@@ -2260,7 +2334,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "凭据前缀出现在 SQL 里（旧规划 CNT.010 迁移）"
+        "凭据前缀出现在 SQL 里（旧规划 CNT.010 迁移）",
+        run_cnt
     ),
     rule!(
         "CNT.003",
@@ -2270,7 +2345,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "注释里的指令（旧规划 CNT.014 迁移）"
+        "注释里的指令（旧规划 CNT.014 迁移）",
+        run_cnt
     ),
     rule!(
         "CNT.004",
@@ -2300,7 +2376,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "中国大陆手机号（校验号段与边界）"
+        "中国大陆手机号（校验号段与边界）",
+        run_cnt
     ),
     rule!(
         "CNT.007",
@@ -2310,7 +2387,8 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "身份证号（校验日期与校验位）"
+        "身份证号（校验日期与校验位）",
+        run_cnt
     ),
     rule!(
         "CNT.008",
@@ -2320,9 +2398,20 @@ pub static RULES: &[RuleMetadata] = &[
         false,
         false,
         None,
-        "银行卡号（校验位通过）"
+        "银行卡号（校验位通过）",
+        run_cnt
     ),
-    rule!("CNT.009", Cnt, Hint, false, false, false, None, "邮箱地址"),
+    rule!(
+        "CNT.009",
+        Cnt,
+        Hint,
+        false,
+        false,
+        false,
+        None,
+        "邮箱地址",
+        run_cnt
+    ),
     rule!(
         "CNT.011",
         Cnt,
@@ -2546,6 +2635,10 @@ pub(crate) fn content_scan(sql: &str, statement: usize, out: &mut Vec<Advisory>)
 /// 语义包（SEM）由 003 的归属表承载（check 的语义问题项按编号并入审核结果）。
 /// 性能包（PERF）读一次解析的审核形态与画像（017 D2）；profile 由引擎在同一次
 /// 分析里算好传入，审核自身不重复解析。
+///
+/// 分派单一来源：元数据条目的 `run` 函数指针就是实现面（P1-2 注册表化），
+/// 没有 `run` 的规则不判也不静默——它们在 `builtin_rules()` 导出时就是
+/// `implemented=false`，下游不会期待其产出。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_advisories(
     sql: &str,
@@ -2562,9 +2655,21 @@ pub(crate) fn run_advisories(
         ..Default::default()
     };
     let mut skipped = Vec::new();
-    // 内容扫描只跑一次（线性时间）；每个 finding 的级别按其自身的规则元数据调
+    // 内容扫描只跑一次（线性时间）；按规则编号一次分区，各 CNT 规则只取自己
+    // 那一段（旧实现逐规则 take/rebuild 是 O(规则数×问题数) 的补丁形态）。
     let mut content_findings: Vec<Advisory> = Vec::new();
     content_scan(sql, 0, &mut content_findings);
+    content_findings.sort_by(|a, b| a.rule.cmp(b.rule));
+    let ctx = RuleRunCtx {
+        dialect,
+        statements,
+        semantic,
+        drafts,
+        catalog,
+        options,
+        profile,
+        content_findings: &content_findings,
+    };
     for meta in builtin_rules() {
         if !options.rule_enabled(meta) {
             continue;
@@ -2576,88 +2681,10 @@ pub(crate) fn run_advisories(
             });
             continue;
         }
-        // 语义包的检查由 003 交付（归属表承载）；这里并入其结果。
-        // SEM.005 走修法草稿通道（021；token 级定位在 parse/fix_scan）。
-        if meta.pack == RulePack::Sem {
-            for finding in semantic {
-                if finding.rule == meta.id {
-                    report.advisories.push(Advisory {
-                        rule: finding.rule,
-                        level: options.level_of(meta),
-                        message: finding.message.clone(),
-                        statement: finding.statement,
-                        location: finding.location,
-                        params: finding.params.clone(),
-                        suggestion: finding.suggestion.clone(),
-                        fix: None,
-                    });
-                }
-            }
-            merge_drafts(drafts, meta, options, &mut report.advisories);
+        let Some(run) = meta.run else {
             continue;
-        }
-        match meta.pack {
-            RulePack::Cnt => {
-                // 只并入与当前规则编号相同的 finding（每个 finding 的级别按其自身元数据调）
-                let mut remaining = Vec::new();
-                for advisory in std::mem::take(&mut content_findings) {
-                    if advisory.rule == meta.id {
-                        let mut advisory = advisory;
-                        advisory.level = options.level_of(meta);
-                        report.advisories.push(advisory);
-                    } else {
-                        remaining.push(advisory);
-                    }
-                }
-                content_findings = remaining;
-            }
-            RulePack::Perf => {
-                let ctx = perf::PerfContext {
-                    dialect,
-                    statements,
-                    catalog,
-                    // 表类口径与语义校验同源（023 D2）：方言事实 + 目录策略取更严格者
-                    table_mode: dialect
-                        .pack()
-                        .identifier_matching
-                        .with_policy_stricter(catalog.map(|c| c.case_sensitive).unwrap_or(false))
-                        .table_mode(),
-                    // 列类口径与目录 canonical 名比较同源（023 D1）
-                    column_mode: dialect
-                        .pack()
-                        .identifier_matching
-                        .with_policy_stricter(catalog.map(|c| c.case_sensitive).unwrap_or(false))
-                        .column_mode(),
-                    options,
-                    profile,
-                };
-                perf::run_rule(meta, &ctx, &mut report.advisories, &mut skipped);
-            }
-            // 风格包目前只有 STY.013 有检测实现（021 修法草稿通道）；其余编号
-            // 保持注册表口径（docs/rules.md），无实现即不命中，与既有行为一致。
-            RulePack::Sty => {
-                merge_drafts(drafts, meta, options, &mut report.advisories);
-            }
-            RulePack::Mig if meta.id == "MIG.001" => {
-                for (statement, model) in statements.iter().enumerate() {
-                    if model.audit.migration_action
-                        == Some(crate::model::MigrationAction::DropTable)
-                    {
-                        report.advisories.push(Advisory {
-                            rule: meta.id,
-                            level: options.level_of(meta),
-                            message: "Dropping a table requires migration review".to_string(),
-                            statement,
-                            location: None,
-                            params: Params::new(),
-                            suggestion: None,
-                            fix: None,
-                        });
-                    }
-                }
-            }
-            _ => {}
-        }
+        };
+        run(meta, &ctx, &mut report.advisories, &mut skipped);
     }
     report.skipped_rules = skipped;
     // 排序：语句序号 → 规则编号 → 位置（rule-framework 规格；逐字节确定）
@@ -2681,6 +2708,85 @@ pub(crate) fn run_advisories(
 
 /// 并入与规则编号相同的修法草稿（021）：级别按策略调整；草稿由解析侧产出，
 /// 未经目录依赖与完整性门槛（STY.013/SEM.005 都不依赖目录）。
+///
+/// SEM 语义包：003 的归属表已按编号直出 SemanticFinding，这里按当前规则
+/// 编号并入；SEM.005 另走修法草稿通道（021；token 级定位在 parse/fix_scan）。
+fn run_sem(
+    meta: &RuleMetadata,
+    ctx: &RuleRunCtx<'_>,
+    out: &mut Vec<Advisory>,
+    _skipped: &mut Vec<SkippedRule>,
+) {
+    for finding in ctx.semantic {
+        if finding.rule == meta.id {
+            out.push(Advisory {
+                rule: finding.rule,
+                level: ctx.options.level_of(meta),
+                message: finding.message.clone(),
+                statement: finding.statement,
+                location: finding.location,
+                params: finding.params.clone(),
+                suggestion: finding.suggestion.clone(),
+                fix: None,
+            });
+        }
+    }
+    merge_drafts(ctx.drafts, meta, ctx.options, out);
+}
+
+/// CNT 内容包：取内容扫描产出里属于当前规则编号的段落（已预分区），
+/// 级别按策略调整。
+fn run_cnt(
+    meta: &RuleMetadata,
+    ctx: &RuleRunCtx<'_>,
+    out: &mut Vec<Advisory>,
+    _skipped: &mut Vec<SkippedRule>,
+) {
+    let start = ctx.content_findings.partition_point(|a| a.rule < meta.id);
+    for advisory in ctx.content_findings[start..]
+        .iter()
+        .take_while(|a| a.rule == meta.id)
+    {
+        let mut advisory = advisory.clone();
+        advisory.level = ctx.options.level_of(meta);
+        out.push(advisory);
+    }
+}
+
+/// STY 风格包：目前只有 STY.013 有检测实现（021 修法草稿通道）；其余编号
+/// 保持注册表口径（docs/rules.md），run 缺位即不产出。
+fn run_sty(
+    meta: &RuleMetadata,
+    ctx: &RuleRunCtx<'_>,
+    out: &mut Vec<Advisory>,
+    _skipped: &mut Vec<SkippedRule>,
+) {
+    merge_drafts(ctx.drafts, meta, ctx.options, out);
+}
+
+/// MIG 迁移包：语句审核形态承载（DROP TABLE 需迁移复核）。
+fn run_mig(
+    meta: &RuleMetadata,
+    ctx: &RuleRunCtx<'_>,
+    out: &mut Vec<Advisory>,
+    _skipped: &mut Vec<SkippedRule>,
+) {
+    for (statement, model) in ctx.statements.iter().enumerate() {
+        if model.audit.migration_action == Some(crate::model::MigrationAction::DropTable) {
+            out.push(Advisory {
+                rule: meta.id,
+                level: ctx.options.level_of(meta),
+                message: "Dropping a table requires migration review".to_string(),
+                statement,
+                location: None,
+                params: Params::new(),
+                suggestion: None,
+                fix: None,
+            });
+        }
+    }
+}
+
 fn merge_drafts(
     drafts: &[Advisory],
     meta: &RuleMetadata,

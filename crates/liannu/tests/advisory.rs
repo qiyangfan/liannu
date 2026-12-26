@@ -284,7 +284,7 @@ fn implemented_flag_matches_dispatch_arms() {
     let rules = liannu::advisory::builtin_rules();
     let implemented: Vec<&str> = rules
         .iter()
-        .filter(|r| r.implemented)
+        .filter(|r| r.implemented())
         .map(|r| r.id)
         .collect();
     let expected: &[&str] = &[
@@ -307,7 +307,7 @@ fn implemented_flag_matches_dispatch_arms() {
     }
     // 未实现规则的 implemented 必须省略出 JSON（下游不该消费未实现规则的承诺）
     let ddl = rules.iter().find(|r| r.id == "DDL.001").unwrap();
-    assert!(!ddl.implemented);
+    assert!(!ddl.implemented());
     let json = serde_json::to_string(ddl).unwrap();
     assert!(
         !json.contains("implemented"),

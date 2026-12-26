@@ -1105,7 +1105,9 @@ fn run_workload(
     }
 }
 
-fn read_bounded_bytes<R: Read>(reader: R, max_input_bytes: usize) -> std::io::Result<String> {
+/// 有界读入文本：超过 `max_input_bytes` 返回截断文本（from_utf8_lossy），
+/// 未超限但非 UTF-8 报 InvalidData。bin 的 stdin 读取与 lib 内部共用。
+pub fn read_bounded_bytes<R: Read>(reader: R, max_input_bytes: usize) -> std::io::Result<String> {
     let mut bytes = Vec::new();
     reader
         .take(max_input_bytes.saturating_add(1) as u64)
@@ -1198,12 +1200,14 @@ fn run_mongo(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::mongo::parse_input(
+            liannu::envelope::analyze_model(
+                liannu::ModelKind::Mongodb,
                 raw,
-                declaration,
-                &liannu::mongo::MongoOptions { max_input_bytes },
+                (&declaration.product, &declaration.declared_version),
+                &[],
+                "",
+                max_input_bytes,
             )
-            .map(|input| liannu::mongo::analyze(&input))
         },
     )
 }
@@ -1233,13 +1237,14 @@ fn run_es(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::es::parse_input(
+            liannu::envelope::analyze_model(
+                liannu::ModelKind::Elasticsearch,
                 raw,
-                declaration,
-                targets,
-                &liannu::es::EsOptions { max_input_bytes },
+                (&declaration.product, &declaration.declared_version),
+                &targets,
+                "",
+                max_input_bytes,
             )
-            .map(|input| liannu::es::analyze(&input))
         },
     )
 }
@@ -1267,12 +1272,14 @@ fn run_redis(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::redis::parse_input(
+            liannu::envelope::analyze_model(
+                liannu::ModelKind::Redis,
                 raw,
-                declaration,
-                &liannu::redis::RedisOptions { max_input_bytes },
+                (&declaration.product, &declaration.declared_version),
+                &[],
+                "",
+                max_input_bytes,
             )
-            .map(|input| liannu::redis::analyze(&input))
         },
     )
 }
@@ -1302,13 +1309,14 @@ fn run_milvus(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::milvus::parse_input(
-                endpoint,
+            liannu::envelope::analyze_model(
+                liannu::ModelKind::Milvus,
                 raw,
-                declaration,
-                &liannu::milvus::MilvusOptions { max_input_bytes },
+                (&declaration.product, &declaration.declared_version),
+                &[],
+                endpoint,
+                max_input_bytes,
             )
-            .map(|input| liannu::milvus::analyze(&input))
         },
     )
 }
@@ -1336,12 +1344,14 @@ fn run_memcached(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::memcached::parse_input(
+            liannu::envelope::analyze_model(
+                liannu::ModelKind::Memcached,
                 raw,
-                declaration,
-                &liannu::memcached::MemcachedOptions { max_input_bytes },
+                (&declaration.product, &declaration.declared_version),
+                &[],
+                "",
+                max_input_bytes,
             )
-            .map(|input| liannu::memcached::analyze(&input))
         },
     )
 }
@@ -1468,15 +1478,10 @@ fn run_lint(
 
     let mut failed = false;
     for (path, sql) in inputs {
-        let declared = sql
-            .lines()
-            .next()
-            .and_then(|line| line.trim().strip_prefix("-- liannu:dialect="))
-            .map(str::trim)
-            .filter(|name| !name.is_empty());
-        let declared_dialect = declared.and_then(Dialect::from_name);
-        let selected = match (explicit_dialect, declared, declared_dialect) {
-            (_, Some(name), None) => {
+        // 首行方言声明（内核单点：cli 与 LSP 同一解析，见 Dialect::from_first_line）。
+        let declared_dialect = match Dialect::from_first_line(&sql) {
+            Some(Ok(dialect)) => Some(dialect),
+            Some(Err(name)) => {
                 let _ = writeln!(
                     err,
                     "error: unknown dialect in input declaration \"{name}\""
@@ -1484,7 +1489,10 @@ fn run_lint(
                 usage_error = true;
                 continue;
             }
-            (Some(cli), Some(_), Some(header)) if cli.to_dialect() != header => {
+            None => None,
+        };
+        let selected = match (explicit_dialect, declared_dialect) {
+            (Some(cli), Some(header)) if cli.to_dialect() != header => {
                 let _ = writeln!(
                     err,
                     "error: --dialect conflicts with input dialect declaration"
@@ -1492,9 +1500,8 @@ fn run_lint(
                 usage_error = true;
                 continue;
             }
-            (Some(cli), _, _) => Some(cli.to_dialect()),
-            (None, Some(_), Some(header)) => Some(header),
-            (None, None, _) => None,
+            (Some(cli), _) => Some(cli.to_dialect()),
+            (None, header) => header,
         };
         let Some(dialect) = selected else {
             let _ = writeln!(err, "error: pass --dialect or declare it on the first line");
@@ -1944,7 +1951,7 @@ fn validate_policy_test_case(case: &PolicyTestCase) -> Result<(), &'static str> 
     if case.sql.trim().is_empty() {
         return Err("sql");
     }
-    if parse_policy_test_dialect(&case.dialect).is_none() {
+    if Dialect::from_name(&case.dialect).is_none() {
         return Err("dialect");
     }
     if let Some(filter) = &case.filter {
@@ -1995,7 +2002,7 @@ fn run_policy_test_case(case: &PolicyTestCase) -> Result<(), String> {
     if case.sql.trim().is_empty() {
         return Err("invalid field \"sql\": must not be empty".to_string());
     }
-    let dialect = parse_policy_test_dialect(&case.dialect).ok_or_else(|| {
+    let dialect = Dialect::from_name(&case.dialect).ok_or_else(|| {
         format!(
             "invalid field \"dialect\": unknown dialect \"{}\"",
             case.dialect
@@ -2144,26 +2151,6 @@ fn parse_policy_test_catalog(
                 .map_err(|error| format!("invalid catalog: {error}"))
         })
         .transpose()
-}
-
-fn parse_policy_test_dialect(name: &str) -> Option<Dialect> {
-    Some(match name {
-        "postgres" => Dialect::Postgres,
-        "mysql" => Dialect::Mysql,
-        "oracle" => Dialect::Oracle,
-        "mssql" => Dialect::Mssql,
-        "sqlite" => Dialect::Sqlite,
-        "clickhouse" => Dialect::Clickhouse,
-        "duckdb" => Dialect::Duckdb,
-        "snowflake" => Dialect::Snowflake,
-        "bigquery" => Dialect::Bigquery,
-        "redshift" => Dialect::Redshift,
-        "hive" => Dialect::Hive,
-        "spark" => Dialect::Spark,
-        "databricks" => Dialect::Databricks,
-        "teradata" => Dialect::Teradata,
-        _ => return None,
-    })
 }
 
 fn load_sql(sql_arg: Option<String>, stdin: &str, err: &mut dyn Write) -> Option<String> {

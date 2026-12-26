@@ -144,6 +144,23 @@ impl Dialect {
         let folded = name.to_lowercase();
         Dialect::all().iter().copied().find(|d| d.name() == folded)
     }
+
+    /// 从输入首行读方言声明（cli 与 LSP 共用，规格确定顺序第 1 位）。
+    /// 返回 `None` = 无声明；`Some(Err(名字))` = 有声明但名字不认识。
+    pub fn from_first_line(text: &str) -> Option<Result<Dialect, String>> {
+        let first_line = text.lines().next().unwrap_or("");
+        first_line
+            .trim()
+            .strip_prefix("-- liannu:dialect=")
+            .map(|declared| {
+                let name = declared.trim();
+                match Dialect::from_name(name) {
+                    Some(dialect) => Ok(dialect),
+                    // 对外文案带原始名字串；空声明按空名字报错。
+                    None => Err(name.to_string()),
+                }
+            })
+    }
 }
 
 impl std::fmt::Display for Dialect {
@@ -375,6 +392,33 @@ mod tests {
         assert_eq!(Dialect::Postgres.to_string(), "postgres");
         assert_eq!(Dialect::Teradata.to_string(), "teradata");
         assert_eq!(Dialect::from_name("MYSQL"), Some(Dialect::Mysql));
+    }
+
+    #[test]
+    fn from_first_line_parses_declaration_and_reports_unknown_name() {
+        // 有声明：两个入口（cli/LSP）共用这一个解析点（评审 ② 去重）。
+        assert_eq!(
+            Dialect::from_first_line("-- liannu:dialect=postgres\nSELECT 1"),
+            Some(Ok(Dialect::Postgres))
+        );
+        // 行首空白容忍（原 LSP 行为；cli 原实现 trim 行后同样接受）。
+        assert_eq!(
+            Dialect::from_first_line("  -- liannu:dialect=mysql\nSELECT 1"),
+            Some(Ok(Dialect::Mysql))
+        );
+        // 名字不认识：Err 带原始名字串（对外文案由调用方拼装）。
+        assert_eq!(
+            Dialect::from_first_line("-- liannu:dialect=xyzzy\nSELECT 1"),
+            Some(Err("xyzzy".to_string()))
+        );
+        // 空声明按空名字报错（cli 原实现视同无声明，评审须知项：统一为报错）。
+        assert_eq!(
+            Dialect::from_first_line("-- liannu:dialect=\nSELECT 1"),
+            Some(Err(String::new()))
+        );
+        // 无声明：None（不占用确定顺序第 1 位）。
+        assert_eq!(Dialect::from_first_line("SELECT 1"), None);
+        assert_eq!(Dialect::from_first_line(""), None);
     }
 
     #[test]

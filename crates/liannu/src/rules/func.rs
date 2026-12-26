@@ -3,7 +3,7 @@
 
 use crate::model::StatementModel;
 use crate::policy::Policy;
-use crate::report::{Code, Finding, Params, Position, Span};
+use crate::report::{Code, Finding, Params, Span};
 
 pub(crate) fn check(model: &StatementModel, policy: &Policy, out: &mut Vec<Finding>) {
     for func in &model.funcs {
@@ -33,19 +33,7 @@ pub(crate) fn check(model: &StatementModel, policy: &Policy, out: &mut Vec<Findi
 
 /// 由解析器位置构造 Span（行列从 1 计）；字节偏移由 engine 统一回填。
 pub(crate) fn span_from(loc: (u64, u64, u64, u64)) -> Span {
-    let (l1, c1, l2, c2) = loc;
-    Span {
-        start: Position {
-            line: l1 as usize,
-            column: c1 as usize,
-            offset: 0,
-        },
-        end: Position {
-            line: l2 as usize,
-            column: c2 as usize,
-            offset: 0,
-        },
-    }
+    Span::from_tuple(loc)
 }
 
 #[cfg(test)]
