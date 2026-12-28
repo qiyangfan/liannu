@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- `origin/main` 最近已核对为 `4cd3174`。本次修复在独立工作树 `/Users/solvela/workspace/longzhong/liannu-wt/model-analysis-request-typed`，分支 `wt/model-analysis-request-typed`，含代码提交 `80390bb` 和文档提交 `b043d1f`，基于该基线领先两提交。
+- `origin/main` 最近已核对为 `4cd3174`。本次修复在独立工作树 `/Users/solvela/workspace/longzhong/liannu-wt/model-analysis-request-typed`，分支 `wt/model-analysis-request-typed`；代码修复为 `80390bb`，同分支含本轮审查、handoff 和授权/CI 留痕。
 - 主工作区此前被另一个会话占用；本任务没有写入主工作区。
 - OpenSpec CLI 当前报告没有活动 change。结构审查已存入 `openspec/reviews/2026-12-28-structural-review.md`；没有虚构待归档 change。
 - 4.0.0 已实施但尚未发布。
@@ -26,12 +26,12 @@ cargo fmt --all -- --check
 git diff --check
 ```
 
-WASM import guard 所需的 `wasm-pack` 包已构建；构建成功，有缺少 `target_features` 段和 LICENSE 文件的提示。当前修复分支尚未推送，因此还没有对应的 CI 运行结果。
+WASM import guard 所需的 `wasm-pack` 包已构建；构建成功，有缺少 `target_features` 段和 LICENSE 文件的提示。核心 `ci` 工作流在 `c2ddb0c` 上手动运行（run `52287993571`）并全绿：semver、gates、coverage、Miri、Kani、min-rust、五个 fuzz 均通过；三个 mutation job 按事件条件跳过。
 
 ## 交接事项
 
-1. owner 已确认推送目标为远端 `wt/model-analysis-request-typed`；该远端分支尚不存在，将由本轮首次推送创建。推送后用完整提交 SHA 查询 Actions，并下钻到失败 job；macOS 零步骤取消和工件上传超时按已有记录先重跑，再判断是否代码问题。CI 完成后更新本文件的终态。
-2. 推送后用完整提交 SHA 查询 Actions，并下钻到失败 job；macOS 零步骤取消和工件上传超时按已有记录先重跑，再判断是否代码问题。CI 完成后更新本文件的终态。
+1. owner 已确认推送目标为远端 `wt/model-analysis-request-typed`；分支已创建并推送。核心 CI run `52287993571` 已全绿。`js-bindings`、`jvm-go-bindings` 和 `supply-chain` 不会由该分支 push 触发，需要 PR 或 main 事件才会运行；本轮没有创建 PR。
+2. 核心门禁全绿；若后续需要 JS/JVM/Go/供应链工作流的托管运行器结果，应先明确是否创建 PR。macOS 零步骤取消和工件上传超时按已有记录先重跑，再判断是否代码问题。
 3. 015-7.3 VS Code 真实编辑器人工验收仍待 owner 执行，步骤如下：
    - `cargo build --release -p liannu-lsp`
    - `cd editors/vscode && npm install && npm run package`
