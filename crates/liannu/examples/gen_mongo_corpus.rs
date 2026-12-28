@@ -9,7 +9,7 @@
 // 生成器写语料是构建期工具；零 IO 禁令针对核心库本体。
 #![allow(clippy::disallowed_methods)]
 
-use liannu::mongo::{analyze, code, parse_input, MongoDeclaration, MongoOptions, MongoRequest};
+use liannu::mongo::{analyze, parse_input, MongoDeclaration, MongoOptions, MongoRequest};
 use serde_json::json;
 
 struct Case {
@@ -218,7 +218,6 @@ fn main() {
         expected_text.push_str(&json!({"id": case.id, "expected": expected}).to_string());
         expected_text.push('\n');
     }
-    let _ = code::INPUT_MALFORMED; // 保持 code 模块被引用（语料经错误码断言覆盖）
     std::fs::write(dir.join("cases.jsonl"), cases_text).expect("write cases");
     std::fs::write(dir.join("expected.jsonl"), expected_text).expect("write expected");
     println!("wrote {} mongo cases", cases.len());

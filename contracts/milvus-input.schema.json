@@ -34,7 +34,7 @@
       ]
     },
     "MilvusEndpoint": {
-      "description": "端点身份（封闭枚举；数据访问面 + 集合管理面分族）。",
+      "description": "稳定输入错误码。\n端点身份（封闭枚举；数据访问面 + 集合管理面分族）。",
       "oneOf": [
         {
           "type": "string",
@@ -61,6 +61,16 @@
             "collection_op"
           ]
         }
+      ]
+    },
+    "MilvusInvalidCode": {
+      "description": "Invalid 通道的稳定码（封闭枚举）：analyze 边界的映射由编译器穷尽——\n曾经 `&'static str` 通道靠手写映射臂回接 code:: 串，通配兜底会把未来\n新码静默标成 INPUT_MALFORMED（方向安全但码错，评审 2026-12-27 A-3）。",
+      "type": "string",
+      "enum": [
+        "Malformed",
+        "TooLarge",
+        "UnknownEndpoint",
+        "UnknownField"
       ]
     },
     "MilvusRequest": {
@@ -95,7 +105,7 @@
               "type": "object",
               "properties": {
                 "code": {
-                  "type": "string"
+                  "$ref": "#/$defs/MilvusInvalidCode"
                 },
                 "message": {
                   "type": "string"

@@ -2,6 +2,11 @@
 //! 的文本输出。逻辑计划、优化逻辑计划与物理计划是不同阶段；扫描与 shuffle
 //! 风险只从物理计划节点报告（逻辑计划节点保留为普通事实，不映射物理操作）。
 
+//! 与 databricks.rs 的复制关系（有明文背书的防御性复制）：循环骨架逐行同构，
+//! 但三处行为差异是本轮廓的有意口径——段头用 `== "Physical Plan =="`（精确
+//! 比较，Spark EXPLAIN 无 Photon 段）、操作符识别用整段前缀匹配、物理段不
+//! 要求命中已识别算子。databricks.rs 文件头有三处差异的完整说明。
+
 use super::malformed;
 use crate::explain::model::{self, Budget, PlanNode};
 use crate::explain::{rules, FormatProfile, PlanError, PlanSourceKind};

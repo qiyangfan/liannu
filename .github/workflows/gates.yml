@@ -1,0 +1,108 @@
+name: gates
+
+# 门禁的唯一来源：ci 与 release 都调用本可复用工作流，两处清单只此一份，
+# 避免ci/release 各抄一份后漂移（release-engineering 规格「全部门禁通过才上传」）。
+# 只经 workflow_call 触发，不自挂事件；github 上下文（ref / event_name）继承调用方，
+# semver-checks 在「版本 tag 推送或手动触发」时才会运行。
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# 动作全量钉 commit SHA（对齐 longzhong 六仓基线）；checkout v7 的运行时是 node24（ADR-0070）。
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # 工具链版本由 rust-toolchain.toml 唯一决定（含组件），与本地同源，避免 stable 漂移
+      - run: rustup install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: 格式
+        run: cargo fmt --check
+      - name: Clippy（警告即失败）
+        run: cargo clippy --all-targets -- -D warnings
+      # import_guard 测试读取 wasm-pack 产物（pkg/），先构建再跑 workspace 测试
+      - name: 构建 wasm 绑定产物
+        run: cargo install wasm-pack --locked --version 0.15.1 && cd crates/liannu-wasm && wasm-pack build --target web --out-dir pkg
+      - name: 测试
+        run: cargo test --locked
+      # 扫描面限定 crates/：openspec 归档里的 probe 残件是冻结历史，不参与门禁
+      - name: 未使用依赖
+        run: cargo install cargo-machete --locked --version 0.10.1 && cargo machete
+        working-directory: crates
+      - name: deny（许可证 / 公告 / 来源）
+        run: |
+          cargo install cargo-deny --locked --version 0.22.3
+          cargo deny check
+      - name: WASM 目标编译检查（零 IO 红线的机器证明）
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check --locked -p liannu --target wasm32-unknown-unknown
+          cargo check --locked -p liannu-lsp --lib --target wasm32-unknown-unknown
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # import_guard 测试读取 wasm-pack 产物（pkg/），先构建再跑 workspace 覆盖率
+      - name: 构建 wasm 绑定产物
+        run: cargo install wasm-pack --locked --version 0.15.1 && cd crates/liannu-wasm && wasm-pack build --target web --out-dir pkg
+      # 回归下限：实测 71.31%（2026-12-13）向下取整；只升不降（ADR-0070，口径见 ADR-0060）
+      - name: Rust 覆盖率（llvm-cov 行口径）
+        run: |
+          cargo install cargo-llvm-cov --locked --version 0.9.1
+          cargo llvm-cov --workspace --summary-only --fail-under-lines 71
+
+  # 发布门禁（027 任务 4.1，010 任务 7.5 落地）：对照上一次发布 tag，七 crate 公开
+  # API 的语义化版本破坏即红。只在版本 tag 或手动触发时运行：main 分支允许包含尚未
+  # 发布主版本的预期破坏，常驻比对会常红；对照上一发布 tag，破坏性变更必须配大版本号。
+  # 由 release.yml 在 tag 上调用时，github.ref / github.event_name 继承调用方，同样命中。
+  semver-checks:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: 语义化版本比对上次发布 tag（基线里已存在的公开 crate）
+        run: |
+          cargo install cargo-semver-checks --locked --version 0.52.0
+          BASE_TAG="$(git describe --abbrev=0 --tags "$(git rev-parse HEAD^)")"
+          git worktree add /tmp/semver-baseline "$BASE_TAG"
+          # 只比对上一发布基线已存在的 crate；新 crate 首次上架后进入后续基线。
+          ARGS=()
+          for d in crates/*/; do
+            if [ -f "/tmp/semver-baseline/${d}Cargo.toml" ]; then
+              name="$(grep -m1 '^name = ' "${d}Cargo.toml" | sed 's/name = "\(.*\)"/\1/')"
+              ARGS+=(-p "$name")
+            fi
+          done
+          set -o pipefail
+          cargo semver-checks "${ARGS[@]}" --baseline-root /tmp/semver-baseline | tee /tmp/semver-out.txt
+          # major bump 可以合法跳过全部低档检查；零 pass 不能单独判定工具未运行。
+
+  min-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # 1.98.1 是对外承诺的最低支持版本（AGENTS.md / ADR-0071）：显式固定，防 channel 上漂后失守
+      - name: 安装最低支持工具链
+        run: rustup toolchain install 1.98.1 --profile minimal
+      # 全 workspace 口径：-p 选择会触发 workspace 锁裁剪（新成员的 target-gate
+      # 依赖如 crossbeam 不在 liannu 图内 → --locked 拒绝）；全图与门禁一致且更强。
+      - name: 最低支持版本对全 workspace 的编译检查
+        run: cargo +1.98.1 check --locked --workspace

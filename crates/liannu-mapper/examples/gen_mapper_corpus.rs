@@ -21,21 +21,43 @@ fn dialect_for(id: &str) -> Dialect {
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../corpus/mapper");
     let cases = root.join("cases");
-    let mut ids: Vec<String> = std::fs::read_dir(&cases)
-        .expect("cases dir")
-        .filter_map(|e| {
-            let name = e.expect("entry").file_name().into_string().expect("utf8");
-            name.strip_suffix(".xml").map(String::from)
-        })
-        .collect();
-    ids.sort();
+    // 用例枚举与 mapper_replay 同构：单文件 `*.xml` + 多文件目录用例（文件按路径
+    // 字典序为 file 序）。
+    let mut entries: Vec<(String, Vec<PathBuf>)> = Vec::new();
+    for e in std::fs::read_dir(&cases).expect("cases dir") {
+        let path = e.expect("entry").path();
+        let name = path
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        if let Some(id) = name.strip_suffix(".xml") {
+            entries.push((id.to_string(), vec![path]));
+        } else if path.is_dir() {
+            let mut files: Vec<PathBuf> = std::fs::read_dir(&path)
+                .expect("case dir")
+                .filter_map(|e| {
+                    let p = e.expect("entry").path();
+                    (p.extension().and_then(|x| x.to_str()) == Some("xml")).then_some(p)
+                })
+                .collect();
+            files.sort();
+            assert!(!files.is_empty(), "case dir {} has no xml", name);
+            entries.push((name, files));
+        }
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
 
     let mut lines = Vec::new();
-    for id in &ids {
-        let src = std::fs::read_to_string(cases.join(format!("{id}.xml"))).expect("read case");
+    for (id, files) in &entries {
+        let mut srcs = Vec::new();
+        for f in files {
+            srcs.push(std::fs::read_to_string(f).expect("read case file"));
+        }
+        let refs: Vec<&str> = srcs.iter().map(String::as_str).collect();
         let dialect = dialect_for(id);
         let policy = Policy::new(liannu::PolicyDoc::default(), dialect).expect("policy");
-        let report = liannu_mapper::analyze(dialect, &policy, &[&src]);
+        let report = liannu_mapper::analyze(dialect, &policy, &refs);
         println!(
             "== {id} dialect={} verdict={} stmts={} findings={}",
             dialect.name(),
@@ -71,5 +93,5 @@ fn main() {
     }
     let out = root.join("expected.jsonl");
     std::fs::write(&out, lines.join("\n") + "\n").expect("write expected");
-    println!("wrote {} cases -> {}", ids.len(), out.display());
+    println!("wrote {} cases -> {}", entries.len(), out.display());
 }

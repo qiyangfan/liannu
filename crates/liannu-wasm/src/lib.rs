@@ -3,8 +3,10 @@
 //! 口径（012 design D2）：类型化对象经 serde-wasm-bindgen 进出；规范 JSON 文本由内核
 //! 序列化单一来源产出（`to_canonical_json` / `serde_json::to_string`），逐字节断言只针对
 //! 文本；每个操作成对提供 `<op>`（对象）与 `<op>_text`（规范文本）。错误一律抛
-//! `LiannuError`（`name` 属性为 "LiannuError"，`code` 属性取五类错误码之一），与 C ABI
-//! 错误码对应（ADR-0045）；判定/审核本身不因输入内容抛异常——超过输入上限得到的是一份
+//! `LiannuError`（`name` 属性为 "LiannuError"，`code` 属性取三词错误码之一：
+//! input / policy / internal，常量单点在内核 `liannu::ERROR_CODE_*`）。C ABI 的
+//! 七码表是另一套消费面（go/java 经 liannu_error_code_name 消费），两套词表
+//! 不互通；判定/审核本身不因输入内容抛异常——超过输入上限得到的是一份
 //! verdict=ERROR 的报告。接口面与 `@liannu/core` 相同（wasm-binding 规格）。
 
 #![forbid(unsafe_code)]
@@ -37,7 +39,7 @@ fn liannu_error(code: &'static str, message: &str) -> js_sys::Error {
 /// 未知方言的统一输入错误文案（与 Python 绑定同口径）。
 fn unknown_dialect(dialect: &str) -> js_sys::Error {
     liannu_error(
-        "input",
+        liannu::ERROR_CODE_INPUT,
         &format!("unknown dialect \"{dialect}\"; see liannu.dialects()"),
     )
 }
@@ -46,7 +48,8 @@ fn unknown_dialect(dialect: &str) -> js_sys::Error {
 fn canonical_to_js(text: &str) -> Result<JsValue, js_sys::Error> {
     let value: serde_json::Value =
         serde_json::from_str(text).expect("kernel canonical json must parse");
-    serde_wasm_bindgen::to_value(&value).map_err(|e| liannu_error("internal", &e.to_string()))
+    serde_wasm_bindgen::to_value(&value)
+        .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, &e.to_string()))
 }
 
 /// 目录参数：JSON 文本、JS 对象或 null（无目录）。
@@ -56,11 +59,19 @@ fn catalog_from_js(catalog: &JsValue) -> Result<Option<Catalog>, js_sys::Error> 
     }
     let c: Catalog = if catalog.is_string() {
         let text = catalog.as_string().expect("is_string checked");
-        serde_json::from_str(&text)
-            .map_err(|e| liannu_error("input", &format!("catalog is not valid JSON: {e}")))?
+        serde_json::from_str(&text).map_err(|e| {
+            liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                &format!("catalog is not valid JSON: {e}"),
+            )
+        })?
     } else {
-        serde_wasm_bindgen::from_value(catalog.clone())
-            .map_err(|e| liannu_error("input", &format!("catalog is not JSON serializable: {e}")))?
+        serde_wasm_bindgen::from_value(catalog.clone()).map_err(|e| {
+            liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                &format!("catalog is not JSON serializable: {e}"),
+            )
+        })?
     };
     Ok(Some(c))
 }
@@ -87,7 +98,8 @@ impl LiannuEngine {
         if let Some(v) = max_length {
             options.max_length = v;
         }
-        let inner = Engine::new(d, options).map_err(|e| liannu_error("input", &e.message))?;
+        let inner = Engine::new(d, options)
+            .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.message))?;
         Ok(Self { inner })
     }
 
@@ -96,10 +108,12 @@ impl LiannuEngine {
         self.inner.check(sql, &policy.inner).to_canonical_json()
     }
 
-    /// 判定：返回契约类型对应的 JS 对象。
+    /// 判定：返回契约类型对应的 JS 对象。与其余九个方法同走 text-first
+    /// 同源通道（评审 2026-12-27 F-1）：曾经 check 直转 typed 值，是唯一
+    /// 不经 canonical 文本的出口——canonical 序列化一旦引入键序/数值变换
+    /// 即与 `JSON.parse(check_text)` 分叉且无守卫。
     pub fn check(&self, sql: &str, policy: &LiannuPolicy) -> Result<JsValue, js_sys::Error> {
-        serde_wasm_bindgen::to_value(&self.inner.check(sql, &policy.inner))
-            .map_err(|e| liannu_error("internal", &e.to_string()))
+        canonical_to_js(&self.check_text(sql, policy))
     }
 
     /// 带行级过滤放行：返回执行计划或判定报告的规范 JSON 文本。
@@ -109,13 +123,16 @@ impl LiannuEngine {
         policy: &LiannuPolicy,
         filter: &str,
     ) -> Result<String, js_sys::Error> {
-        let row_filter = liannu::parse_filter(filter).map_err(|e| liannu_error("input", &e))?;
+        let row_filter =
+            liannu::parse_filter(filter).map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e))?;
         self.inner
             .guard(sql, &policy.inner, &row_filter)
             .map(|g| g.to_canonical_json())
             .map_err(|e| match e {
-                liannu::GuardError::Input(i) => liannu_error("input", &i.message),
-                liannu::GuardError::Engine(x) => liannu_error("internal", &x.message),
+                liannu::GuardError::Input(i) => liannu_error(liannu::ERROR_CODE_INPUT, &i.message),
+                liannu::GuardError::Engine(x) => {
+                    liannu_error(liannu::ERROR_CODE_INTERNAL, &x.message)
+                }
             })
     }
 
@@ -157,7 +174,7 @@ impl LiannuEngine {
     pub fn lint_text(&self, sql: &str, policy: &LiannuPolicy) -> Result<String, js_sys::Error> {
         let analysis = self.inner.analyze(sql, &policy.inner, None);
         serde_json::to_string(&analysis.advisory)
-            .map_err(|e| liannu_error("internal", &e.to_string()))
+            .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, &e.to_string()))
     }
 
     /// 规范审核：JS 对象。
@@ -176,7 +193,8 @@ impl LiannuEngine {
         let catalog = catalog_from_js(catalog)?;
         let analysis = self.inner.analyze(sql, &policy.inner, catalog.as_ref());
         let report = liannu::interpret::interpret(&analysis);
-        serde_json::to_string(&report).map_err(|e| liannu_error("internal", &e.to_string()))
+        serde_json::to_string(&report)
+            .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, &e.to_string()))
     }
 
     /// 语义解释报告：JS 对象。
@@ -189,24 +207,30 @@ impl LiannuEngine {
         canonical_to_js(&self.interpret_text(sql, policy, catalog)?)
     }
 
-    /// 查询计划分析（018）：计划输入信封（JSON 文本或 JS 对象）→
-    /// `query-plan-analysis/1` 规范 JSON 文本。状态 BLOCKED/ERROR 是正常结果
-    /// （不抛异常——状态在报告里）。
-    /// 工作负载分析（019）：规范化输入 JSON → `workload-analysis/1` 规范 JSON。
+    /// 工作负载分析（019）：规范化输入 JSON（文本或 JS 对象）→
+    /// `workload-analysis/1` 规范 JSON 文本。状态 ERROR 是正常结果
+    /// （不抛异常——状态在报告里）。曾因 018/019 相邻方法迁移，explain 的
+    /// 文档前半段错位挂在本方法上（评审 2026-12-27 F-3）。
     pub fn workload_text(&self, input: &JsValue) -> Result<String, js_sys::Error> {
         let text = if input.is_string() {
             input.as_string().expect("is_string checked")
         } else {
             serde_wasm_bindgen::from_value::<serde_json::Value>(input.clone())
                 .map_err(|e| {
-                    liannu_error("input", &format!("workload input is not serializable: {e}"))
+                    liannu_error(
+                        liannu::ERROR_CODE_INPUT,
+                        &format!("workload input is not serializable: {e}"),
+                    )
                 })?
                 .to_string()
         };
         let parsed =
             liannu::workload::parse_input(&text, &liannu::workload::WorkloadOptions::default())
                 .map_err(|e| {
-                    liannu_error("input", &format!("workload input is not valid: {}", e))
+                    liannu_error(
+                        liannu::ERROR_CODE_INPUT,
+                        &format!("workload input is not valid: {}", e),
+                    )
                 })?;
         let report = liannu::workload::analyze(&parsed, &|sql, dialect| {
             self.inner.sql_fingerprint(dialect, sql)
@@ -218,15 +242,22 @@ impl LiannuEngine {
         canonical_to_js(&self.workload_text(input)?)
     }
 
+    /// 查询计划分析（018）：计划输入信封（JSON 文本或 JS 对象）→
+    /// `query-plan-analysis/1` 规范 JSON 文本。状态 BLOCKED/ERROR 是正常结果
+    /// （不抛异常——状态在报告里）。
     pub fn explain_text(&self, plan_input: &JsValue) -> Result<String, js_sys::Error> {
         let input: liannu::explain::PlanInput = if plan_input.is_string() {
             let text = plan_input.as_string().expect("is_string checked");
-            serde_json::from_str(&text)
-                .map_err(|e| liannu_error("input", &format!("plan input is not valid JSON: {e}")))?
+            serde_json::from_str(&text).map_err(|e| {
+                liannu_error(
+                    liannu::ERROR_CODE_INPUT,
+                    &format!("plan input is not valid JSON: {e}"),
+                )
+            })?
         } else {
             serde_wasm_bindgen::from_value(plan_input.clone()).map_err(|e| {
                 liannu_error(
-                    "input",
+                    liannu::ERROR_CODE_INPUT,
                     &format!("plan input is not JSON serializable: {e}"),
                 )
             })?
@@ -250,7 +281,7 @@ impl LiannuEngine {
         let catalog = catalog_from_js(catalog)?;
         let analysis = self.inner.analyze(sql, &policy.inner, catalog.as_ref());
         serde_json::to_string(&analysis.lineage)
-            .map_err(|e| liannu_error("internal", &e.to_string()))
+            .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, &e.to_string()))
     }
 
     /// 血缘输出：JS 对象。
@@ -293,19 +324,28 @@ impl LiannuPolicy {
             serde_json::json!({})
         } else if doc.is_string() {
             let text = doc.as_string().expect("is_string checked");
-            serde_json::from_str(&text)
-                .map_err(|e| liannu_error("input", &format!("policy doc is not valid JSON: {e}")))?
+            serde_json::from_str(&text).map_err(|e| {
+                liannu_error(
+                    liannu::ERROR_CODE_INPUT,
+                    &format!("policy doc is not valid JSON: {e}"),
+                )
+            })?
         } else {
             serde_wasm_bindgen::from_value(doc).map_err(|e| {
                 liannu_error(
-                    "input",
+                    liannu::ERROR_CODE_INPUT,
                     &format!("policy doc is not JSON serializable: {e}"),
                 )
             })?
         };
-        let doc: PolicyDoc = serde_json::from_value(value)
-            .map_err(|e| liannu_error("input", &format!("policy doc has invalid fields: {e}")))?;
-        let inner = Policy::new(doc, d).map_err(|e| liannu_error("policy", &e.message))?;
+        let doc: PolicyDoc = serde_json::from_value(value).map_err(|e| {
+            liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                &format!("policy doc has invalid fields: {e}"),
+            )
+        })?;
+        let inner =
+            Policy::new(doc, d).map_err(|e| liannu_error(liannu::ERROR_CODE_POLICY, &e.message))?;
         Ok(Self { inner })
     }
 }
@@ -322,12 +362,15 @@ fn format_report_inner(
     } else if options.is_string() {
         let text = options.as_string().expect("is_string checked");
         serde_json::from_str(&text).map_err(|e| {
-            liannu_error("input", &format!("format options are not valid JSON: {e}"))
+            liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                &format!("format options are not valid JSON: {e}"),
+            )
         })?
     } else {
         serde_wasm_bindgen::from_value(options.clone()).map_err(|e| {
             liannu_error(
-                "input",
+                liannu::ERROR_CODE_INPUT,
                 &format!("format options are not JSON serializable: {e}"),
             )
         })?
@@ -339,7 +382,8 @@ fn format_report_inner(
 #[wasm_bindgen(js_name = formatText)]
 pub fn format_text(sql: &str, dialect: &str, options: &JsValue) -> Result<String, js_sys::Error> {
     let report = format_report_inner(sql, dialect, options)?;
-    serde_json::to_string(&report).map_err(|e| liannu_error("internal", &e.to_string()))
+    serde_json::to_string(&report)
+        .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, &e.to_string()))
 }
 
 /// 格式化：返回结果报告的 JS 对象（`{status:"formatted"|"passthrough", ...}`）。
@@ -355,16 +399,17 @@ pub fn mongo_text(
     product: String,
     declared_version: String,
 ) -> Result<String, js_sys::Error> {
-    let input = liannu::mongo::parse_input(
+    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model(
+        liannu::ModelKind::Mongodb,
         &request,
-        liannu::mongo::MongoDeclaration {
-            product,
-            declared_version,
-        },
-        &liannu::mongo::MongoOptions::default(),
+        (&product, &declared_version),
+        &[],
+        "",
+        liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
     )
-    .map_err(|e| liannu_error("input", &e.to_string()))?;
-    Ok(liannu::mongo::analyze(&input).to_canonical_json())
+    .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
+    .map(|env| env.to_canonical_json())
 }
 
 /// MongoDB（032）：JS 对象形态。
@@ -385,17 +430,17 @@ pub fn es_text(
     declared_version: String,
     targets: Option<Vec<String>>,
 ) -> Result<String, js_sys::Error> {
-    let input = liannu::es::parse_input(
+    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model(
+        liannu::ModelKind::Elasticsearch,
         &request,
-        liannu::es::EsDeclaration {
-            product,
-            declared_version,
-        },
-        targets.unwrap_or_default(),
-        &liannu::es::EsOptions::default(),
+        (&product, &declared_version),
+        &targets.unwrap_or_default(),
+        "",
+        liannu::es::DEFAULT_MAX_INPUT_BYTES,
     )
-    .map_err(|e| liannu_error("input", &e.to_string()))?;
-    Ok(liannu::es::analyze(&input).to_canonical_json())
+    .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
+    .map(|env| env.to_canonical_json())
 }
 
 /// Elasticsearch（033）：JS 对象形态。
@@ -416,16 +461,17 @@ pub fn redis_text(
     product: String,
     declared_version: String,
 ) -> Result<String, js_sys::Error> {
-    let input = liannu::redis::parse_input(
+    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model(
+        liannu::ModelKind::Redis,
         &request,
-        liannu::redis::RedisDeclaration {
-            product,
-            declared_version,
-        },
-        &liannu::redis::RedisOptions::default(),
+        (&product, &declared_version),
+        &[],
+        "",
+        liannu::redis::DEFAULT_MAX_INPUT_BYTES,
     )
-    .map_err(|e| liannu_error("input", &e.to_string()))?;
-    Ok(liannu::redis::analyze(&input).to_canonical_json())
+    .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
+    .map(|env| env.to_canonical_json())
 }
 
 /// Redis（034）：JS 对象形态。
@@ -446,17 +492,17 @@ pub fn milvus_text(
     product: String,
     declared_version: String,
 ) -> Result<String, js_sys::Error> {
-    let input = liannu::milvus::parse_input(
-        &endpoint,
+    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model(
+        liannu::ModelKind::Milvus,
         &request,
-        liannu::milvus::MilvusDeclaration {
-            product,
-            declared_version,
-        },
-        &liannu::milvus::MilvusOptions::default(),
+        (&product, &declared_version),
+        &[],
+        &endpoint,
+        liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
     )
-    .map_err(|e| liannu_error("input", &e.to_string()))?;
-    Ok(liannu::milvus::analyze(&input).to_canonical_json())
+    .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
+    .map(|env| env.to_canonical_json())
 }
 
 /// Milvus（035）：JS 对象形态。
@@ -487,16 +533,17 @@ pub fn memcached_text(
     product: String,
     declared_version: String,
 ) -> Result<String, js_sys::Error> {
-    let input = liannu::memcached::parse_input(
+    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model(
+        liannu::ModelKind::Memcached,
         &request,
-        liannu::memcached::MemcachedDeclaration {
-            product,
-            declared_version,
-        },
-        &liannu::memcached::MemcachedOptions::default(),
+        (&product, &declared_version),
+        &[],
+        "",
+        liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
     )
-    .map_err(|e| liannu_error("input", &e.to_string()))?;
-    Ok(liannu::memcached::analyze(&input).to_canonical_json())
+    .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
+    .map(|env| env.to_canonical_json())
 }
 
 /// 内置规则清单：与命令行/Python 的 rules 清单同一实现（advisory 规则元数据）。
@@ -716,5 +763,27 @@ mod tests {
         assert!(rules.contains("\"id\":\"SEM.001\""), "{rules}");
         let dialects = super::dialects();
         assert!(dialects.contains("\"postgres\""), "{dialects}");
+    }
+}
+
+#[cfg(test)]
+mod error_code_guard {
+    /// 评审 2026-12-27 B-4 护栏：错误码词表单点在内核 `liannu::ERROR_CODE_*`，
+    /// 本 crate 源码（实现段）不得再出现引号包裹的错误码字面量——新字面量
+    /// 即词表第二份拼写，改这里不如改常量单点。
+    #[test]
+    fn error_code_vocabulary_comes_from_core_constants_only() {
+        let text = include_str!("lib.rs");
+        // 本文件的测试块属性是 wasm-bindgen-test 形态，实现段切分按它来。
+        let implementation = text
+            .split("#[cfg(all(test, target_arch = \"wasm32\"))]")
+            .next()
+            .expect("impl section");
+        for word in ["\"input\"", "\"policy\"", "\"internal\""] {
+            assert!(
+                !implementation.contains(word),
+                "错误码字面量 {word} 应改用 liannu::ERROR_CODE_* 常量"
+            );
+        }
     }
 }

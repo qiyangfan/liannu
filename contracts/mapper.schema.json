@@ -13,9 +13,6 @@
     "dialect_evidence": {
       "$ref": "#/$defs/Evidence"
     },
-    "dialect_tier": {
-      "$ref": "#/$defs/Tier"
-    },
     "engine_version": {
       "type": "string"
     },
@@ -58,7 +55,6 @@
     "contract_version",
     "engine_version",
     "dialect",
-    "dialect_tier",
     "dialect_evidence",
     "verdict",
     "reason",
@@ -493,14 +489,6 @@
       "required": [
         "start",
         "end"
-      ]
-    },
-    "Tier": {
-      "description": "方言档位（报告字段；002 起十四种方言一律为 certified——两档已被证据等级\n取代，ADR-0010；字段按 011 的弃用政策保留两个次版本后废弃）。",
-      "type": "string",
-      "enum": [
-        "certified",
-        "experimental"
       ]
     },
     "Verdict": {

@@ -96,8 +96,10 @@ cargo +1.98.1 check --locked --workspace
 - 核心库内部模块一律 `pub(crate)`，对外类型只在 `lib.rs` 门面出现一次。
 - **认识解析器类型的只有 `adapt.rs` 与 `parse/`**：规则、策略、报告、scope、方言目录的
   **实现代码**里出现 `sqlparser` 即违规——机器门禁是 `crates/liannu/tests/architecture.rs`
-  （扫描实现段；`#[cfg(test)]` 测试块作为驱动用例豁免）。树消费边界的五个模块
-  （engine / format / catalog / profile / resolve）允许引用解析器类型（ADR-0072 口径）。
+  （扫描实现段；`#[cfg(test)]` 测试块作为驱动用例豁免）。树消费边界的六个模块
+  （engine / format / catalog / profile / resolve / lineage）允许引用解析器类型
+  （ADR-0072 口径；lineage 为 0099 批次增补，e90b9c8 把 lineage_stage 挪出 engine
+  时三份清单没跟上，2026-12-27 裁决补登记）。
 - 方言差异只进方言包：规则代码里出现方言分支即违规。规则层不认识方言，只认识结构模型。
 - 凡「漏了就放行」的位置：穷尽匹配交给编译器，或通配分支拒绝，或配一条对抗用例。
 - 每条安全规则先写失败用例再实现；每个拦截码同时有一条拦截场景与一条放行场景。

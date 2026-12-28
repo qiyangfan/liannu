@@ -7,7 +7,7 @@
 /// 根语句类型。只读三类之外一律拒绝。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StmtKind {
-    /// 普通 SELECT（含 TABLE 简写作根的括号形态？不——TABLE 简写在括号内记为子查询）。
+    /// 普通 SELECT；TABLE 简写在括号内按子查询记（简写作根是 SetExpr::Table 形态，见 stmt_kind）。
     Query,
     /// 集合运算（UNION / INTERSECT / EXCEPT / MINUS，v2 放行）。
     SetOperation,

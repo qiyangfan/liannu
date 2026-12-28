@@ -30,7 +30,7 @@ pub struct Cli {
 pub const VERSION_LINE: &str = concat!(
     "engine ",
     env!("CARGO_PKG_VERSION"),
-    "\ncontract 2.0.0\nc_abi 2"
+    "\ncontract 3.0.0\nc_abi 2"
 );
 
 /// 完整命令集合，由 `Cli` 解析并由 `run` 执行。
@@ -61,9 +61,12 @@ pub enum Command {
         /// SQL 文件（可多次给定）；省略时从标准输入读取。
         #[arg(value_name = "PATH")]
         files: Vec<String>,
-        /// 方言；可省略并从输入首行的 liannu:dialect 声明读取。
+        /// 方言；可省略并从输入首行的 liannu:dialect 声明或配置文件读取。
         #[arg(long, value_enum)]
         dialect: Option<DialectArg>,
+        /// 工作区根（009 就近发现的上界；缺省按 Git 仓库根/主目录推定）。
+        #[arg(long)]
+        root: Option<String>,
         /// 触发失败的最低级别（默认 warning）。
         #[arg(long, value_enum, default_value = "warning")]
         fail_on: LintFailLevel,
@@ -217,14 +220,23 @@ pub enum Command {
         #[arg(long)]
         plan003_ratio_min: Option<u64>,
     },
-    /// 配置文件驱动的判定（009 任务 3.x）：.liannu.json 的就近发现与合并。
+    /// 配置文件驱动的判定（009）：`.liannu.yaml`/`.liannu.json` 的就近发现与合并。
     Config {
-        /// 显式配置文件（缺省时自动发现 .liannu.json）。
+        /// 显式配置文件（缺省时按就近发现收集配置链）。
         #[arg(long)]
         config: Option<String>,
-        /// 打印解析后的配置。
+        /// 工作区根（缺省按 Git 仓库根/主目录推定）。
+        #[arg(long)]
+        root: Option<String>,
+        /// 打印解析并合并后的生效配置。
         #[arg(long)]
         show: bool,
+    },
+    /// 导出结构定义（009）：配置文件的 JSON Schema，编辑器用它做补全与校验。
+    Schema {
+        /// 导出目标。
+        #[arg(value_enum)]
+        target: SchemaTarget,
     },
     /// 格式化 SQL（005）：标准输入或文件参数；`--write` 写回文件。
     Format {
@@ -232,6 +244,9 @@ pub enum Command {
         dialect: DialectArg,
         /// SQL 文件；省略时读标准输入。
         sql_file: Option<String>,
+        /// 工作区根（009 就近发现的上界；缺省按 Git 仓库根/主目录推定）。
+        #[arg(long)]
+        root: Option<String>,
         /// 写回文件（与 sql_file 配合）。
         #[arg(long)]
         write: bool,
@@ -279,7 +294,7 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// MCP 服务（016）：17 个只检查不执行的工具；stdio 默认，--http 显式才对外。
+    /// MCP 服务（016）：18 个只检查不执行的工具；stdio 默认，--http 显式才对外。
     Mcp {
         /// Streamable HTTP 绑定地址（缺省只跑 stdio；对外必须显式给出）。
         #[arg(long)]
@@ -605,6 +620,7 @@ fn run_parsed(command: &Command, stdin: &str, out: &mut dyn Write, err: &mut dyn
         Command::Lint {
             files,
             dialect,
+            root,
             fail_on,
             profile,
             catalog,
@@ -612,6 +628,7 @@ fn run_parsed(command: &Command, stdin: &str, out: &mut dyn Write, err: &mut dyn
         } => run_lint(
             files,
             *dialect,
+            root.as_deref(),
             *fail_on,
             *profile == Some(LintProfileArg::Migration),
             catalog.as_deref(),
@@ -728,7 +745,10 @@ fn run_parsed(command: &Command, stdin: &str, out: &mut dyn Write, err: &mut dyn
             out,
             err,
         ),
-        Command::Config { config, show } => run_config(config.clone(), *show, out, err),
+        Command::Config { config, root, show } => {
+            run_config(config.clone(), root.as_deref(), *show, out, err)
+        }
+        Command::Schema { target } => run_schema(target, out, err),
         Command::Workload { file, collect } => {
             run_workload(file.as_deref(), *collect, stdin, out, err)
         }
@@ -830,6 +850,7 @@ fn run_parsed(command: &Command, stdin: &str, out: &mut dyn Write, err: &mut dyn
         Command::Format {
             dialect,
             sql_file,
+            root,
             write,
             check,
             json,
@@ -838,6 +859,7 @@ fn run_parsed(command: &Command, stdin: &str, out: &mut dyn Write, err: &mut dyn
         } => run_format(
             dialect.to_dialect(),
             sql_file.clone(),
+            root.as_deref(),
             stdin,
             *write,
             *check,
@@ -911,9 +933,12 @@ fn build_engine(
     max_length: Option<usize>,
     err: &mut dyn Write,
 ) -> Result<Engine, i32> {
+    // 默认档单点取自内核 EngineOptions::default()——曾经这里抄的是字面量，
+    // 与同文件 stdin_limit 的常量口径并存；内核默认档调整时 CLI 必须跟随。
+    let o = EngineOptions::default();
     let options = EngineOptions {
-        max_depth: max_depth.unwrap_or(32),
-        max_length: max_length.unwrap_or(64 * 1024),
+        max_depth: max_depth.unwrap_or(o.max_depth),
+        max_length: max_length.unwrap_or(o.max_length),
     };
     Engine::new(dialect, options).map_err(|e| {
         let _ = writeln!(err, "error: {e}");
@@ -1443,6 +1468,7 @@ fn run_fix(
 fn run_lint(
     files: &[String],
     explicit_dialect: Option<DialectArg>,
+    root: Option<&str>,
     fail_on: LintFailLevel,
     migration_profile: bool,
     catalog_path: Option<&str>,
@@ -1478,6 +1504,24 @@ fn run_lint(
 
     let mut failed = false;
     for (path, sql) in inputs {
+        // 配置链（009 就近发现）：按文件所在目录向上收集并级联合并；stdin
+        // 输入没有路径，按当前目录取链。配置装载失败按用法错误退出。
+        let file_dir = if path.is_empty() {
+            std::env::current_dir().unwrap_or_default()
+        } else {
+            std::path::Path::new(&path)
+                .parent()
+                .map(std::path::Path::to_path_buf)
+                .unwrap_or_default()
+        };
+        let config = match effective_config(None, root, &file_dir) {
+            Ok((_, config)) => config,
+            Err(e) => {
+                let _ = writeln!(err, "error: {e}");
+                usage_error = true;
+                continue;
+            }
+        };
         // 首行方言声明（内核单点：cli 与 LSP 同一解析，见 Dialect::from_first_line）。
         let declared_dialect = match Dialect::from_first_line(&sql) {
             Some(Ok(dialect)) => Some(dialect),
@@ -1503,10 +1547,26 @@ fn run_lint(
             (Some(cli), _) => Some(cli.to_dialect()),
             (None, header) => header,
         };
-        let Some(dialect) = selected else {
-            let _ = writeln!(err, "error: pass --dialect or declare it on the first line");
-            usage_error = true;
-            continue;
+        // 方言确定顺序（009/015 同口径）：旗标 > 首行声明 > 配置路径规则 >
+        // 配置默认方言；都没有才是用法错误。
+        let dialect = match selected {
+            Some(d) => d,
+            None => match configured_dialect(&config, &path) {
+                Ok(Some(d)) => d,
+                Ok(None) => {
+                    let _ = writeln!(
+                        err,
+                        "error: pass --dialect, declare it on the first line, or set it in the config file"
+                    );
+                    usage_error = true;
+                    continue;
+                }
+                Err(e) => {
+                    let _ = writeln!(err, "error: {e}");
+                    usage_error = true;
+                    continue;
+                }
+            },
         };
         let engine = match build_engine(dialect, None, None, err) {
             Ok(engine) => engine,
@@ -1533,7 +1593,12 @@ fn run_lint(
             },
             None => None,
         };
+        // 审核设置（009 lint 段）：停用清单与性能阈值覆盖来自配置链的合并
+        // 结果；`--profile` 只控迁移包视角（规格未给配置键，保持旗标）。
+        let lint_config = config.lint.clone().unwrap_or_default();
         let options = liannu::advisory::AdvisoryOptions {
+            disabled_rules: lint_config.disable.clone().unwrap_or_default(),
+            perf_thresholds: lint_config.thresholds.clone(),
             migration_profile,
             ..Default::default()
         };
@@ -1995,13 +2060,10 @@ fn policy_test_paths(path: &str) -> Result<Vec<std::path::PathBuf>, String> {
 }
 
 /// Executes one case using only the in-process analysis and guard APIs.
+/// 输入字段校验在装载循环的 `validate_policy_test_case` 单点完成——本函数
+/// 曾经把 name/sql/dialect 再校验一遍（先校验后执行的收敛只做了一半，
+/// 评审 2026-12-27 D-3）。
 fn run_policy_test_case(case: &PolicyTestCase) -> Result<(), String> {
-    if case.name.trim().is_empty() {
-        return Err("invalid field \"name\": must not be empty".to_string());
-    }
-    if case.sql.trim().is_empty() {
-        return Err("invalid field \"sql\": must not be empty".to_string());
-    }
     let dialect = Dialect::from_name(&case.dialect).ok_or_else(|| {
         format!(
             "invalid field \"dialect\": unknown dialect \"{}\"",
@@ -2465,69 +2527,138 @@ fn run_catalog_build(
     }
 }
 
-/// .liannu.json 的结构与就近发现（009 任务 3.1/3.2；YAML 形态为持续项）。
-#[derive(Debug, Clone, Default, serde::Deserialize, serde::Serialize)]
-pub struct Config {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dialect: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy_file: Option<String>,
-    /// 格式化选项的子集（与 005 D6 对齐）。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub keyword_case: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line_width: Option<usize>,
+/// `.liannu.yaml`（009 规格主形态）与 `.liannu.json`（009 初版实现留存的等价
+/// 形态）的共用结构。解析、合并与键集的单点在核心库 `liannu::config::
+/// WorkspaceConfig`（评审 2026-12-27 B-7：曾经 CLI 与 LSP 各持一份手写平行定义
+/// 且已实质漂移）；本 crate 只做文件发现、读取与级联的驱动。
+pub use liannu::config::WorkspaceConfig as Config;
+
+/// 结构定义导出目标（009「结构定义公开」）。
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum SchemaTarget {
+    /// 配置文件的结构定义（JSON Schema，与 contracts/config.schema.json 同源）。
+    Config,
 }
 
-/// 就近发现：从当前目录向上找 .liannu.json（009 任务 3.2）。
-pub fn discover_config(start: &std::path::Path) -> Option<std::path::PathBuf> {
+/// 工作区根（009）：`--root` 指定的目录 > 文件所在 Git 仓库的根目录 > 用户
+/// 主目录。`.git`（目录或 worktree 文件）只在主目录及其下层找——根的选取
+/// 不越过用户主目录。
+fn workspace_root(explicit_root: Option<&str>, start: &std::path::Path) -> std::path::PathBuf {
+    if let Some(r) = explicit_root {
+        return std::path::PathBuf::from(r);
+    }
+    let home = std::env::home_dir();
     let mut dir = Some(start.to_path_buf());
     while let Some(d) = dir {
-        let candidate = d.join(".liannu.json");
-        if candidate.exists() {
-            return Some(candidate);
+        if d.join(".git").exists() {
+            return d;
+        }
+        if Some(&d) == home.as_ref() {
+            break;
         }
         dir = d.parent().map(std::path::Path::to_path_buf);
     }
-    None
+    home.unwrap_or_else(|| start.to_path_buf())
+}
+
+/// 逐目录配置文件（009 就近发现）：`.liannu.yaml` 优先，同目录并存时
+/// `.liannu.json` 不再参与；每层至多取一份。
+fn config_file_for_dir(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let yaml = dir.join(".liannu.yaml");
+    if yaml.exists() {
+        return Some(yaml);
+    }
+    let json = dir.join(".liannu.json");
+    json.exists().then_some(json)
+}
+
+fn load_one_config(path: &std::path::Path) -> Result<Config, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read config \"{}\": {e}", path.display()))?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    Config::parse(&text, name)
+        .map_err(|e| format!("config \"{}\" is not valid: {e}", path.display()))
+}
+
+/// 就近发现与级联合并（009）：显式路径只读那一份；否则从 file_dir 向上收集
+/// 配置链到工作区根，远者先并、近者覆盖（`WorkspaceConfig::merged_over`）。
+/// 返回生效配置与决定它的文件（目录链上没有任何配置文件时为 `None`——
+/// 缺配置是常态，不是错误）。
+pub fn effective_config(
+    explicit: Option<&str>,
+    root: Option<&str>,
+    file_dir: &std::path::Path,
+) -> Result<(Option<std::path::PathBuf>, Config), String> {
+    if let Some(p) = explicit {
+        let path = std::path::PathBuf::from(p);
+        let config = load_one_config(&path)?;
+        return Ok((Some(path), config));
+    }
+    let root_dir = workspace_root(root, file_dir);
+    // 比较与走查统一在规范化路径上进行：macOS 的 /var → /private/var 一类软链
+    // 会让 temp_dir() 与 current_dir() 给出同地不同名的前缀，组件级 starts_with
+    // 失配把用户声明的根静默判成「无关」。任一侧不存在（如显式根拼错）时保留
+    // 原路径，由 starts_with 判无关。
+    let file_dir = file_dir
+        .canonicalize()
+        .unwrap_or_else(|_| file_dir.to_path_buf());
+    let root_dir = root_dir.canonicalize().unwrap_or_else(|_| root_dir.clone());
+    // 主目录封顶（规格「任何情况下 SHALL NOT 越过用户的主目录」/「不读主目录
+    // 之外的配置」）：工作区根不在 file_dir 的祖先链上——文件在主目录之外且
+    // 没有 Git 根/显式根（root 退到 home），或显式根与文件无关——向上走会越过
+    // 主目录直抵文件系统根；此时不读任何配置，按缺省档生效。
+    if !file_dir.starts_with(&root_dir) {
+        return Ok((None, Config::default()));
+    }
+    let mut files = Vec::new();
+    let mut dir = Some(file_dir.to_path_buf());
+    while let Some(d) = dir {
+        if let Some(f) = config_file_for_dir(&d) {
+            files.push(f);
+        }
+        if d == root_dir {
+            break;
+        }
+        dir = d.parent().map(std::path::Path::to_path_buf);
+    }
+    let mut effective = Config::default();
+    let mut source = None;
+    // files 是近→远收集的；折叠时反过来（远者先并，近者覆盖）。
+    for f in files.into_iter().rev() {
+        effective = load_one_config(&f)?.merged_over(effective);
+        source = Some(f);
+    }
+    Ok((source, effective))
+}
+
+/// 按路径取配置方言（009「方言按路径匹配」）：路径规则位先于默认方言位；
+/// 方言名未登记按配置错误处理（审核命令的用法错误，退出 2）。
+fn configured_dialect(config: &Config, path: &str) -> Result<Option<Dialect>, String> {
+    let name = match config
+        .dialect_for_path(path)
+        .or_else(|| config.dialect.clone())
+    {
+        Some(n) => n,
+        None => return Ok(None),
+    };
+    match Dialect::from_name(&name) {
+        Some(d) => Ok(Some(d)),
+        None => Err(format!("config names unknown dialect \"{name}\"")),
+    }
 }
 
 fn run_config(
     config_path: Option<String>,
+    root: Option<&str>,
     show: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let path = match config_path {
-        Some(p) => std::path::PathBuf::from(p),
-        None => match discover_config(&std::env::current_dir().unwrap_or_default()) {
-            Some(p) => p,
-            None => {
-                let _ = writeln!(
-                    err,
-                    "error: no .liannu.json found in this directory or above"
-                );
-                return 2;
-            }
-        },
-    };
-    let text = match std::fs::read_to_string(&path) {
-        Ok(t) => t,
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let (source, config) = match effective_config(config_path.as_deref(), root, &cwd) {
+        Ok(found) => found,
         Err(e) => {
-            let _ = writeln!(err, "error: cannot read config \"{}\": {e}", path.display());
-            return 2;
-        }
-    };
-    let config: Config = match serde_json::from_str(&text) {
-        Ok(c) => c,
-        Err(e) => {
-            let _ = writeln!(
-                err,
-                "error: config \"{}\" is not valid: {e}",
-                path.display()
-            );
+            let _ = writeln!(err, "error: {e}");
             return 2;
         }
     };
@@ -2538,18 +2669,37 @@ fn run_config(
             serde_json::to_string_pretty(&config).expect("serialize")
         );
     } else {
-        let _ = writeln!(out, "config: {}", path.display());
-        if let Some(d) = &config.dialect {
-            let _ = writeln!(out, "dialect: {d}");
+        match &source {
+            Some(p) => {
+                let _ = writeln!(out, "config: {}", p.display());
+                if let Some(d) = &config.dialect {
+                    let _ = writeln!(out, "dialect: {d}");
+                }
+            }
+            None => {
+                let _ = writeln!(out, "config: (none found — defaults apply)");
+            }
         }
     }
     0
+}
+
+fn run_schema(target: &SchemaTarget, out: &mut dyn Write, _err: &mut dyn Write) -> i32 {
+    match target {
+        SchemaTarget::Config => {
+            // 生成口径单点在核心库（contracts/config.schema.json 由
+            // gen_contracts 写入、contracts_sync 逐字节守卫同一份文本）。
+            let _ = write!(out, "{}", liannu::config::schema_text());
+            0
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn run_format(
     dialect: Dialect,
     sql_file: Option<String>,
+    root: Option<&str>,
     stdin: &str,
     write: bool,
     check: bool,
@@ -2579,7 +2729,24 @@ fn run_format(
         );
         return 2;
     }
-    let options = liannu::FormatOptions::default();
+    // 排版选项（009）：配置 `format` 段为基座（clone 下来就生效），未声明的
+    // 键回落 005 契约默认值；配置装载失败按用法错误退出。
+    let file_dir = sql_file_clone
+        .as_deref()
+        .and_then(|p| {
+            std::path::Path::new(p)
+                .parent()
+                .map(std::path::Path::to_path_buf)
+        })
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+    let config = match effective_config(None, root, &file_dir) {
+        Ok((_, config)) => config,
+        Err(e) => {
+            let _ = writeln!(err, "error: {e}");
+            return 2;
+        }
+    };
+    let options = config.format.map(|f| f.resolve()).unwrap_or_default();
     let range = range_start.zip(range_end);
     let ranged_text = match range {
         Some((start, end)) => {

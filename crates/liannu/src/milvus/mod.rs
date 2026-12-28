@@ -51,13 +51,6 @@ pub struct MilvusDeclaration {
 }
 
 /// 稳定输入错误码。
-pub mod code {
-    pub const INPUT_MALFORMED: &str = "MILVUS_INPUT_MALFORMED";
-    pub const INPUT_TOO_LARGE: &str = "MILVUS_INPUT_TOO_LARGE";
-    pub const UNKNOWN_ENDPOINT: &str = "MILVUS_UNKNOWN_ENDPOINT";
-    pub const UNKNOWN_FIELD: &str = "MILVUS_UNKNOWN_FIELD";
-}
-
 /// 端点身份（封闭枚举；数据访问面 + 集合管理面分族）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -166,9 +159,20 @@ pub enum MilvusRequest {
         body: Value,
     },
     Invalid {
-        code: &'static str,
+        code: MilvusInvalidCode,
         message: String,
     },
+}
+
+/// Invalid 通道的稳定码（封闭枚举）：analyze 边界的映射由编译器穷尽——
+/// 曾经 `&'static str` 通道靠手写映射臂回接 code:: 串，通配兜底会把未来
+/// 新码静默标成 INPUT_MALFORMED（方向安全但码错，评审 2026-12-27 A-3）。
+#[derive(Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+pub enum MilvusInvalidCode {
+    Malformed,
+    TooLarge,
+    UnknownEndpoint,
+    UnknownField,
 }
 
 /// 分析输入。
@@ -353,42 +357,50 @@ pub fn parse_input(
         declared_version,
     } = declaration;
     crate::envelope::validate_declaration(&product, &declared_version)?;
-    let invalid = |code: &'static str, message: String| {
+    let invalid = |code: MilvusInvalidCode, message: String| {
         Ok(MilvusInput {
             product: product.clone(),
             declared_version: declared_version.clone(),
             request: MilvusRequest::Invalid { code, message },
         })
     };
-    if let Some(message) = crate::envelope::size_overflow(raw, options.max_input_bytes) {
-        return invalid(code::INPUT_TOO_LARGE, message);
-    }
-    let endpoint = match parse_endpoint(endpoint_raw) {
-        Ok(e) => e,
-        Err(name) => {
-            return invalid(
-                code::UNKNOWN_ENDPOINT,
-                format!(
-                    "unknown endpoint {name:?}; supported: search, query, hybrid_search, \
-                     get, insert, upsert, delete, collections/*, index/*"
-                ),
-            )
-        }
-    };
-    let body: Value = match crate::envelope::parse_json_value(raw) {
+    // 三步闸门走共享单点：中段钩子承载端点解析（端点身份插在大小与 JSON
+    // 之间是本模型的规格优先序 TooLarge > UnknownEndpoint > Malformed）——
+    // 曾经手排三步旁路 gate_input，闸门再加第三步时本模型会静默缺失
+    // （评审 2026-12-27 A-2）。失败到稳定码的映射在 Err 臂保持本模型口径。
+    let mut endpoint: Option<MilvusEndpoint> = None;
+    let body: Value = match crate::envelope::gate_input(
+        raw,
+        options.max_input_bytes,
+        "invalid request body json",
+        |_| match parse_endpoint(endpoint_raw) {
+            Ok(e) => {
+                endpoint = Some(e);
+                Ok(())
+            }
+            Err(name) => Err(format!(
+                "unknown endpoint {name:?}; supported: search, query, hybrid_search, \
+                 get, insert, upsert, delete, collections/*, index/*"
+            )),
+        },
+    ) {
         Ok(v) => v,
-        Err(e) => {
-            return invalid(
-                code::INPUT_MALFORMED,
-                format!("invalid request body json: {e}"),
-            )
+        Err(crate::envelope::InputGateError::TooLarge(message)) => {
+            return invalid(MilvusInvalidCode::TooLarge, message)
+        }
+        Err(crate::envelope::InputGateError::Model(message)) => {
+            return invalid(MilvusInvalidCode::UnknownEndpoint, message)
+        }
+        Err(crate::envelope::InputGateError::Malformed(message)) => {
+            return invalid(MilvusInvalidCode::Malformed, message)
         }
     };
+    let endpoint = endpoint.expect("gate_input runs the middle hook exactly once before Ok");
     let obj = match body.as_object() {
         Some(o) => o,
         None => {
             return invalid(
-                code::INPUT_MALFORMED,
+                MilvusInvalidCode::Malformed,
                 "request body must be a json object".to_string(),
             )
         }
@@ -400,7 +412,7 @@ pub fn parse_input(
         .unwrap_or(true)
     {
         return invalid(
-            code::INPUT_MALFORMED,
+            MilvusInvalidCode::Malformed,
             "collectionName is required and must be a non-empty string".to_string(),
         );
     }
@@ -408,7 +420,7 @@ pub fn parse_input(
         for key in obj.keys() {
             if !allowed.contains(&key.as_str()) {
                 return invalid(
-                    code::UNKNOWN_FIELD,
+                    MilvusInvalidCode::UnknownField,
                     format!(
                         "unknown field {key:?} for endpoint {endpoint_raw:?} (field surface \
                          frozen at Milvus 3.0)"
@@ -421,7 +433,7 @@ pub fn parse_input(
             for key in sp.keys() {
                 if !FIELDS_SEARCH_PARAMS.contains(&key.as_str()) {
                     return invalid(
-                        code::UNKNOWN_FIELD,
+                        MilvusInvalidCode::UnknownField,
                         format!("unknown searchParams key {key:?}"),
                     );
                 }
@@ -430,7 +442,7 @@ pub fn parse_input(
                 for key in p.keys() {
                     if !FIELDS_PARAMS.contains(&key.as_str()) {
                         return invalid(
-                            code::UNKNOWN_FIELD,
+                            MilvusInvalidCode::UnknownField,
                             format!("unknown searchParams.params key {key:?}"),
                         );
                     }
@@ -443,34 +455,34 @@ pub fn parse_input(
                 .is_some_and(|data| data.is_object() || data.is_array())
         {
             return invalid(
-                code::INPUT_MALFORMED,
+                MilvusInvalidCode::Malformed,
                 "insert and upsert require data as a JSON object or array".to_string(),
             );
         }
         if endpoint == MilvusEndpoint::HybridSearch {
             let Some(items) = obj.get("search").and_then(Value::as_array) else {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    MilvusInvalidCode::Malformed,
                     "hybrid_search requires search to be an array".to_string(),
                 );
             };
             if items.is_empty() {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    MilvusInvalidCode::Malformed,
                     "hybrid_search search array must not be empty".to_string(),
                 );
             }
             for (i, item) in items.iter().enumerate() {
                 let Some(io) = item.as_object() else {
                     return invalid(
-                        code::INPUT_MALFORMED,
+                        MilvusInvalidCode::Malformed,
                         format!("search[{i}] must be an object"),
                     );
                 };
                 for key in io.keys() {
                     if !FIELDS_SEARCH_ITEM.contains(&key.as_str()) {
                         return invalid(
-                            code::UNKNOWN_FIELD,
+                            MilvusInvalidCode::UnknownField,
                             format!("unknown field {key:?} in search[{i}]"),
                         );
                     }
@@ -479,7 +491,7 @@ pub fn parse_input(
                     for key in p.keys() {
                         if !FIELDS_PARAMS.contains(&key.as_str()) {
                             return invalid(
-                                code::UNKNOWN_FIELD,
+                                MilvusInvalidCode::UnknownField,
                                 format!("unknown params key {key:?} in search[{i}]"),
                             );
                         }
@@ -491,13 +503,13 @@ pub fn parse_input(
     for (position, filter_value, expr_params) in filter_positions(endpoint, &body) {
         let Some(filter) = filter_value.as_str() else {
             return invalid(
-                code::INPUT_MALFORMED,
+                MilvusInvalidCode::Malformed,
                 format!("filter at {position} must be a string"),
             );
         };
         if let Some(parameter) = missing_template_parameter(filter, expr_params) {
             return invalid(
-                code::INPUT_MALFORMED,
+                MilvusInvalidCode::Malformed,
                 format!(
                     "filter at {position} references template parameter {parameter:?} missing from exprParams"
                 ),
@@ -520,10 +532,10 @@ pub fn analyze(input: &MilvusInput) -> ModelEnvelope {
     let (verdict, payload) = match &input.request {
         MilvusRequest::Invalid { code, message } => {
             let milvus_code = match *code {
-                code::INPUT_TOO_LARGE => MilvusCode::InputTooLarge,
-                code::UNKNOWN_ENDPOINT => MilvusCode::UnknownEndpoint,
-                code::UNKNOWN_FIELD => MilvusCode::UnknownField,
-                _ => MilvusCode::InputMalformed,
+                MilvusInvalidCode::TooLarge => MilvusCode::InputTooLarge,
+                MilvusInvalidCode::UnknownEndpoint => MilvusCode::UnknownEndpoint,
+                MilvusInvalidCode::UnknownField => MilvusCode::UnknownField,
+                MilvusInvalidCode::Malformed => MilvusCode::InputMalformed,
             };
             (
                 crate::report::Verdict::Error,
@@ -1151,14 +1163,7 @@ fn single_equality(filter: &str) -> bool {
     )
 }
 
-fn as_int(value: &Value) -> Option<i64> {
-    match value {
-        Value::Number(n) => n
-            .as_i64()
-            .or_else(|| n.as_u64().map(|u| i64::try_from(u).unwrap_or(i64::MAX))),
-        _ => None,
-    }
-}
+use crate::envelope::json_as_int as as_int;
 
 fn as_number(value: &Value) -> Option<f64> {
     match value {
@@ -1211,6 +1216,18 @@ mod tests {
         let env = analyze_ep("frobnicate", r#"{"collectionName":"docs"}"#);
         assert_eq!(env.verdict, Verdict::Error);
         assert!(codes(&env).contains(&MilvusCode::UnknownEndpoint));
+    }
+
+    #[test]
+    fn endpoint_priority_beats_malformed_body() {
+        // 评审 2026-12-27 A-2：端点身份插在大小与 JSON 解析之间是规格优先序
+        // （TooLarge > UnknownEndpoint > Malformed）。闸门收编进共享单点后，
+        // 用「未知端点 + 坏 JSON」钉住中段钩子的位置：两处都非法时报
+        // UNKNOWN_ENDPOINT 而不是 INPUT_MALFORMED。
+        let env = analyze_ep("frobnicate", "not json at all");
+        assert_eq!(env.verdict, Verdict::Error);
+        assert!(codes(&env).contains(&MilvusCode::UnknownEndpoint));
+        assert!(!codes(&env).contains(&MilvusCode::InputMalformed));
     }
 
     #[test]
@@ -1765,7 +1782,7 @@ mod tests {
             parse_input("search", &raw, decl(), &MilvusOptions::default()).expect("declaration");
         assert!(matches!(
             input.request,
-            MilvusRequest::Invalid { code, .. } if code == code::INPUT_TOO_LARGE
+            MilvusRequest::Invalid { ref code, .. } if matches!(code, MilvusInvalidCode::TooLarge)
         ));
         let env = analyze(&input);
         assert_eq!(env.verdict, Verdict::Error);

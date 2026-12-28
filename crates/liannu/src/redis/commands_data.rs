@@ -7150,3 +7150,99 @@ pub(crate) static COMMANDS: &[CommandEntry] = &[
     official_source: "https://github.com/redis/redis/blob/048c952b2e2625af56ed152431a18556804a322d/src/commands/zunionstore.json",
   },
 ];
+
+#[cfg(test)]
+mod registry_guards {
+    //! 登记表护栏（评审 2026-12-27 D-1）：生成物只有「生成」半边、缺「校验」
+    //! 半边——二分查找完全依赖有序性前提，手改或生成器改动不会被发现（后做的
+    //! memcached 手写表反而有两道门禁，护栏标准随迭代顺序漂移）。
+
+    use super::*;
+
+    /// 冻结的官方元数据快照（8.12）：登记表逐条目锚定到它。
+    const FROZEN_METADATA: &str =
+        include_str!("../../../../corpus/redis/metadata/commands-8.12.json");
+
+    /// 二分查找的有序性前提：乱序表让 lookup 漏中 → 已登记命令误判
+    /// UnknownCommand（fail-closed 方向，但仍是误拦缺陷）。
+    #[test]
+    fn commands_are_sorted_by_name_for_binary_search() {
+        assert!(
+            COMMANDS.windows(2).all(|pair| pair[0].name < pair[1].name),
+            "COMMANDS 必须按 name 字典序（binary_search_by 的前提）"
+        );
+    }
+
+    /// 登记表与冻结快照逐条目锚定：name/arity/since 任一漂移即红。
+    #[test]
+    fn every_entry_is_anchored_in_the_frozen_metadata_snapshot() {
+        let snapshot: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(FROZEN_METADATA).expect("frozen metadata is valid JSON");
+        // 生成器按「summary 以 A container for 开头 = 容器命令」过滤（容器本身
+        // 不是可执行命令）；条目数 = 快照键数 − 容器数，护栏按同一口径复核。
+        let containers = snapshot
+            .values()
+            .filter(|doc| {
+                doc.get("summary")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|summary| summary.starts_with("A container for "))
+            })
+            .count();
+        assert_eq!(
+            COMMANDS.len(),
+            snapshot.len() - containers,
+            "登记表条目数与官方快照（扣除容器命令）不一致——重新生成（gen_redis_commands）并甄别"
+        );
+        let mut unanchored = Vec::new();
+        for entry in COMMANDS {
+            let Some(meta) = snapshot.get(entry.name) else {
+                unanchored.push(format!("{}: 不在官方快照", entry.name));
+                continue;
+            };
+            let arity = meta.get("arity").and_then(serde_json::Value::as_i64);
+            let since = meta.get("since").and_then(serde_json::Value::as_str);
+            if arity != Some(entry.arity as i64) {
+                unanchored.push(format!(
+                    "{}: arity 官方={arity:?} 登记={}",
+                    entry.name, entry.arity
+                ));
+            }
+            if since != Some(entry.since) {
+                unanchored.push(format!(
+                    "{}: since 官方={since:?} 登记={}",
+                    entry.name, entry.since
+                ));
+            }
+        }
+        assert!(
+            unanchored.is_empty(),
+            "登记表漂移：\n{}",
+            unanchored.join("\n")
+        );
+    }
+
+    /// 破坏性名单（自命名甄别口径）：官方无 DESTRUCTIVE flag，名单来自
+    /// 生成器登记；本测试钉住「恰这八条、不多不少」。
+    #[test]
+    fn destructive_list_is_exactly_the_eight_registered_commands() {
+        const EXPECTED: [&str; 8] = [
+            "CLUSTER RESET",
+            "FLUSHALL",
+            "FLUSHDB",
+            "FUNCTION FLUSH",
+            "SCRIPT FLUSH",
+            "SFLUSH",
+            "SWAPDB",
+            "TRIMSLOTS",
+        ];
+        let mut marked: Vec<&str> = COMMANDS
+            .iter()
+            .filter(|e| e.destructive)
+            .map(|e| e.name)
+            .collect();
+        marked.sort();
+        let mut expected: Vec<&str> = EXPECTED.to_vec();
+        expected.sort();
+        assert_eq!(marked, expected, "破坏性名单与甄别口径不一致");
+    }
+}

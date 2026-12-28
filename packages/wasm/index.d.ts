@@ -113,6 +113,8 @@ export interface EsInput {
   targets: string[];
 }
 
+export type EsInvalidCode = 'Malformed' | 'TooLarge' | 'UnknownField' | 'UnknownQueryType' | 'UnknownAggType';
+
 export interface EsPayload {
   contract_version: 'elasticsearch-analysis/1';
   findings: EsFinding[];
@@ -123,7 +125,7 @@ export type EsRequest = {
   Body: unknown;
 } | {
   Invalid: {
-  code: string;
+  code: EsInvalidCode;
   message: string;
 };
 };
@@ -304,6 +306,8 @@ export interface MemcachedInput {
   request: MemcachedRequest;
 }
 
+export type MemcachedInvalidCode = 'Malformed' | 'TooLarge' | 'ArityMismatch';
+
 export interface MemcachedPayload {
   command: string;
   contract_version: 'memcached-analysis/1';
@@ -322,7 +326,7 @@ export type MemcachedRequest = {
 };
 } | {
   Invalid: {
-  code: string;
+  code: MemcachedInvalidCode;
   message: string;
 };
 };
@@ -365,6 +369,8 @@ export interface MilvusInput {
   request: MilvusRequest;
 }
 
+export type MilvusInvalidCode = 'Malformed' | 'TooLarge' | 'UnknownEndpoint' | 'UnknownField';
+
 export interface MilvusPayload {
   collection?: string | null;
   contract_version: 'milvus-analysis/1';
@@ -381,7 +387,7 @@ export type MilvusRequest = {
 };
 } | {
   Invalid: {
-  code: string;
+  code: MilvusInvalidCode;
   message: string;
 };
 };
@@ -452,6 +458,8 @@ export interface MongoInput {
   request: MongoRequest;
 }
 
+export type MongoInvalidCode = 'Malformed' | 'TooLarge' | 'UnknownTypeTag';
+
 export interface MongoPayload {
   collection?: string | null;
   command: string;
@@ -467,7 +475,7 @@ export type MongoRequest = {
 };
 } | {
   Invalid: {
-  code: string;
+  code: MongoInvalidCode;
   message: string;
 };
 };
@@ -637,6 +645,8 @@ export interface RedisInput {
   request: RedisRequest;
 }
 
+export type RedisInvalidCode = 'Malformed' | 'TooLarge' | 'ArityMismatch';
+
 export interface RedisPayload {
   command: string;
   complexity_band: string;
@@ -657,7 +667,7 @@ export type RedisRequest = {
 };
 } | {
   Invalid: {
-  code: string;
+  code: RedisInvalidCode;
   message: string;
 };
 };
@@ -675,7 +685,6 @@ export interface Report {
   contract_version: string;
   dialect: Dialect;
   dialect_evidence: Evidence;
-  dialect_tier: Tier;
   engine_version: string;
   findings: Finding[];
   main_table?: TableRef | null;
@@ -832,8 +841,6 @@ export interface TableRef {
   name: string;
   schema?: string | null;
 }
-
-export type Tier = 'certified' | 'experimental';
 
 export interface TimeWindow {
   end: number;

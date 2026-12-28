@@ -12,10 +12,10 @@
 
 | 能力域 | 能力 | 说明 | 对外面 | JSON 契约 |
 | --- | --- | --- | --- | --- |
-| 判定 | `check` 只读判定 | 默认只放行真正的只读语句；藏在 CTE、派生表、子查询深处的写一律拦截 | CLI / 全部绑定 / MCP / HTTP | report/2.0.0 |
+| 判定 | `check` 只读判定 | 默认只放行真正的只读语句；藏在 CTE、派生表、子查询深处的写一律拦截 | CLI / 全部绑定 / MCP / HTTP | report/3.0.0 |
 | 放行 | `guard` 行级放行 | 判定通过后注入行级过滤谓词（行数上限、超时、只读账号、按站点过滤），产出可执行 SQL 与注入计划 | CLI / 绑定 / HTTP | plan/1 |
-| 放行 | 列级权限与限额 | 策略 `column_rules`：列级拒绝（`COLUMN_DENIED`）、执行限额（`LIMIT_NOT_ENFORCED`）、缺目录 fail-closed（`CATALOG_REQUIRED`）；无行级过滤的放行走 `release` 通道 | CLI `guard --catalog` / Rust API | report/2.0.0 |
-| 放行 | 脱敏 | 13 种方言的可用脱敏形态登记，星号展开 | CLI / 绑定 | report/2.0.0 |
+| 放行 | 列级权限与限额 | 策略 `column_rules`：列级拒绝（`COLUMN_DENIED`）、执行限额（`LIMIT_NOT_ENFORCED`）、缺目录 fail-closed（`CATALOG_REQUIRED`）；无行级过滤的放行走 `release` 通道 | CLI `guard --catalog` / Rust API | report/3.0.0 |
+| 放行 | 脱敏 | 13 种方言的可用脱敏形态登记，星号展开 | CLI / 绑定 | report/3.0.0 |
 | 理解 | `interpret` / `analyze` | 语句级语义解释；统一分析信封（判定 + 血缘 + 画像一次拿全） | CLI / 绑定 | interpretation/1 |
 | 理解 | `lineage` 血缘 | 表↔列引用图 | CLI / 绑定 | lineage/1 |
 | 理解 | `profile` 画像 | 读写分类、写集合（含 Postgres `COPY … FROM` / Snowflake `COPY INTO`）、窗口函数、连接图 | CLI / 绑定 | profile/1 |
@@ -29,7 +29,7 @@
 | 生成 | `mapper` | MyBatis mapper XML 静态抽取：语句 → 骨架 → 逐骨架过内核 | CLI / 绑定 | — |
 | 模型分析 | MongoDB / Elasticsearch / Redis / Milvus / Memcached | 按模型与显式产品、版本声明分析请求结构，统一由证据外壳承载 | Rust API / CLI / Python / Node / WASM / MCP / HTTP | model-envelope/1 + 五模型 input/analysis schema |
 | 计划 | `explain` | 调用方提供的执行计划分析（`query-plan-analysis/1`，独立证据通道） | CLI / 绑定 | query-plan-analysis/1 |
-| 生态 | MCP 服务 | `liannu mcp`（stdio），官方注册表上架 | MCP 客户端 | report/2.0.0 |
+| 生态 | MCP 服务 | `liannu mcp`（stdio），官方注册表上架 | MCP 客户端 | report/3.0.0 |
 | 生态 | LSP | 语言服务器（wasm32 可编译的纯协议核）+ VS Code 宿主 | 编辑器 | — |
 
 判定码表 **15** 个（`FORBIDDEN_FUNC`、`MULTI_STATEMENT`、`COLUMN_DENIED` …）；
@@ -37,7 +37,7 @@
 
 ## 方言支持
 
-14 种方言：**PostgreSQL、MySQL 为认证档**（`dialect_tier=certified`，行为受契约
+14 种方言：**PostgreSQL、MySQL 为认证档**（证据等级 A，行为受契约
 约束，默认清单逐条对照官方文档核实；语料按官方裁判逐条裁定）；SQLite、DuckDB、
 ClickHouse、SQL Server、Hive、Spark、BigQuery、Oracle、Snowflake、Redshift、
 Databricks、Teradata 为登记档，按证据等级给出支持承诺。
@@ -105,7 +105,7 @@ liannu check --dialect postgres "SELECT pg_sleep(10)"
 liannu check --dialect mysql --format json <<'SQL'
 SELECT * FROM orders WHERE id = 1
 SQL
-#   → 判定报告 JSON：contract_version="2.0.0"、verdict、findings、tables、dialect_evidence…
+#   → 判定报告 JSON：contract_version="3.0.0"、verdict、findings、tables、dialect_evidence…
 
 # Python（PyPI；进程内）
 uv pip install liannu
@@ -144,7 +144,7 @@ PASS；reason 以 BLOCKED/EMPTY 开头 → BLOCKED；PARSE_ERROR/DEPTH_EXCEEDED 
 
 墨斗现状：`optimize preflight` 通过 `--liannu-bin` 调 CLI `check --dialect mysql
 --format json` 做只读候选预检（BLOCKED/ERROR/不可用均 fail-closed 退出码 2）。
-**现有集成在 3.0.0 下零改动继续有效**：JSON 契约 `contract_version` 仍为 2.0.0
+**现有集成升级注意**：JSON 契约 `contract_version` 随 4.0.0 升到 3.0.0（移除弃用字段 `dialect_tier`）
 （与 crate 版本 3.0.0 独立）、必需字段全在位、mysql certified/A 未变、verdict 三值
 枚举未变；新增字段（`resolved` / `catalog_digest`）对现有校验不可见。
 

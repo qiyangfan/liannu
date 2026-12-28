@@ -27,6 +27,17 @@
     "request"
   ],
   "$defs": {
+    "EsInvalidCode": {
+      "description": "Invalid 通道的稳定码（封闭枚举）：analyze 边界的映射由编译器穷尽——\n曾经 `&'static str` 通道靠手写映射臂回接 code:: 串，通配兜底会把未来\n新码静默标成 INPUT_MALFORMED（方向安全但码错，评审 2026-12-27 A-3）。",
+      "type": "string",
+      "enum": [
+        "Malformed",
+        "TooLarge",
+        "UnknownField",
+        "UnknownQueryType",
+        "UnknownAggType"
+      ]
+    },
     "EsRequest": {
       "description": "解析后的请求形态（失败捕获为变体）。",
       "oneOf": [
@@ -47,7 +58,7 @@
               "type": "object",
               "properties": {
                 "code": {
-                  "type": "string"
+                  "$ref": "#/$defs/EsInvalidCode"
                 },
                 "message": {
                   "type": "string"
