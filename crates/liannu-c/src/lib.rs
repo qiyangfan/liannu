@@ -79,53 +79,70 @@ pub unsafe extern "C" fn liannu_engine_free(engine: *mut LiannuEngine) {
     }
 }
 
-/// 判定内核（私有；`liannu_check` 与 `liannu_check_safe` 都经 catch_unwind 调用）。
-/// 默认策略跟随引擎方言（c-abi 规格：两个方言互不影响）。
-fn check_inner(
+// ── 入口骨架（私有）：旧四入口与 019 策略入口共用同一套前导与输出，
+// 文案与错误码全仓单点——改校验或文案只改这里，不再有第二份复制。 ──
+
+/// 句柄空检：返回引擎引用或写入统一文案并给 InvalidArgument。
+fn engine_handle<'a>(
     engine: *const LiannuEngine,
-    sql: *const c_char,
     out_report: *mut *mut c_char,
-) -> i32 {
+) -> Option<&'a LiannuEngine> {
     // SAFETY: 指针由 FFI 入口的调用方保证有效（不变量见模块注释）
     let handle = unsafe { engine.as_ref() };
-    let Some(handle) = handle else {
-        write_out(out_report, "engine handle is null");
-        return LiannuErrorCode::InvalidArgument as i32;
-    };
+    if handle.is_none() {
+        write_out(out_report, "invalid argument: engine handle is null");
+    }
+    handle
+}
+
+/// SQL 输入检：空指针 / 非法 UTF-8 统一文案；成功返回借用的 SQL 文本。
+/// 返回引用只保证与输入指针同寿，不得存过输入的有效期。
+fn sql_input<'a>(sql: *const c_char, out_report: *mut *mut c_char) -> Option<&'a str> {
     if sql.is_null() || out_report.is_null() {
         write_out(
             out_report,
             "invalid argument: sql or out_report pointer is null",
         );
-        return LiannuErrorCode::InvalidArgument as i32;
+        return None;
     }
     // SAFETY: 调用方保证输入指针有效且以 NUL 结尾
-    let sql = match unsafe { CStr::from_ptr(sql) }.to_str() {
-        Ok(s) => s,
+    match unsafe { CStr::from_ptr(sql) }.to_str() {
+        Ok(s) => Some(s),
         Err(_) => {
             write_out(out_report, "invalid argument: sql is not valid UTF-8");
-            return LiannuErrorCode::InvalidArgument as i32;
+            None
         }
-    };
-    let policy = match Policy::new(PolicyDoc::default(), handle.inner.dialect()) {
-        Ok(p) => p,
+    }
+}
+
+/// 默认策略（跟随引擎方言，c-abi 规格：两个方言互不影响）；失败写统一文案。
+fn default_policy(dialect: Dialect, out_report: *mut *mut c_char) -> Option<Policy> {
+    match Policy::new(PolicyDoc::default(), dialect) {
+        Ok(p) => Some(p),
         Err(e) => {
             write_out(out_report, &format!("policy error: {}", e.message));
-            return LiannuErrorCode::PolicyError as i32;
+            None
         }
+    }
+}
+
+/// 判定内核（私有；`liannu_check` 与 `liannu_check_safe` 都经 catch_unwind 调用）。
+fn check_inner(
+    engine: *const LiannuEngine,
+    sql: *const c_char,
+    out_report: *mut *mut c_char,
+) -> i32 {
+    let Some(handle) = engine_handle(engine, out_report) else {
+        return LiannuErrorCode::InvalidArgument as i32;
+    };
+    let Some(sql) = sql_input(sql, out_report) else {
+        return LiannuErrorCode::InvalidArgument as i32;
+    };
+    let Some(policy) = default_policy(handle.inner.dialect(), out_report) else {
+        return LiannuErrorCode::PolicyError as i32;
     };
     let report = handle.inner.check(sql, &policy);
-    let text = report.to_canonical_json();
-    match CString::new(text) {
-        Ok(c) => {
-            // SAFETY: CString::into_raw 转移所有权给调用方（用 liannu_string_free 释放）
-            unsafe {
-                *out_report = c.into_raw();
-            }
-            LiannuErrorCode::Ok as i32
-        }
-        Err(_) => LiannuErrorCode::EngineError as i32,
-    }
+    emit_ok(out_report, report.to_canonical_json())
 }
 
 /// 判定：`sql` 为 C 字符串；输出为规范序列化报告的 C 字符串（liannu_string_free 释放）。
@@ -153,7 +170,9 @@ pub unsafe extern "C" fn liannu_check(
     })
 }
 
-/// panic 兜底入口（008 任务 2.1）：与 `liannu_check` 同语义（两者均 catch_unwind）。
+/// panic 兜底入口（008 任务 2.1）：与 `liannu_check` 逐字等价的别名。
+/// 019 之后两个入口都经 catch_unwind，本符号仅为 ABI 兼容保留（Deprecated）；
+/// 新代码一律用 `liannu_check`。符号与签名按「只加不减」纪律保留至下一主版本。
 ///
 /// # Safety
 ///
@@ -217,47 +236,19 @@ fn interpret_inner(
     sql: *const c_char,
     out_report: *mut *mut c_char,
 ) -> i32 {
-    // SAFETY: 指针由 FFI 入口的调用方保证有效（不变量见模块注释）
-    let handle = unsafe { engine.as_ref() };
-    let Some(handle) = handle else {
-        write_out(out_report, "engine handle is null");
+    let Some(handle) = engine_handle(engine, out_report) else {
         return LiannuErrorCode::InvalidArgument as i32;
     };
-    if sql.is_null() || out_report.is_null() {
-        write_out(
-            out_report,
-            "invalid argument: sql or out_report pointer is null",
-        );
+    let Some(sql) = sql_input(sql, out_report) else {
         return LiannuErrorCode::InvalidArgument as i32;
-    }
-    // SAFETY: 调用方保证输入指针有效且以 NUL 结尾
-    let sql = match unsafe { CStr::from_ptr(sql) }.to_str() {
-        Ok(text) => text,
-        Err(_) => {
-            write_out(out_report, "invalid argument: sql is not valid UTF-8");
-            return LiannuErrorCode::InvalidArgument as i32;
-        }
     };
-    let policy = match Policy::new(PolicyDoc::default(), handle.inner.dialect()) {
-        Ok(p) => p,
-        Err(e) => {
-            write_out(out_report, &format!("policy error: {}", e.message));
-            return LiannuErrorCode::PolicyError as i32;
-        }
+    let Some(policy) = default_policy(handle.inner.dialect(), out_report) else {
+        return LiannuErrorCode::PolicyError as i32;
     };
     let analysis = handle.inner.analyze(sql, &policy, None);
     let report = liannu::interpret::interpret(&analysis);
     let text = serde_json::to_string(&report).expect("interpretation serialization");
-    match CString::new(text) {
-        Ok(c) => {
-            // SAFETY: CString::into_raw 转移所有权给调用方（用 liannu_string_free 释放）
-            unsafe {
-                *out_report = c.into_raw();
-            }
-            LiannuErrorCode::Ok as i32
-        }
-        Err(_) => LiannuErrorCode::EngineError as i32,
-    }
+    emit_ok(out_report, text)
 }
 
 /// 语义解释（018 迁移；旧 `liannu_explain` 语义用途已删除）：`sql` 为 C 字符串；
@@ -426,11 +417,13 @@ pub struct LiannuCatalog {
 }
 
 /// 读 NUL 结尾 UTF-8 C 字符串；空指针或非法 UTF-8 返回 None。
+/// 返回引用的生命周期由调用处标注——只保证与输入指针同寿，调用方不得把
+/// 引用存过输入的有效期（签名不写 'static：那是对不变量的夸大）。
 ///
 /// # Safety
 ///
 /// 调用方保证指针以 NUL 结尾且在调用期间有效（模块不变量）。
-unsafe fn read_cstr(ptr: *const c_char) -> Option<&'static str> {
+unsafe fn read_cstr<'a>(ptr: *const c_char) -> Option<&'a str> {
     if ptr.is_null() {
         return None;
     }
@@ -587,32 +580,10 @@ pub unsafe extern "C" fn liannu_engine_new_options(
     result.unwrap_or(std::ptr::null_mut())
 }
 
-/// 判定内核（私有）：句柄/输入有效性检查 + 调用 + 规范 JSON 输出。
-fn op_common(
-    _engine: &LiannuEngine,
-    sql: *const c_char,
-    out_report: *mut *mut c_char,
-) -> Option<&str> {
-    if sql.is_null() || out_report.is_null() {
-        write_out(
-            out_report,
-            "invalid argument: sql or out_report pointer is null",
-        );
-        return None;
-    }
-    // SAFETY: 调用方保证输入以 NUL 结尾且在调用期间有效
-    match unsafe { CStr::from_ptr(sql) }.to_str() {
-        Ok(s) => Some(s),
-        Err(_) => {
-            write_out(out_report, "invalid argument: sql is not valid UTF-8");
-            None
-        }
-    }
-}
-
 /// 带 catalog 参数的 `*_policy` 入口公共骨架（check/analyze/interpret/lineage
 /// 四处同构的收敛点）：句柄空检 → SQL 输入检 → 计算闭包 → 规范 JSON 输出，
-/// 外层 catch_unwind 兼底。计算闭包返回 Err 表示计算完成但报告序列化失败，
+/// 外层 catch_unwind 兼底。SQL 前导与旧四入口共用 sql_input（文案单点）。
+/// 计算闭包返回 Err 表示计算完成但报告序列化失败，
 /// 按引擎错误处理（与 liannu_check 的 CString 失败口径一致）。
 fn policy_op_skeleton(
     engine: *const LiannuEngine,
@@ -623,8 +594,7 @@ fn policy_op_skeleton(
     op: impl FnOnce(&Engine, &Policy, Option<&Catalog>, &str) -> Result<String, String>,
 ) -> i32 {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let Some(engine_ref) = (unsafe { engine.as_ref() }) else {
-            write_out(out_report, "invalid argument: engine handle is null");
+        let Some(engine_ref) = engine_handle(engine, out_report) else {
             return LiannuErrorCode::InvalidArgument as i32;
         };
         let Some(policy_ref) = (unsafe { policy.as_ref() }) else {
@@ -632,7 +602,7 @@ fn policy_op_skeleton(
             return LiannuErrorCode::InvalidArgument as i32;
         };
         let catalog_ref = unsafe { catalog.as_ref() };
-        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
+        let Some(sql_text) = sql_input(sql, out_report) else {
             return LiannuErrorCode::InvalidArgument as i32;
         };
         match op(
@@ -780,7 +750,7 @@ pub unsafe extern "C" fn liannu_guard_policy(
             write_out(out_report, "invalid argument: policy handle is null");
             return LiannuErrorCode::InvalidArgument as i32;
         };
-        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
+        let Some(sql_text) = sql_input(sql, out_report) else {
             return LiannuErrorCode::InvalidArgument as i32;
         };
         let Some(filter_text) = (unsafe { read_cstr(filter) }) else {
@@ -837,7 +807,7 @@ pub unsafe extern "C" fn liannu_format_engine(
             write_out(out_report, "invalid argument: engine handle is null");
             return LiannuErrorCode::InvalidArgument as i32;
         };
-        let Some(sql_text) = op_common(engine_ref, sql, out_report) else {
+        let Some(sql_text) = sql_input(sql, out_report) else {
             return LiannuErrorCode::InvalidArgument as i32;
         };
         let options_text = if options_json.is_null() {
@@ -986,6 +956,41 @@ mod tests {
     #[test]
     fn abi_version_is_two() {
         assert_eq!(liannu_abi_version(), 2, "018 破坏性迁移升 ABI 2");
+    }
+
+    #[test]
+    fn old_and_policy_entries_share_one_prelude_wording() {
+        // 评审修复（2026-12-27 P1-3）：旧入口收编入口骨架后，同类非法输入的错误
+        // 文案与 019 策略入口逐字节一致——此前两族文案已漂移（handle is null
+        // 两种写法并存），同一语义不允许两种 message。
+        let sql = CString::new("SELECT 1").expect("sql");
+        let mut a: *mut c_char = std::ptr::null_mut();
+        let mut b: *mut c_char = std::ptr::null_mut();
+        let mut c: *mut c_char = std::ptr::null_mut();
+        let code_a = unsafe { liannu_check(std::ptr::null(), sql.as_ptr(), &mut a) };
+        let code_b = unsafe {
+            liannu_check_policy(
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                sql.as_ptr(),
+                &mut b,
+            )
+        };
+        assert_eq!(code_a, LiannuErrorCode::InvalidArgument as i32);
+        assert_eq!(code_b, code_a);
+        let ta = unsafe { CStr::from_ptr(a) }.to_string_lossy().into_owned();
+        let tb = unsafe { CStr::from_ptr(b) }.to_string_lossy().into_owned();
+        unsafe { liannu_string_free(a) };
+        unsafe { liannu_string_free(b) };
+        assert_eq!(ta, "invalid argument: engine handle is null");
+        assert_eq!(tb, ta, "两族入口对同一非法输入的文案必须一致");
+        // check_safe 是 check 的等价别名（同一骨架，同一文案）。
+        let code_c = unsafe { liannu_check_safe(std::ptr::null(), sql.as_ptr(), &mut c) };
+        let tc = unsafe { CStr::from_ptr(c) }.to_string_lossy().into_owned();
+        unsafe { liannu_string_free(c) };
+        assert_eq!(code_c, code_a);
+        assert_eq!(tc, ta);
     }
 
     #[test]

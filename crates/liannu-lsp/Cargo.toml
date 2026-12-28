@@ -17,7 +17,6 @@ liannu = { path = "../liannu", version = "4.0.0" }
 serde = { workspace = true }
 gen-lsp-types = "0.11.0"
 serde_json.workspace = true
-serde_yaml_ng = "0.10.0"
 # 语义高亮 / 大纲 / 悬停的词法面：与内核同一套底层分词器（单一来源，不手写关键词表）。
 sqlparser = { version = "0.64.0", default-features = false, features = ["std"] }
 

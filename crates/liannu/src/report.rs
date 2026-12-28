@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::to_string;
 
-use crate::dialect::{Dialect, Evidence, Tier};
+use crate::dialect::{Dialect, Evidence};
 use crate::resolve::ResolvedSection;
 
 /// 问题的两种级别。由码派生，不单独赋值；错误级只出现在 ERROR 报告里，
@@ -568,7 +568,6 @@ pub struct Report {
     pub contract_version: &'static str,
     pub engine_version: &'static str,
     pub dialect: Dialect,
-    pub dialect_tier: Tier,
     /// 证据等级（ADR-0010）：A 级有官方裁判做差分，B 级靠对照解析器与官方文档。
     pub dialect_evidence: Evidence,
     pub verdict: Verdict,
@@ -593,7 +592,6 @@ impl Report {
     /// 唯一的构造入口：按「语句序号、规则族序号」稳定排序后派生 verdict 与 code。
     pub fn build(
         dialect: Dialect,
-        tier: Tier,
         evidence: Evidence,
         statements: Vec<StatementInfo>,
         main_table: Option<TableRef>,
@@ -601,7 +599,7 @@ impl Report {
         findings: Vec<Finding>,
     ) -> Self {
         Self::build_with_extras(
-            dialect, tier, evidence, statements, main_table, tables, findings, None, None,
+            dialect, evidence, statements, main_table, tables, findings, None, None,
         )
     }
 
@@ -609,7 +607,6 @@ impl Report {
     #[allow(clippy::too_many_arguments)]
     pub fn build_with_extras(
         dialect: Dialect,
-        tier: Tier,
         evidence: Evidence,
         statements: Vec<StatementInfo>,
         main_table: Option<TableRef>,
@@ -646,7 +643,6 @@ impl Report {
             contract_version: crate::CONTRACT_VERSION,
             engine_version: crate::ENGINE_VERSION,
             dialect,
-            dialect_tier: tier,
             dialect_evidence: evidence,
             verdict,
             code,

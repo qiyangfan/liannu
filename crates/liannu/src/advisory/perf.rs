@@ -303,6 +303,27 @@ fn complete_column_type(
 
 /// 完整索引清单里有没有「前导列」命中的索引（折叠比较；表达式 key part
 /// 不参与匹配——方法与形态未知时不当作可用证据）。
+/// 已上报集合的命中判定（PERF.023/025 共用去重口径）：已上报表按引号精确、
+/// 列按方言列匹配口径（评审 2026-12-27 C-4：同文件两份 10 行闭包合并为单点）。
+fn reported_hit(
+    reported: &[(String, String)],
+    table: &str,
+    column: &str,
+    table_mode: crate::dialect::pack::MatchMode,
+    column_mode: crate::dialect::pack::MatchMode,
+) -> bool {
+    reported.iter().any(|(reported_table, reported_column)| {
+        crate::dialect::pack::identifier_matches(reported_table, true, table, true, table_mode)
+            && crate::dialect::pack::identifier_matches(
+                reported_column,
+                true,
+                column,
+                false,
+                column_mode,
+            )
+    })
+}
+
 fn leading_index_on(
     table: &crate::catalog::Table,
     column: &str,
@@ -1233,21 +1254,8 @@ fn rule_023(
                         }
                         let table_display = table.name.clone();
                         let key = (table_display.clone(), side.name.clone());
-                        if reported.iter().any(|(reported_table, reported_column)| {
-                            crate::dialect::pack::identifier_matches(
-                                reported_table,
-                                true,
-                                &key.0,
-                                true,
-                                ctx.table_mode,
-                            ) && crate::dialect::pack::identifier_matches(
-                                reported_column,
-                                true,
-                                &key.1,
-                                false,
-                                ctx.column_mode,
-                            )
-                        }) {
+                        if reported_hit(&reported, &key.0, &key.1, ctx.table_mode, ctx.column_mode)
+                        {
                             continue;
                         }
                         reported.push(key);
@@ -1313,21 +1321,8 @@ fn rule_023(
                             continue;
                         }
                         let key = (table.name.clone(), column.clone());
-                        if reported.iter().any(|(reported_table, reported_column)| {
-                            crate::dialect::pack::identifier_matches(
-                                reported_table,
-                                true,
-                                &key.0,
-                                true,
-                                ctx.table_mode,
-                            ) && crate::dialect::pack::identifier_matches(
-                                reported_column,
-                                true,
-                                &key.1,
-                                false,
-                                ctx.column_mode,
-                            )
-                        }) {
+                        if reported_hit(&reported, &key.0, &key.1, ctx.table_mode, ctx.column_mode)
+                        {
                             continue;
                         }
                         reported.push(key.clone());

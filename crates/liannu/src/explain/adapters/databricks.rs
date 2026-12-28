@@ -4,6 +4,13 @@
 //!
 //! 证据边界：物理 scan、partition pruning 与已知分区总数齐备时报告扫描范围；
 //! 单独 scan 节点不推全量（读取路径措辞）。
+//!
+//! 与 spark.rs 的复制关系（有明文背书的防御性复制——循环骨架逐行同构，操作符
+//! 表与冻结夹具各自独立验证）。骨架之外的三处行为差异均为本轮廓的有意口径，
+//! 不是复制漂移：①段头用 `contains("Physical Plan")`（Photon 段头也含该词，
+//! 功能需要）；②操作符识别取首个空白词（表内条目如 `Scan parquet` 带空格）；
+//! ③物理段要求命中已识别算子（`in_physical && known` + all-unknown 拒绝），
+//! Spark 版无此前置。第三个同族文本轮廓出现时再评估骨架共享。
 
 use super::malformed;
 use crate::explain::model::{self, Budget, PlanNode};

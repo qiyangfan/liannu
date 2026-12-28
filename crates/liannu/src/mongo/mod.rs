@@ -41,12 +41,6 @@ pub struct MongoDeclaration {
 }
 
 /// 稳定输入错误码（跨入口一致；错误说明英文）。
-pub mod code {
-    pub const INPUT_MALFORMED: &str = "MONGO_INPUT_MALFORMED";
-    pub const INPUT_TOO_LARGE: &str = "MONGO_INPUT_TOO_LARGE";
-    pub const UNKNOWN_TYPE_TAG: &str = "MONGO_UNKNOWN_TYPE_TAG";
-}
-
 /// 拦截码（负载 findings 的封闭码表；同主版本内不改义）。
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
@@ -104,9 +98,19 @@ pub enum MongoRequest {
     },
     /// 无法解析：外壳产出 ERROR 报告并携带稳定错误码。
     Invalid {
-        code: &'static str,
+        code: MongoInvalidCode,
         message: String,
     },
+}
+
+/// Invalid 通道的稳定码（封闭枚举）：analyze 边界的映射由编译器穷尽——
+/// 曾经 `&'static str` 通道靠五处手写映射臂回接 code:: 串，通配兜底会把
+/// 未来新码静默标成 INPUT_MALFORMED（方向安全但码错，评审 2026-12-27 A-3）。
+#[derive(Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+pub enum MongoInvalidCode {
+    Malformed,
+    TooLarge,
+    UnknownTypeTag,
 }
 
 /// 支持面内的 wire 命令（弱类型壳：规则需要的字段以 Value 承载，避免在
@@ -496,32 +500,40 @@ pub fn parse_input(
         declared_version,
     } = declaration;
     crate::envelope::validate_declaration(&product, &declared_version)?;
-    let invalid = |code: &'static str, message: String| {
+    let invalid = |code: MongoInvalidCode, message: String| {
         Ok(MongoInput {
             product: product.clone(),
             declared_version: declared_version.clone(),
             request: MongoRequest::Invalid { code, message },
         })
     };
-    let value: Value =
-        match crate::envelope::gate_input(raw, options.max_input_bytes, "invalid request json") {
-            Ok(v) => v,
-            Err(crate::envelope::InputGateError::TooLarge(message)) => {
-                return invalid(code::INPUT_TOO_LARGE, message)
-            }
-            Err(crate::envelope::InputGateError::Malformed(message)) => {
-                return invalid(code::INPUT_MALFORMED, message)
-            }
-        };
+    let value: Value = match crate::envelope::gate_input(
+        raw,
+        options.max_input_bytes,
+        "invalid request json",
+        |_| Ok(()),
+    ) {
+        Ok(v) => v,
+        Err(crate::envelope::InputGateError::TooLarge(message)) => {
+            return invalid(MongoInvalidCode::TooLarge, message)
+        }
+        Err(crate::envelope::InputGateError::Malformed(message)) => {
+            return invalid(MongoInvalidCode::Malformed, message)
+        }
+        Err(crate::envelope::InputGateError::Model(_)) => {
+            // 中段钩子是 |_| Ok(())：本模型无前置检查，该臂不可达。
+            unreachable!("no-op middle hook never fails")
+        }
+    };
     let Some(obj) = value.as_object() else {
         return invalid(
-            code::INPUT_MALFORMED,
+            MongoInvalidCode::Malformed,
             "request must be a single command document (json object)".to_string(),
         );
     };
     let Some(first_command) = first_object_key(raw) else {
         return invalid(
-            code::INPUT_MALFORMED,
+            MongoInvalidCode::Malformed,
             "request must contain a command key".to_string(),
         );
     };
@@ -541,7 +553,7 @@ pub fn parse_input(
     if commands.len() > 1 {
         let names: Vec<String> = commands.iter().map(|s| (**s).clone()).collect();
         return invalid(
-            code::INPUT_MALFORMED,
+            MongoInvalidCode::Malformed,
             format!("multiple command keys in one document: {names:?}"),
         );
     }
@@ -553,14 +565,14 @@ pub fn parse_input(
             .is_none_or(|collection| collection.trim().is_empty())
         {
             return invalid(
-                code::INPUT_MALFORMED,
+                MongoInvalidCode::Malformed,
                 "find collection must be a non-empty string".to_string(),
             );
         }
         for field in ["filter", "projection", "sort"] {
             if obj.get(field).is_some_and(|value| !value.is_object()) {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    MongoInvalidCode::Malformed,
                     format!("find {field} must be a JSON object"),
                 );
             }
@@ -570,7 +582,7 @@ pub fn parse_input(
             .is_some_and(|limit| as_extended_int(limit).is_none())
         {
             return invalid(
-                code::INPUT_MALFORMED,
+                MongoInvalidCode::Malformed,
                 "find limit must be an integer".to_string(),
             );
         }
@@ -583,7 +595,7 @@ pub fn parse_input(
             || obj.get("query").is_some_and(|query| !query.is_object()))
     {
         return invalid(
-            code::INPUT_MALFORMED,
+            MongoInvalidCode::Malformed,
             "count requires a non-empty collection name and an optional object query".to_string(),
         );
     }
@@ -599,7 +611,7 @@ pub fn parse_input(
             || obj.get("query").is_some_and(|query| !query.is_object()))
     {
         return invalid(
-            code::INPUT_MALFORMED,
+            MongoInvalidCode::Malformed,
             "distinct requires non-empty collection and key strings and an optional object query"
                 .to_string(),
         );
@@ -607,14 +619,14 @@ pub fn parse_input(
     if command_name == "update" {
         let Some(updates) = obj.get("updates").and_then(Value::as_array) else {
             return invalid(
-                code::INPUT_MALFORMED,
+                MongoInvalidCode::Malformed,
                 "update updates must be an array".to_string(),
             );
         };
         for update in updates {
             let Some(update) = update.as_object() else {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    MongoInvalidCode::Malformed,
                     "each update entry must be a JSON object".to_string(),
                 );
             };
@@ -629,7 +641,7 @@ pub fn parse_input(
                 })
             {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    MongoInvalidCode::Malformed,
                     "each update entry must contain an object q and an object or pipeline u"
                         .to_string(),
                 );
@@ -637,7 +649,7 @@ pub fn parse_input(
             for field in ["multi", "upsert"] {
                 if update.get(field).is_some_and(|value| !value.is_boolean()) {
                     return invalid(
-                        code::INPUT_MALFORMED,
+                        MongoInvalidCode::Malformed,
                         format!("update {field} must be a boolean"),
                     );
                 }
@@ -647,14 +659,14 @@ pub fn parse_input(
     if command_name == "delete" {
         let Some(deletes) = obj.get("deletes").and_then(Value::as_array) else {
             return invalid(
-                code::INPUT_MALFORMED,
+                MongoInvalidCode::Malformed,
                 "delete deletes must be an array".to_string(),
             );
         };
         for delete in deletes {
             let Some(delete) = delete.as_object() else {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    MongoInvalidCode::Malformed,
                     "each delete entry must be a JSON object".to_string(),
                 );
             };
@@ -665,7 +677,7 @@ pub fn parse_input(
                     .is_none_or(|limit| !matches!(limit, 0 | 1))
             {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    MongoInvalidCode::Malformed,
                     "each delete entry must contain an object q and integer limit 0 or 1"
                         .to_string(),
                 );
@@ -675,7 +687,7 @@ pub fn parse_input(
     if command_name == "aggregate" {
         let Some(pipeline) = obj.get("pipeline").and_then(Value::as_array) else {
             return invalid(
-                code::INPUT_MALFORMED,
+                MongoInvalidCode::Malformed,
                 "aggregate pipeline must be an array".to_string(),
             );
         };
@@ -684,7 +696,7 @@ pub fn parse_input(
             .any(|stage| stage.as_object().is_none_or(|object| object.len() != 1))
         {
             return invalid(
-                code::INPUT_MALFORMED,
+                MongoInvalidCode::Malformed,
                 "each aggregate pipeline stage must be a single-key JSON object".to_string(),
             );
         }
@@ -695,7 +707,7 @@ pub fn parse_input(
                 .is_some_and(|limit| as_extended_int(limit).is_none_or(|limit| limit <= 0))
         }) {
             return invalid(
-                code::INPUT_MALFORMED,
+                MongoInvalidCode::Malformed,
                 "aggregate $limit stages must contain a positive signed 64-bit integer".to_string(),
             );
         }
@@ -706,13 +718,13 @@ pub fn parse_input(
             .is_some_and(|name| !name.trim().is_empty())
     }) {
         return invalid(
-            code::INPUT_MALFORMED,
+            MongoInvalidCode::Malformed,
             "$db wire metadata must be a non-empty database name string".to_string(),
         );
     }
     if let Err((key, context)) = validate_dollar_vocabulary(&value, command_name) {
         return invalid(
-            code::UNKNOWN_TYPE_TAG,
+            MongoInvalidCode::UnknownTypeTag,
             format!("unknown $-prefixed key {key:?} in {context}; the $-vocabulary is frozen at MongoDB 9.0"),
         );
     }
@@ -734,7 +746,7 @@ pub fn parse_input(
                 Value::Number(n) if n.as_i64() == Some(1) => None,
                 _ => {
                     return invalid(
-                        code::INPUT_MALFORMED,
+                        MongoInvalidCode::Malformed,
                         "aggregate target must be a collection name or 1".to_string(),
                     )
                 }
@@ -805,7 +817,7 @@ pub fn parse_input(
         // 过滤且七臂俱全，此臂对可达输入不可达。按红线保留为拒绝出口而非静默兜底。
         _ => {
             return invalid(
-                code::INPUT_MALFORMED,
+                MongoInvalidCode::Malformed,
                 format!(
                     "unsupported command {command_name:?}; supported: find, aggregate, \
                          count, distinct, update, delete, mapReduce"
@@ -907,15 +919,6 @@ fn validate_dollar_vocabulary(value: &Value, command: &str) -> Result<(), (Strin
 // 分析（规则）入口
 // ---------------------------------------------------------------------------
 
-/// MongoCode 的对外词（与 serde SCREAMING_SNAKE_CASE 序列化一致）。
-pub fn code_name(code: MongoCode) -> String {
-    let value = serde_json::to_value(code).expect("code serialization cannot fail");
-    value
-        .as_str()
-        .expect("code serializes to a string")
-        .to_string()
-}
-
 /// 分析入口：解析后的请求 → 外壳报告（model=mongodb、证据类别=静态请求）。
 /// 不变量：`input` 经 [`parse_input`] 构造（声明非空由其保证）；手工构造
 /// 空声明会在这里以 panic 显式违约，不静默产出坏外壳。
@@ -923,9 +926,9 @@ pub fn analyze(input: &MongoInput) -> ModelEnvelope {
     let (verdict, payload) = match &input.request {
         MongoRequest::Invalid { code, message } => {
             let mongo_code = match *code {
-                code::INPUT_TOO_LARGE => MongoCode::InputTooLarge,
-                code::UNKNOWN_TYPE_TAG => MongoCode::UnknownTypeTag,
-                _ => MongoCode::InputMalformed,
+                MongoInvalidCode::TooLarge => MongoCode::InputTooLarge,
+                MongoInvalidCode::UnknownTypeTag => MongoCode::UnknownTypeTag,
+                MongoInvalidCode::Malformed => MongoCode::InputMalformed,
             };
             (
                 crate::report::Verdict::Error,
@@ -1474,6 +1477,7 @@ fn update_hits_all_documents(elem: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::envelope::code_word as code_name;
     use crate::report::Verdict;
 
     fn decl() -> MongoDeclaration {
@@ -1505,7 +1509,7 @@ mod tests {
             .as_array()
             .expect("findings array")
             .iter()
-            .find(|f| f["code"].as_str() == Some(code_name(code).as_str()))
+            .find(|f| f["code"].as_str() == Some(code_name(&code).as_str()))
             .map(|f| f["message"].as_str().expect("message").to_string())
             .unwrap_or_default()
     }
@@ -1625,7 +1629,7 @@ mod tests {
         let input = parse_input(&raw, decl(), &MongoOptions::default()).expect("declaration");
         assert!(matches!(
             &input.request,
-            MongoRequest::Invalid { code, .. } if *code == code::INPUT_TOO_LARGE
+            MongoRequest::Invalid { code, .. } if *code == MongoInvalidCode::TooLarge
         ));
     }
 

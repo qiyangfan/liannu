@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use sqlparser::ast::{Expr, SetExpr, Statement};
+use sqlparser::ast::{SetExpr, Statement};
 
 use crate::parse::gate::Parsed;
 use crate::parse::render;
@@ -289,15 +289,7 @@ pub(crate) fn lineage_stage(parsed: &Parsed, report: &Report) -> LineageOutput {
             for item in &select.projection {
                 match item {
                     sqlparser::ast::SelectItem::UnnamedExpr(expr) => {
-                        let (name, source) = expr_name(expr);
-                        let quoted = match expr {
-                            Expr::Identifier(id) => id.quote_style.is_some(),
-                            Expr::CompoundIdentifier(parts) => parts
-                                .last()
-                                .map(|ident| ident.quote_style.is_some())
-                                .unwrap_or(false),
-                            _ => false,
-                        };
+                        let (name, quoted, source) = crate::resolve::expr_output_name(expr);
                         outputs.push(OutputColumn {
                             name,
                             quoted,
@@ -307,7 +299,7 @@ pub(crate) fn lineage_stage(parsed: &Parsed, report: &Report) -> LineageOutput {
                         });
                     }
                     sqlparser::ast::SelectItem::ExprWithAlias { expr, alias } => {
-                        let (_, source) = expr_name(expr);
+                        let (_, _, source) = crate::resolve::expr_output_name(expr);
                         outputs.push(OutputColumn {
                             name: alias.value.clone(),
                             quoted: alias.quote_style.is_some(),
@@ -316,6 +308,29 @@ pub(crate) fn lineage_stage(parsed: &Parsed, report: &Report) -> LineageOutput {
                             is_passthrough: source.2,
                         });
                     }
+                    // ExprWithAliases（罕见变体）与 resolve pass ③ 同口径取首个
+                    // 别名——曾经血缘侧落 `_ =>` 记成 "*"，两路定名漂移
+                    // （评审 2026-12-27 C-1）。
+                    sqlparser::ast::SelectItem::ExprWithAliases { expr, aliases } => {
+                        let (name, quoted, source) = match aliases.first() {
+                            Some(alias) => {
+                                let (_, _, source) = crate::resolve::expr_output_name(expr);
+                                (alias.value.clone(), alias.quote_style.is_some(), source)
+                            }
+                            None => crate::resolve::expr_output_name(expr),
+                        };
+                        outputs.push(OutputColumn {
+                            name,
+                            quoted,
+                            source_table: source.0,
+                            source_column: source.1,
+                            is_passthrough: source.2,
+                        });
+                    }
+                    // 星号在血缘视图里保持单条 "*"（不按目录展开）——resolve
+                    // pass ③ 的 catalog 驱动展开是另一形态（目录不在标
+                    // unexpanded），两者是同一事实的两种契约视图，不是复制品；
+                    // 结构性归并的方向见 ADR-0099。
                     _ => outputs.push(OutputColumn {
                         name: "*".to_string(),
                         quoted: false,
@@ -349,24 +364,6 @@ pub(crate) fn lineage_stage(parsed: &Parsed, report: &Report) -> LineageOutput {
     let empty = ResolvedSection::default();
     let section = report.resolved.as_ref().unwrap_or(&empty);
     lineage(section, &outputs)
-}
-
-/// 输出列的显示名与来源（表, 列, 是否直通）；表达式列名用渲染文本。
-fn expr_name(expr: &Expr) -> (String, (Option<String>, Option<String>, bool)) {
-    match expr {
-        Expr::Identifier(id) => (id.value.clone(), (None, Some(id.value.clone()), true)),
-        Expr::CompoundIdentifier(parts) => {
-            let last = parts.last().expect("non-empty").value.clone();
-            let table = if parts.len() >= 2 {
-                Some(parts[parts.len() - 2].value.clone())
-            } else {
-                None
-            };
-            let last_ref = last.clone();
-            (last_ref, (table, Some(last), true))
-        }
-        other => (other.to_string(), (None, None, false)),
-    }
 }
 
 #[cfg(test)]

@@ -38,17 +38,23 @@ struct PyEngine {
 #[pymethods]
 impl PyEngine {
     #[new]
-    #[pyo3(signature = (dialect, *, max_depth = 32, max_length = 64 * 1024))]
-    fn new(dialect: &str, max_depth: u32, max_length: usize) -> PyResult<Self> {
+    // 限额缺省单点取内核 EngineOptions::default()（None → 默认）——曾经这里抄
+    // 的是字面量（32 / 64*1024），pyo3 关键字默认值无法引用运行时常量，Option
+    // 形态是唯一正确解；内核默认档调整时 Python 面自动跟随。
+    #[pyo3(signature = (dialect, *, max_depth = None, max_length = None))]
+    fn new(dialect: &str, max_depth: Option<u32>, max_length: Option<usize>) -> PyResult<Self> {
         let d = Dialect::from_name(dialect).ok_or_else(|| {
             InputError::new_err(format!(
                 "unknown dialect \"{dialect}\"; see liannu.dialects()"
             ))
         })?;
-        let options = EngineOptions {
-            max_depth,
-            max_length,
-        };
+        let mut options = EngineOptions::default();
+        if let Some(v) = max_depth {
+            options.max_depth = v;
+        }
+        if let Some(v) = max_length {
+            options.max_length = v;
+        }
         let inner = Engine::new(d, options).map_err(|e| InputError::new_err(e.message))?;
         Ok(Self { inner })
     }
@@ -337,26 +343,53 @@ fn dialects() -> String {
     liannu_cli::dialects_json()
 }
 
-/// MongoDB（032）：Extended JSON v2 命令文档 → model-envelope/1 规范 JSON。
-#[pyfunction]
-#[pyo3(signature = (request, product, declared_version))]
-fn mongo(py: Python<'_>, request: &str, product: &str, declared_version: &str) -> PyResult<String> {
+/// 五模型统一的分析体（评审 2026-12-27 A-5）：「克隆三串 → detach →
+/// analyze_model → 双层 map_err」的同构样板曾经照抄五份；收敛到这一个
+/// 私有函数后，#[pyfunction] 壳只保留签名差异位（targets 仅 es、endpoint
+/// 仅 milvus，无关参数传空值，内核文档口径为忽略）。
+#[allow(clippy::too_many_arguments)]
+fn analyze_model_text(
+    py: Python<'_>,
+    kind: liannu::ModelKind,
+    max_input_bytes: usize,
+    request: &str,
+    product: &str,
+    declared_version: &str,
+    targets: Vec<String>,
+    endpoint: &str,
+) -> PyResult<String> {
     let request = request.to_string();
     let product = product.to_string();
     let declared_version = declared_version.to_string();
     py.detach(move || -> Result<String, String> {
         let report = liannu::envelope::analyze_model(
-            liannu::ModelKind::Mongodb,
+            kind,
             &request,
             (&product, &declared_version),
-            &[],
-            "",
-            liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
+            &targets,
+            endpoint,
+            max_input_bytes,
         )
         .map_err(|e| e.to_string())?;
         Ok(report.to_canonical_json())
     })
     .map_err(InputError::new_err)
+}
+
+/// MongoDB（032）：Extended JSON v2 命令文档 → model-envelope/1 规范 JSON。
+#[pyfunction]
+#[pyo3(signature = (request, product, declared_version))]
+fn mongo(py: Python<'_>, request: &str, product: &str, declared_version: &str) -> PyResult<String> {
+    analyze_model_text(
+        py,
+        liannu::ModelKind::Mongodb,
+        liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
+        request,
+        product,
+        declared_version,
+        Vec::new(),
+        "",
+    )
 }
 
 /// Elasticsearch（033）：search body → model-envelope/1 规范 JSON。
@@ -370,45 +403,32 @@ fn es(
     declared_version: &str,
     targets: Option<Vec<String>>,
 ) -> PyResult<String> {
-    let request = request.to_string();
-    let product = product.to_string();
-    let declared_version = declared_version.to_string();
-    let targets = targets.unwrap_or_default();
-    py.detach(move || -> Result<String, String> {
-        let report = liannu::envelope::analyze_model(
-            liannu::ModelKind::Elasticsearch,
-            &request,
-            (&product, &declared_version),
-            &targets,
-            "",
-            liannu::es::DEFAULT_MAX_INPUT_BYTES,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(report.to_canonical_json())
-    })
-    .map_err(InputError::new_err)
+    analyze_model_text(
+        py,
+        liannu::ModelKind::Elasticsearch,
+        liannu::es::DEFAULT_MAX_INPUT_BYTES,
+        request,
+        product,
+        declared_version,
+        targets.unwrap_or_default(),
+        "",
+    )
 }
 
 /// Redis（034）：RESP 数组 → model-envelope/1 规范 JSON。
 #[pyfunction]
 #[pyo3(signature = (request, product, declared_version))]
 fn redis(py: Python<'_>, request: &str, product: &str, declared_version: &str) -> PyResult<String> {
-    let request = request.to_string();
-    let product = product.to_string();
-    let declared_version = declared_version.to_string();
-    py.detach(move || -> Result<String, String> {
-        let report = liannu::envelope::analyze_model(
-            liannu::ModelKind::Redis,
-            &request,
-            (&product, &declared_version),
-            &[],
-            "",
-            liannu::redis::DEFAULT_MAX_INPUT_BYTES,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(report.to_canonical_json())
-    })
-    .map_err(InputError::new_err)
+    analyze_model_text(
+        py,
+        liannu::ModelKind::Redis,
+        liannu::redis::DEFAULT_MAX_INPUT_BYTES,
+        request,
+        product,
+        declared_version,
+        Vec::new(),
+        "",
+    )
 }
 
 /// Milvus（035）：RESTful v2 请求 + 端点身份 → model-envelope/1 规范 JSON。
@@ -421,23 +441,16 @@ fn milvus(
     product: &str,
     declared_version: &str,
 ) -> PyResult<String> {
-    let request = request.to_string();
-    let endpoint = endpoint.to_string();
-    let product = product.to_string();
-    let declared_version = declared_version.to_string();
-    py.detach(move || -> Result<String, String> {
-        let report = liannu::envelope::analyze_model(
-            liannu::ModelKind::Milvus,
-            &request,
-            (&product, &declared_version),
-            &[],
-            &endpoint,
-            liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(report.to_canonical_json())
-    })
-    .map_err(InputError::new_err)
+    analyze_model_text(
+        py,
+        liannu::ModelKind::Milvus,
+        liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
+        request,
+        product,
+        declared_version,
+        Vec::new(),
+        endpoint,
+    )
 }
 
 /// Memcached（043）：文本与 meta 协议命令数组 → model-envelope/1 规范 JSON。
@@ -449,22 +462,28 @@ fn memcached(
     product: &str,
     declared_version: &str,
 ) -> PyResult<String> {
-    let request = request.to_string();
-    let product = product.to_string();
-    let declared_version = declared_version.to_string();
-    py.detach(move || -> Result<String, String> {
-        let report = liannu::envelope::analyze_model(
-            liannu::ModelKind::Memcached,
-            &request,
-            (&product, &declared_version),
-            &[],
-            "",
-            liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(report.to_canonical_json())
-    })
-    .map_err(InputError::new_err)
+    analyze_model_text(
+        py,
+        liannu::ModelKind::Memcached,
+        liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
+        request,
+        product,
+        declared_version,
+        Vec::new(),
+        "",
+    )
+}
+
+/// 外壳契约校验下沉（评审 2026-12-27 B-6）：内核 parse_envelope 是校验单点
+/// （contract_version/model 注册表/evidence/completeness/verdict 枚举/time_window
+/// 规则/未知字段/重复键全在内核），门面只包不验——曾经 Python 门面手抄一份
+/// 枚举表与 time_window 规则复刻校验，第六模型或新增 evidence 时门面运行时拒绝。
+/// 门面把待验外壳序列化为文本调这里；合法即 Ok，非法按 InputError 抛英文说明。
+#[pyfunction]
+fn validate_model_envelope(text: &str) -> PyResult<()> {
+    liannu::envelope::parse_envelope(text)
+        .map(|_| ())
+        .map_err(|e| InputError::new_err(e.to_string()))
 }
 
 /// 自检：构造引擎、判定一条放行与一条拦截，验证绑定链路。
@@ -566,6 +585,7 @@ fn _liannu(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(default_policy_doc, module)?)?;
     module.add_function(wrap_pyfunction!(dialects, module)?)?;
     module.add_function(wrap_pyfunction!(self_check, module)?)?;
+    module.add_function(wrap_pyfunction!(validate_model_envelope, module)?)?;
     module.add_function(wrap_pyfunction!(cli_input_limits, module)?)?;
     module.add_function(wrap_pyfunction!(cli_main, module)?)?;
     module.add_function(wrap_pyfunction!(mongo, module)?)?;
@@ -581,6 +601,11 @@ fn _liannu(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "DEFAULT_MAX_SQL_LENGTH",
         liannu::EngineOptions::DEFAULT_MAX_LENGTH,
     )?;
+    module.add(
+        "DEFAULT_MAX_DEPTH",
+        liannu::EngineOptions::DEFAULT_MAX_DEPTH,
+    )?;
     module.add("__version__", liannu::ENGINE_VERSION)?;
+    module.add("CONTRACT_VERSION", liannu::CONTRACT_VERSION)?;
     Ok(())
 }

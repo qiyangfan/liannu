@@ -287,8 +287,12 @@ impl Core {
         Err("no dialect configured (no first-line declaration, path rule, language id match, or config default)".to_string())
     }
 
-    fn policy_for(&self, dialect: Dialect) -> Policy {
-        Policy::new(self.policy_doc.clone(), dialect).expect("config policy doc is valid")
+    /// 配置策略构造。装载面（bin read_config）已做同一条校验链预检，正常路径
+    /// 恒 Ok；仍返回 Result 而不 expect——协议核不得假设调用方先校验过
+    /// （set_config 是 pub API，宿主可能直接塞入未校验文档）。
+    fn policy_for(&self, dialect: Dialect) -> Result<Policy, String> {
+        Policy::new(self.policy_doc.clone(), dialect)
+            .map_err(|e| format!("config policy is invalid: {e}"))
     }
 
     /// 诊断计算（纯函数：给定方言与文本，结果确定）。
@@ -299,7 +303,10 @@ impl Core {
                 return vec![unconfigured_diagnostic(&format!("engine init failed: {e}"))];
             }
         };
-        let policy = self.policy_for(dialect);
+        let policy = match self.policy_for(dialect) {
+            Ok(p) => p,
+            Err(msg) => return vec![unconfigured_diagnostic(&msg)],
+        };
         let analysis = engine.analyze(text, &policy, None);
         let line_index = LineIndex::new(text);
         let fingerprint = analysis.profile.fingerprint.hash.clone();
@@ -347,11 +354,13 @@ impl Core {
         };
         let mut diagnostics = features::diagnostics_from_analysis(&input);
         // 被配置停用的审核规则不再呈现（判定结果不受配置停用影响）。
-        if !self.config.disabled_rules.is_empty() {
-            diagnostics.retain(|d| match &d.code {
-                Some(Code::String(code)) => !self.config.disabled_rules.iter().any(|r| r == code),
-                _ => true,
-            });
+        if let Some(disabled) = self.config.lint.as_ref().and_then(|l| l.disable.as_ref()) {
+            if !disabled.is_empty() {
+                diagnostics.retain(|d| match &d.code {
+                    Some(Code::String(code)) => !disabled.iter().any(|r| r == code),
+                    _ => true,
+                });
+            }
         }
         diagnostics
     }
@@ -426,7 +435,7 @@ impl Core {
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, RequestError> {
         let (dialect, segment) = self.statement_at(params)?;
-        let policy = self.policy_for(dialect);
+        let policy = self.policy_for(dialect).map_err(RequestError::internal)?;
         let engine = Engine::new(dialect, EngineOptions::default())
             .map_err(|e| RequestError::internal(e.to_string()))?;
         let analysis = engine.analyze(&segment, &policy, None);
@@ -440,7 +449,7 @@ impl Core {
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, RequestError> {
         let (dialect, segment) = self.statement_at(params)?;
-        let policy = self.policy_for(dialect);
+        let policy = self.policy_for(dialect).map_err(RequestError::internal)?;
         let engine = Engine::new(dialect, EngineOptions::default())
             .map_err(|e| RequestError::internal(e.to_string()))?;
         let analysis = engine.analyze(&segment, &policy, None);
@@ -466,19 +475,13 @@ impl Core {
     }
 
     fn format_options(&self) -> KernelFormatOptions {
-        let mut o = KernelFormatOptions::default();
-        if let Some(case) = &self.config.keyword_case {
-            match case.as_str() {
-                "upper" => o.keyword_case = liannu::format::doc::KeywordCase::Upper,
-                "lower" => o.keyword_case = liannu::format::doc::KeywordCase::Lower,
-                "preserve" => o.keyword_case = liannu::format::doc::KeywordCase::Preserve,
-                _ => {}
-            }
-        }
-        if let Some(w) = self.config.line_width {
-            o.line_width = w;
-        }
-        o
+        // 配置 `format` 段（009）：未声明的键回落 005 契约默认值；键与取值
+        // 都在配置解析时校验过（未知键/未知取值已被拒绝）。
+        self.config
+            .format
+            .as_ref()
+            .map(liannu::config::FormatConfig::resolve)
+            .unwrap_or_default()
     }
 
     /// 全文格式化：内核排版器对整篇做语句级处理（拿不准的语句内核原样保留），
@@ -590,7 +593,11 @@ impl Core {
     /// 的同一条规则链（deny 拦类别与清单、strict 按允许清单与登记表 pure 位），
     /// LSP 悬停提示与真实判定共用一个口径，不再各自维护一份语义。
     fn function_prohibited(&self, dialect: Dialect, name: &str) -> bool {
-        self.policy_for(dialect).forbids_function(name)
+        // 信息面：配置策略不可用时如实按「未配置」处理（false），配置错误由
+        // 诊断面呈现，不在这里静默代替判定。
+        self.policy_for(dialect)
+            .map(|p| p.forbids_function(name))
+            .unwrap_or(false)
     }
 
     /// 大纲：每条语句一个符号；CTE 为子符号。
@@ -600,7 +607,7 @@ impl Core {
     ) -> Result<serde_json::Value, RequestError> {
         let (_uri, dialect, text) = self.doc_text(params)?;
         let line_index = LineIndex::new(&text);
-        let policy = self.policy_for(dialect);
+        let policy = self.policy_for(dialect).map_err(RequestError::internal)?;
         let engine = match Engine::new(dialect, EngineOptions::default()) {
             Ok(e) => e,
             Err(e) => return Err(RequestError::internal(e.to_string())),
@@ -696,7 +703,7 @@ impl Core {
     /// 内嵌提示：每条语句起点给复杂度评分与档位（不声明 resolve，一次给全）。
     fn inlay_hints(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
         let (_uri, dialect, text) = self.doc_text(params)?;
-        let policy = self.policy_for(dialect);
+        let policy = self.policy_for(dialect).map_err(RequestError::internal)?;
         let engine = match Engine::new(dialect, EngineOptions::default()) {
             Ok(e) => e,
             Err(e) => return Err(RequestError::internal(e.to_string())),
@@ -747,7 +754,14 @@ impl Core {
             .unwrap_or(0) as usize;
         let mut actions: Vec<CodeActionResponse> = Vec::new();
         if let Ok(engine) = Engine::new(dialect, EngineOptions::default()) {
-            let policy = self.policy_for(dialect);
+            let policy = match self.policy_for(dialect) {
+                Ok(p) => p,
+                // 策略不可用则没有可判定的修正面：按空动作返回（配置错误由诊断面呈现）。
+                Err(_) => {
+                    return serde_json::to_value(actions)
+                        .map_err(|e| RequestError::internal(e.to_string()))
+                }
+            };
             let analysis = engine.analyze(&text, &policy, None);
             let line_index = LineIndex::new(&text);
             for advisory in &analysis.advisory.advisories {
@@ -1166,8 +1180,7 @@ mod tests {
             .iter()
             .any(|d| matches!(&d.code, Some(Code::String(c)) if c == "PERF.001")));
         // 配置停用 PERF.001：重诊后不再出现（判定结果不受影响）。
-        let cfg =
-            WorkspaceConfig::parse("disabled_rules: [PERF.001]\n", ".liannu.yaml").expect("cfg");
+        let cfg = config::parse("lint:\n  disable: [PERF.001]\n", ".liannu.yaml").expect("cfg");
         core.set_config(cfg, liannu::PolicyDoc::default());
         let out = core.flush_all();
         let Some(Output::PublishDiagnostics { diagnostics, .. }) = out.first() else {
@@ -1181,8 +1194,7 @@ mod tests {
     #[test]
     fn config_path_rule_beats_language_id() {
         let mut core = Core::new();
-        let cfg =
-            WorkspaceConfig::parse("dialects:\n  mig/: oracle\n", ".liannu.yaml").expect("cfg");
+        let cfg = config::parse("dialects:\n  mig/: oracle\n", ".liannu.yaml").expect("cfg");
         core.set_config(cfg, liannu::PolicyDoc::default());
         open(&mut core, "file:///w/mig/x.sql", "SELECT 1", "mysql");
         // 路径规则（第 2 位）压过语言标识（第 3 位）。
@@ -1283,8 +1295,7 @@ mod tests {
     fn path_rule_matches_percent_encoded_uri() {
         // VS Code 对非 ASCII 路径发编码形态；配置作者写解码后的明文前缀。
         let mut core = Core::new();
-        let cfg =
-            WorkspaceConfig::parse("dialects:\n  中文/: oracle\n", ".liannu.yaml").expect("cfg");
+        let cfg = config::parse("dialects:\n  中文/: oracle\n", ".liannu.yaml").expect("cfg");
         core.set_config(cfg, liannu::PolicyDoc::default());
         open(
             &mut core,

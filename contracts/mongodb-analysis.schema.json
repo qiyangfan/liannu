@@ -33,7 +33,7 @@
   ],
   "$defs": {
     "MongoCode": {
-      "description": "拦截码（负载 findings 的封闭码表；同主版本内不改义）。",
+      "description": "稳定输入错误码（跨入口一致；错误说明英文）。\n拦截码（负载 findings 的封闭码表；同主版本内不改义）。",
       "type": "string",
       "enum": [
         "INPUT_MALFORMED",

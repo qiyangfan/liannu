@@ -14,17 +14,41 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../corpus/mapper")
 }
 
+/// 用例枚举：`cases/*.xml` 单文件用例 + `cases/<dir>/*.xml` 多文件用例（目录名即
+/// 用例 id，文件按路径字典序为 file 序——与 CLI 的目录收集口径一致）。
+fn enumerate_cases(cases: &std::path::Path) -> Vec<(String, Vec<PathBuf>)> {
+    let mut out: Vec<(String, Vec<PathBuf>)> = Vec::new();
+    for e in std::fs::read_dir(cases).expect("cases dir") {
+        let path = e.expect("entry").path();
+        let name = path
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        if let Some(id) = name.strip_suffix(".xml") {
+            out.push((id.to_string(), vec![path]));
+        } else if path.is_dir() {
+            let mut files: Vec<PathBuf> = std::fs::read_dir(&path)
+                .expect("case dir")
+                .filter_map(|e| {
+                    let p = e.expect("entry").path();
+                    (p.extension().and_then(|x| x.to_str()) == Some("xml")).then_some(p)
+                })
+                .collect();
+            files.sort();
+            assert!(!files.is_empty(), "case dir {} has no xml", name);
+            out.push((name, files));
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
 #[test]
 fn mapper_corpus_replays_byte_identical() {
     let cases = root().join("cases");
-    let mut ids: Vec<String> = std::fs::read_dir(&cases)
-        .expect("cases dir")
-        .filter_map(|e| {
-            let name = e.expect("entry").file_name().into_string().expect("utf8");
-            name.strip_suffix(".xml").map(String::from)
-        })
-        .collect();
-    ids.sort();
+    let entries = enumerate_cases(&cases);
+    let ids: Vec<String> = entries.iter().map(|(id, _)| id.clone()).collect();
 
     let expected: BTreeMap<String, (Dialect, String)> =
         std::fs::read_to_string(root().join("expected.jsonl"))
@@ -46,14 +70,18 @@ fn mapper_corpus_replays_byte_identical() {
             })
             .collect();
 
-    assert!(!ids.is_empty(), "corpus/mapper/cases is empty");
-    for id in &ids {
-        let src = std::fs::read_to_string(cases.join(format!("{id}.xml"))).expect("read case");
+    assert!(!entries.is_empty(), "corpus/mapper/cases is empty");
+    for (id, files) in &entries {
+        let mut srcs = Vec::new();
+        for f in files {
+            srcs.push(std::fs::read_to_string(f).expect("read case file"));
+        }
+        let refs: Vec<&str> = srcs.iter().map(String::as_str).collect();
         let (dialect, exp) = expected
             .get(id)
             .unwrap_or_else(|| panic!("case {id} has no expected.jsonl entry"));
         let policy = Policy::new(liannu::PolicyDoc::default(), *dialect).expect("policy");
-        let report = liannu_mapper::analyze(*dialect, &policy, &[&src]);
+        let report = liannu_mapper::analyze(*dialect, &policy, &refs);
         assert_eq!(
             report.to_canonical_json(),
             *exp,

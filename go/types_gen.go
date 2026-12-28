@@ -22,6 +22,14 @@ type Catalog struct {
 	Version int64 `json:"version"`
 }
 
+type WorkspaceConfig struct {
+	Dialect *string `json:"dialect,omitempty"`
+	Dialects map[string]json.RawMessage `json:"dialects,omitempty"`
+	Format map[string]json.RawMessage `json:"format,omitempty"`
+	Lint map[string]json.RawMessage `json:"lint,omitempty"`
+	PolicyFile *string `json:"policy_file,omitempty"`
+}
+
 type DefaultPolicyDoc struct {
 	Dialect string `json:"dialect"`
 	Policy PolicyDoc `json:"policy"`
@@ -339,6 +347,16 @@ type EsFinding struct {
 	Message string `json:"message"`
 }
 
+type EsInvalidCode string
+
+const (
+	EsInvalidCodeMALFORMED EsInvalidCode = "Malformed"
+	EsInvalidCodeTOOLARGE EsInvalidCode = "TooLarge"
+	EsInvalidCodeUNKNOWNFIELD EsInvalidCode = "UnknownField"
+	EsInvalidCodeUNKNOWNQUERYTYPE EsInvalidCode = "UnknownQueryType"
+	EsInvalidCodeUNKNOWNAGGTYPE EsInvalidCode = "UnknownAggType"
+)
+
 type Evidence string
 
 const (
@@ -474,6 +492,14 @@ type MemcachedFinding struct {
 	Message string `json:"message"`
 }
 
+type MemcachedInvalidCode string
+
+const (
+	MemcachedInvalidCodeMALFORMED MemcachedInvalidCode = "Malformed"
+	MemcachedInvalidCodeTOOLARGE MemcachedInvalidCode = "TooLarge"
+	MemcachedInvalidCodeARITYMISMATCH MemcachedInvalidCode = "ArityMismatch"
+)
+
 type Metrics struct {
 	AggregateFunctions int64 `json:"aggregate_functions"`
 	CaseCount int64 `json:"case_count"`
@@ -519,6 +545,15 @@ type MilvusFinding struct {
 	Message string `json:"message"`
 }
 
+type MilvusInvalidCode string
+
+const (
+	MilvusInvalidCodeMALFORMED MilvusInvalidCode = "Malformed"
+	MilvusInvalidCodeTOOLARGE MilvusInvalidCode = "TooLarge"
+	MilvusInvalidCodeUNKNOWNENDPOINT MilvusInvalidCode = "UnknownEndpoint"
+	MilvusInvalidCodeUNKNOWNFIELD MilvusInvalidCode = "UnknownField"
+)
+
 type ModelKind string
 
 const (
@@ -551,6 +586,14 @@ type MongoFinding struct {
 	Code MongoCode `json:"code"`
 	Message string `json:"message"`
 }
+
+type MongoInvalidCode string
+
+const (
+	MongoInvalidCodeMALFORMED MongoInvalidCode = "Malformed"
+	MongoInvalidCodeTOOLARGE MongoInvalidCode = "TooLarge"
+	MongoInvalidCodeUNKNOWNTYPETAG MongoInvalidCode = "UnknownTypeTag"
+)
 
 type Newline string
 
@@ -717,6 +760,14 @@ type RedisFinding struct {
 	Message string `json:"message"`
 }
 
+type RedisInvalidCode string
+
+const (
+	RedisInvalidCodeMALFORMED RedisInvalidCode = "Malformed"
+	RedisInvalidCodeTOOLARGE RedisInvalidCode = "TooLarge"
+	RedisInvalidCodeARITYMISMATCH RedisInvalidCode = "ArityMismatch"
+)
+
 type RelatedEvidence struct {
 	AssociationKind string `json:"association_kind"`
 	ReferenceId string `json:"reference_id"`
@@ -730,7 +781,6 @@ type Report struct {
 	ContractVersion string `json:"contract_version"`
 	Dialect Dialect `json:"dialect"`
 	DialectEvidence Evidence `json:"dialect_evidence"`
-	DialectTier Tier `json:"dialect_tier"`
 	EngineVersion string `json:"engine_version"`
 	Findings []Finding `json:"findings"`
 	MainTable *TableRef `json:"main_table,omitempty"`
@@ -906,13 +956,6 @@ type TableRef struct {
 	Name string `json:"name"`
 	Schema *string `json:"schema,omitempty"`
 }
-
-type Tier string
-
-const (
-	TierCERTIFIED Tier = "certified"
-	TierEXPERIMENTAL Tier = "experimental"
-)
 
 type TimeWindow struct {
 	End int64 `json:"end"`

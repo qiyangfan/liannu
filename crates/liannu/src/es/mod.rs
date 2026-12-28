@@ -52,14 +52,6 @@ pub struct EsDeclaration {
 }
 
 /// 稳定输入错误码。
-pub mod code {
-    pub const INPUT_MALFORMED: &str = "ES_INPUT_MALFORMED";
-    pub const INPUT_TOO_LARGE: &str = "ES_INPUT_TOO_LARGE";
-    pub const UNKNOWN_FIELD: &str = "ES_UNKNOWN_FIELD";
-    pub const UNKNOWN_QUERY_TYPE: &str = "ES_UNKNOWN_QUERY_TYPE";
-    pub const UNKNOWN_AGG_TYPE: &str = "ES_UNKNOWN_AGG_TYPE";
-}
-
 /// 拦截码（封闭码表）。
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
@@ -109,7 +101,22 @@ pub struct EsPayload {
 #[derive(Debug, Clone, schemars::JsonSchema)]
 pub enum EsRequest {
     Body(Value),
-    Invalid { code: &'static str, message: String },
+    Invalid {
+        code: EsInvalidCode,
+        message: String,
+    },
+}
+
+/// Invalid 通道的稳定码（封闭枚举）：analyze 边界的映射由编译器穷尽——
+/// 曾经 `&'static str` 通道靠手写映射臂回接 code:: 串，通配兜底会把未来
+/// 新码静默标成 INPUT_MALFORMED（方向安全但码错，评审 2026-12-27 A-3）。
+#[derive(Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+pub enum EsInvalidCode {
+    Malformed,
+    TooLarge,
+    UnknownField,
+    UnknownQueryType,
+    UnknownAggType,
 }
 
 /// 分析输入。
@@ -305,7 +312,7 @@ pub fn parse_input(
         declared_version,
     } = declaration;
     crate::envelope::validate_declaration(&product, &declared_version)?;
-    let invalid = |code: &'static str, message: String| {
+    let invalid = |code: EsInvalidCode, message: String| {
         Ok(EsInput {
             product: product.clone(),
             declared_version: declared_version.clone(),
@@ -313,27 +320,34 @@ pub fn parse_input(
             request: EsRequest::Invalid { code, message },
         })
     };
-    let body: Value =
-        match crate::envelope::gate_input(raw, options.max_input_bytes, "invalid search body json")
-        {
-            Ok(v) => v,
-            Err(crate::envelope::InputGateError::TooLarge(message)) => {
-                return invalid(code::INPUT_TOO_LARGE, message)
-            }
-            Err(crate::envelope::InputGateError::Malformed(message)) => {
-                return invalid(code::INPUT_MALFORMED, message)
-            }
-        };
+    let body: Value = match crate::envelope::gate_input(
+        raw,
+        options.max_input_bytes,
+        "invalid search body json",
+        |_| Ok(()),
+    ) {
+        Ok(v) => v,
+        Err(crate::envelope::InputGateError::TooLarge(message)) => {
+            return invalid(EsInvalidCode::TooLarge, message)
+        }
+        Err(crate::envelope::InputGateError::Malformed(message)) => {
+            return invalid(EsInvalidCode::Malformed, message)
+        }
+        Err(crate::envelope::InputGateError::Model(_)) => {
+            // 中段钩子是 |_| Ok(())：本模型无前置检查，该臂不可达。
+            unreachable!("no-op middle hook never fails")
+        }
+    };
     let Some(obj) = body.as_object() else {
         return invalid(
-            code::INPUT_MALFORMED,
+            EsInvalidCode::Malformed,
             "search body must be a json object".to_string(),
         );
     };
     for key in obj.keys() {
         if !TOP_LEVEL_FIELDS.contains(&key.as_str()) {
             return invalid(
-                code::UNKNOWN_FIELD,
+                EsInvalidCode::UnknownField,
                 format!("unknown search body field {key:?} (field surface frozen at 9.6)"),
             );
         }
@@ -342,13 +356,13 @@ pub fn parse_input(
         if let Some(query) = obj.get(query_field) {
             if !query.is_object() {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    EsInvalidCode::Malformed,
                     format!("{query_field} must be a JSON query object"),
                 );
             }
             if let Err((key, ctx)) = validate_query(query) {
                 return invalid(
-                    code::UNKNOWN_QUERY_TYPE,
+                    EsInvalidCode::UnknownQueryType,
                     format!(
                         "unknown query type {key:?} in {query_field}/{ctx} (query surface frozen at 9.6)"
                     ),
@@ -362,13 +376,13 @@ pub fn parse_input(
         for query in queries {
             if !query.is_object() {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    EsInvalidCode::Malformed,
                     "retriever standard query must be a JSON query object".to_string(),
                 );
             }
             if let Err((key, ctx)) = validate_query(query) {
                 return invalid(
-                    code::UNKNOWN_QUERY_TYPE,
+                    EsInvalidCode::UnknownQueryType,
                     format!(
                         "unknown query type {key:?} in retriever/standard/query/{ctx} (query surface frozen at 9.6)"
                     ),
@@ -382,7 +396,7 @@ pub fn parse_input(
             Value::Object(_) => std::slice::from_ref(rescore),
             _ => {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    EsInvalidCode::Malformed,
                     "rescore must be an object or array of objects".to_string(),
                 );
             }
@@ -394,13 +408,13 @@ pub fn parse_input(
             {
                 if !rescore_query.is_object() {
                     return invalid(
-                        code::INPUT_MALFORMED,
+                        EsInvalidCode::Malformed,
                         "rescore_query must be a JSON query object".to_string(),
                     );
                 }
                 if let Err((key, ctx)) = validate_query(rescore_query) {
                     return invalid(
-                        code::UNKNOWN_QUERY_TYPE,
+                        EsInvalidCode::UnknownQueryType,
                         format!(
                             "unknown query type {key:?} in rescore/query/rescore_query/{ctx} (query surface frozen at 9.6)"
                         ),
@@ -418,7 +432,7 @@ pub fn parse_input(
             if let Some(filter) = clause.get("filter") {
                 if let Err((key, ctx)) = validate_query(filter) {
                     return invalid(
-                        code::UNKNOWN_QUERY_TYPE,
+                        EsInvalidCode::UnknownQueryType,
                         format!(
                             "unknown query type {key:?} in knn/filter/{ctx} (query surface frozen at 9.6)"
                         ),
@@ -431,13 +445,13 @@ pub fn parse_input(
         if let Some(a) = obj.get(agg_key) {
             if let Err((key, ctx)) = validate_aggs(a) {
                 return invalid(
-                    code::UNKNOWN_AGG_TYPE,
+                    EsInvalidCode::UnknownAggType,
                     format!("unknown aggregation type {key:?} in {ctx} (aggregation surface frozen at 9.6)"),
                 );
             }
             if let Err((key, ctx)) = validate_agg_filter_queries(a) {
                 return invalid(
-                    code::UNKNOWN_QUERY_TYPE,
+                    EsInvalidCode::UnknownQueryType,
                     format!("unknown query type {key:?} in {ctx} (query surface frozen at 9.6)"),
                 );
             }
@@ -682,24 +696,16 @@ fn validate_agg_filter_queries(container: &Value) -> Result<(), (String, String)
 // ---------------------------------------------------------------------------
 
 /// EsCode 的对外词（与 serde SCREAMING_SNAKE_CASE 序列化一致）。
-pub fn code_name(code: EsCode) -> String {
-    serde_json::to_value(code)
-        .expect("code serialization cannot fail")
-        .as_str()
-        .expect("code is a string")
-        .to_string()
-}
-
 /// 分析入口。不变量：`input` 经 [`parse_input`] 构造（声明非空由其保证）。
 pub fn analyze(input: &EsInput) -> ModelEnvelope {
     let (verdict, payload) = match &input.request {
         EsRequest::Invalid { code, message } => {
             let es_code = match *code {
-                code::INPUT_TOO_LARGE => EsCode::InputTooLarge,
-                code::UNKNOWN_FIELD => EsCode::UnknownField,
-                code::UNKNOWN_QUERY_TYPE => EsCode::UnknownQueryType,
-                code::UNKNOWN_AGG_TYPE => EsCode::UnknownAggType,
-                _ => EsCode::InputMalformed,
+                EsInvalidCode::TooLarge => EsCode::InputTooLarge,
+                EsInvalidCode::UnknownField => EsCode::UnknownField,
+                EsInvalidCode::UnknownQueryType => EsCode::UnknownQueryType,
+                EsInvalidCode::UnknownAggType => EsCode::UnknownAggType,
+                EsInvalidCode::Malformed => EsCode::InputMalformed,
             };
             (
                 crate::report::Verdict::Error,
@@ -1409,19 +1415,12 @@ fn walk_key(value: &Value, key: &str, f: &mut dyn FnMut(&Value)) {
     }
 }
 
-/// 数值提取（整数；canonical $-tag 不适用于 ES，直接 Number）。
-fn as_int(value: &Value) -> Option<i64> {
-    match value {
-        Value::Number(n) => n
-            .as_i64()
-            .or_else(|| n.as_u64().map(|u| i64::try_from(u).unwrap_or(i64::MAX))),
-        _ => None,
-    }
-}
+use crate::envelope::json_as_int as as_int;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::envelope::code_word as code_name;
     use crate::report::Verdict;
 
     fn decl() -> EsDeclaration {
@@ -1924,7 +1923,7 @@ mod tests {
                 .as_array()
                 .expect("findings")
                 .iter()
-                .find(|f| f["code"].as_str() == Some(code_name(code).as_str()))
+                .find(|f| f["code"].as_str() == Some(code_name(&code).as_str()))
                 .map(|f| f["message"].as_str().expect("msg").to_lowercase())
                 .unwrap_or_default();
             assert!(!msg.contains("is slow"), "no absolute claims: {msg}");
@@ -1980,7 +1979,7 @@ mod tests {
             parse_input(&raw, decl(), Vec::new(), &EsOptions::default()).expect("declaration");
         assert!(matches!(
             input.request,
-            EsRequest::Invalid { code, .. } if code == code::INPUT_TOO_LARGE
+            EsRequest::Invalid { ref code, .. } if matches!(code, EsInvalidCode::TooLarge)
         ));
         let env = analyze(&input);
         assert_eq!(env.verdict, Verdict::Error);

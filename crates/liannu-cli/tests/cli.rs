@@ -339,7 +339,6 @@ fn all_dialects_default_enabled() {
     };
     let (code, out, _) = run_cmd(command, "");
     assert_eq!(code, 0);
-    assert!(out.contains("\"dialect_tier\":\"certified\""));
     assert!(out.contains("\"dialect_evidence\":\"B\""));
 }
 
@@ -500,6 +499,7 @@ fn format_write_skips_unchanged_passthrough_files() {
         json: false,
         range_start: None,
         range_end: None,
+        root: None,
     };
     let (code, out, err) = run_cmd(command, "");
     let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
@@ -533,6 +533,7 @@ fn format_passthroughs_preserve_input_and_report_reason() {
             json: true,
             range_start: None,
             range_end: None,
+            root: None,
         };
         let (code, out, err) = run_cmd(command, &sql);
         assert_eq!(code, 0, "{expected_reason}: {err}");
@@ -552,6 +553,7 @@ fn format_passthroughs_preserve_input_and_report_reason() {
         json: false,
         range_start: None,
         range_end: None,
+        root: None,
     };
     let (code, out, err) = run_cmd(command, &sql);
     assert_eq!(code, 0, "{err}");
@@ -593,6 +595,7 @@ fn format_cli_preserves_statement_json_contract_and_range_bytes() {
         json: true,
         range_start: None,
         range_end: None,
+        root: None,
     };
     let (_, mixed_json, _) = run_cmd(mixed.clone(), "select 1; CREATE TABLE t (id INT)\n");
     let (_, repeated_json, _) = run_cmd(mixed, "select 1; CREATE TABLE t (id INT)\n");
@@ -624,6 +627,7 @@ fn format_cli_preserves_statement_json_contract_and_range_bytes() {
         json: true,
         range_start: None,
         range_end: None,
+        root: None,
     };
     let (code, out, _) = run_cmd(malformed, "SELECT FROM WHERE");
     assert_eq!(code, 2);
@@ -1085,5 +1089,456 @@ fn mapper_dir_recursion_skips_symlink_loops_and_dedupes_paths() {
         "重复路径去重: {out}"
     );
     assert!(out.contains(r#""file_count":1"#), "file_count=1: {out}");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+// ===== 配置文件（009 规格场景；评审 2026-12-27 E-1 / change 047）：就近发现、
+// 级联合并、方言与审核设置消费、结构定义公开。=====
+
+/// 每个测试独占的临时工作区（进程号区分，先清后建）。
+fn config_workspace(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("liannu-config-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+fn write_fixture(path: &std::path::Path, text: &str) -> std::path::PathBuf {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("mkdir");
+    }
+    std::fs::write(path, text).expect("write fixture");
+    path.to_path_buf()
+}
+
+fn lint_args_with_root(files: Vec<String>, root: &std::path::Path, json: bool) -> Vec<String> {
+    let mut args = vec!["lint".to_string()];
+    args.extend(files);
+    args.extend(["--root".to_string(), root.display().to_string()]);
+    if json {
+        args.push("--json".to_string());
+    }
+    args
+}
+
+/// 反引号引用只有 MySQL 收：postgres 下解析失败。用「能否解析」当方言探针。
+const MYSQL_PROBE: &str = "SELECT `id` FROM `t`";
+
+#[test]
+fn config_child_directory_overrides_parent_dialect() {
+    // 规格场景「子目录覆盖父目录」：根 postgres、子目录 mysql。
+    let root = config_workspace("override");
+    write_fixture(&root.join(".liannu.yaml"), "dialect: postgres\n");
+    let file = write_fixture(&root.join("db/x.sql"), MYSQL_PROBE);
+    // 控制：只有父配置时按 postgres，反引号解析失败。
+    let (code, out, _) = run_cmd(
+        lint_args_with_root(vec![file.display().to_string()], &root, true),
+        "",
+    );
+    assert_eq!(code, 1, "postgres must reject backticks: {out}");
+    assert!(out.contains("PARSE_ERROR"), "{out}");
+    // 子目录配置 mysql：探针语句按 mysql 解析放行（审核告警不影响判定观察）。
+    write_fixture(&root.join("db/.liannu.yaml"), "dialect: mysql\n");
+    let (code, out, err) = run_cmd(
+        lint_args_with_root(vec![file.display().to_string()], &root, true),
+        "",
+    );
+    let report: serde_json::Value = serde_json::from_str(out.trim()).expect("lint json");
+    assert_eq!(
+        report["report"]["dialect"], "mysql",
+        "code={code} err={err}"
+    );
+    assert_eq!(report["report"]["verdict"], "PASS");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn config_discovery_stops_at_workspace_root() {
+    // 规格场景「不越过工作区根」：根之上还有一份配置也不参与合并。
+    let base = config_workspace("cap");
+    let root = base.join("wk");
+    write_fixture(&base.join(".liannu.yaml"), "dialect: mysql\n");
+    write_fixture(&root.join(".liannu.yaml"), "dialect: postgres\n");
+    let file = write_fixture(&root.join("db/x.sql"), MYSQL_PROBE);
+    let (code, out, err) = run_cmd(
+        lint_args_with_root(vec![file.display().to_string()], &root, true),
+        "",
+    );
+    assert_eq!(
+        code, 1,
+        "config above the root must not leak in: out={out} err={err}"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn config_thresholds_merge_per_key_and_lists_replace() {
+    // 规格场景「映射逐键合并」与「列表整体替换」一并验证。
+    let root = config_workspace("merge");
+    write_fixture(
+        &root.join(".liannu.yaml"),
+        "dialect: postgres\nlint:\n  disable: [PERF.005]\n  thresholds:\n    PERF.005: 100\n    PERF.010: 5000\n",
+    );
+    write_fixture(
+        &root.join("sub/.liannu.yaml"),
+        "lint:\n  disable: [PERF.010]\n  thresholds:\n    PERF.005: 200\n",
+    );
+    let big_in = format!(
+        "SELECT * FROM t WHERE x IN ({})",
+        (1..=150)
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let offset_sql = "SELECT * FROM t OFFSET 6000";
+    let sub_in = write_fixture(&root.join("sub/in.sql"), &big_in);
+    let sub_off = write_fixture(&root.join("sub/off.sql"), offset_sql);
+    // 子目录：PERF.005 阈值被覆盖为 200（150 元素不触发）；停用清单整体替换为
+    // [PERF.010]（继承的 5000 阈值让 OFFSET 6000 本会触发，被停用拦下）。
+    let (code, out, err) = run_cmd(
+        lint_args_with_root(
+            vec![sub_in.display().to_string(), sub_off.display().to_string()],
+            &root,
+            true,
+        ),
+        "",
+    );
+    assert_ne!(code, 2, "config must supply the dialect: err={err}");
+    assert!(
+        !out.contains("PERF.005") && !out.contains("PERF.010"),
+        "{out}"
+    );
+    // 根目录层：停用 [PERF.005] 生效，PERF.010 用继承的 5000 阈值触发。
+    let root_in = write_fixture(&root.join("in.sql"), &big_in);
+    let root_off = write_fixture(&root.join("off.sql"), offset_sql);
+    let (code, out, err) = run_cmd(
+        lint_args_with_root(
+            vec![
+                root_in.display().to_string(),
+                root_off.display().to_string(),
+            ],
+            &root,
+            true,
+        ),
+        "",
+    );
+    assert_eq!(code, 1, "out={out} err={err}");
+    assert!(out.contains("PERF.010"), "{out}");
+    assert!(!out.contains("PERF.005"), "{out}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn config_unknown_key_is_rejected_with_file_and_key() {
+    // 规格场景「拼错的键被拦下」：报用法错误并指明文件与键。
+    let root = config_workspace("unknown-key");
+    write_fixture(
+        &root.join(".liannu.yaml"),
+        "lint:\n  disable_rules: [PERF.001]\n",
+    );
+    let file = write_fixture(&root.join("x.sql"), "SELECT 1");
+    let (code, _, err) = run_cmd(
+        lint_args_with_root(vec![file.display().to_string()], &root, true),
+        "",
+    );
+    assert_eq!(code, 2);
+    assert!(err.contains(".liannu.yaml"), "{err}");
+    assert!(err.contains("disable_rules"), "{err}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn config_unknown_dialect_is_usage_error() {
+    let root = config_workspace("unknown-dialect");
+    write_fixture(&root.join(".liannu.yaml"), "dialect: db2\n");
+    let file = write_fixture(&root.join("x.sql"), "SELECT 1");
+    let (code, _, err) = run_cmd(
+        lint_args_with_root(vec![file.display().to_string()], &root, true),
+        "",
+    );
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown dialect"), "{err}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn config_policy_file_does_not_change_check_verdict() {
+    // 规格场景「配置里有策略路径也不影响判定」：check 不因配置里的
+    // policy_file 自动装载策略。
+    let root = config_workspace("policy");
+    let policy = write_fixture(
+        &root.join("p.json"),
+        r#"{"forbidden_functions":["call_only_custom"]}"#,
+    );
+    write_fixture(&root.join(".liannu.yaml"), "policy_file: p.json\n");
+    let (code, out, err) = run_cmd(
+        Command::Check {
+            sql: Some("SELECT call_only_custom(1)".to_string()),
+            dialect: DialectArg::Postgres,
+            policy_file: None,
+            format: FormatArg::Json,
+            max_depth: None,
+            max_length: None,
+        },
+        "",
+    );
+    assert_eq!(
+        code, 0,
+        "config policy_file must not auto-load: out={out} err={err}"
+    );
+    // 控制：显式给同一份策略文件才会拦截——证明策略文件本身语义有效。
+    let (code, _, _) = run_cmd(
+        Command::Check {
+            sql: Some("SELECT call_only_custom(1)".to_string()),
+            dialect: DialectArg::Postgres,
+            policy_file: Some(policy.display().to_string()),
+            format: FormatArg::Json,
+            max_depth: None,
+            max_length: None,
+        },
+        "",
+    );
+    assert_eq!(code, 1, "explicit policy must block");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn config_dialect_resolution_flag_beats_first_line_beats_config() {
+    // 规格场景「按路径匹配方言」+ 优先级顺序：旗标 > 首行声明 > 路径规则 >
+    // 默认方言。
+    let root = config_workspace("order");
+    write_fixture(
+        &root.join(".liannu.yaml"),
+        "dialect: postgres\ndialects:\n  db/: mysql\n",
+    );
+    let by_path = write_fixture(&root.join("db/x.sql"), MYSQL_PROBE);
+    let (code, out, err) = run_cmd(
+        lint_args_with_root(vec![by_path.display().to_string()], &root, true),
+        "",
+    );
+    let report: serde_json::Value = serde_json::from_str(out.trim()).expect("lint json");
+    assert_eq!(
+        report["report"]["dialect"], "mysql",
+        "path rule picks mysql: code={code} err={err}"
+    );
+    // 首行声明优先于路径规则。
+    let declared = write_fixture(
+        &root.join("db/y.sql"),
+        "-- liannu:dialect=postgres\nSELECT 1",
+    );
+    let (code, out, err) = run_cmd(
+        lint_args_with_root(vec![declared.display().to_string()], &root, true),
+        "",
+    );
+    let report: serde_json::Value = serde_json::from_str(out.trim()).expect("lint json");
+    assert_eq!(
+        report["report"]["dialect"], "postgres",
+        "first-line declaration wins: code={code} err={err}"
+    );
+    // 旗标优先于配置：旗标 postgres 下反引号解析失败（此时仍在 db/ 下）。
+    let mut args = lint_args_with_root(vec![by_path.display().to_string()], &root, true);
+    args.extend(["--dialect".to_string(), "postgres".to_string()]);
+    let (code, out, _) = run_cmd(args, "");
+    assert!(
+        out.contains("PARSE_ERROR"),
+        "flag must win over config: code={code} {out}"
+    );
+    // stdin 没有路径：默认方言兜底（stdin 按 cwd 取配置链，cwd 须在工作区内）。
+    let _guard = CONFIG_CHDIR_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let previous = std::env::current_dir().expect("cwd");
+    std::env::set_current_dir(&root).expect("chdir");
+    let (code, out, err) = run_cmd(lint_args_with_root(vec![], &root, true), "SELECT 1");
+    std::env::set_current_dir(previous).expect("restore cwd");
+    let report: serde_json::Value = serde_json::from_str(out.trim()).expect("lint json");
+    assert_eq!(
+        report["report"]["dialect"], "postgres",
+        "config default dialect covers stdin: code={code} err={err}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn config_reads_keep_output_deterministic() {
+    // 规格场景「重复执行一致」：带配置连续审核两次输出逐字节相同。
+    let root = config_workspace("determinism");
+    write_fixture(
+        &root.join(".liannu.yaml"),
+        "dialect: postgres\nlint:\n  thresholds:\n    PERF.001: 0\n",
+    );
+    let file = write_fixture(&root.join("x.sql"), "SELECT * FROM t");
+    let args = lint_args_with_root(vec![file.display().to_string()], &root, true);
+    let (c1, o1, _) = run_cmd(args.clone(), "");
+    let (c2, o2, _) = run_cmd(args, "");
+    assert_eq!(c1, c2);
+    assert_eq!(o1, o2);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn config_yaml_form_wins_and_json_form_still_accepted() {
+    let root = config_workspace("both-forms");
+    write_fixture(&root.join(".liannu.json"), r#"{"dialect":"postgres"}"#);
+    write_fixture(&root.join(".liannu.yaml"), "dialect: mysql\n");
+    let file = write_fixture(&root.join("x.sql"), MYSQL_PROBE);
+    // 两种形态并存：规格主形态 .liannu.yaml 胜（探针按 mysql 解析放行）。
+    let (code, out, err) = run_cmd(
+        lint_args_with_root(vec![file.display().to_string()], &root, true),
+        "",
+    );
+    let report: serde_json::Value = serde_json::from_str(out.trim()).expect("lint json");
+    assert_eq!(
+        report["report"]["dialect"], "mysql",
+        "yaml must win: code={code} err={err}"
+    );
+    // 只留 json：009 初版留存的等价形态照常被发现。
+    std::fs::remove_file(root.join(".liannu.yaml")).expect("remove yaml");
+    let (code, out, _) = run_cmd(
+        lint_args_with_root(vec![file.display().to_string()], &root, true),
+        "",
+    );
+    assert!(
+        out.contains("PARSE_ERROR"),
+        "json form (postgres) discovered: code={code} {out}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn schema_config_exports_the_eight_format_options() {
+    // 规格场景「导出配置的结构定义」：format 一节下恰有 005 约定的八个排版选项。
+    let (code, out, err) = run_cmd(vec!["schema".to_string(), "config".to_string()], "");
+    assert_eq!(code, 0, "{err}");
+    let schema: serde_json::Value = serde_json::from_str(out.trim()).expect("valid JSON Schema");
+    let mut keys: Vec<&str> = schema["properties"]["format"]["properties"]
+        .as_object()
+        .expect("format section inlined")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "comma_position",
+            "indent",
+            "indent_style",
+            "keyword_case",
+            "layout",
+            "line_width",
+            "lines_between_statements",
+            "newline",
+        ]
+    );
+    assert_eq!(
+        schema["properties"]["format"]["additionalProperties"],
+        false
+    );
+}
+
+static CONFIG_CHDIR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn config_command_shows_merged_effective_config() {
+    // config 子命令按当前目录就近发现：子目录的 dialect 覆盖、父层的
+    // lint.disable 继承（映射逐键、标量近者优先的合并结果一次看全）。
+    let _guard = CONFIG_CHDIR_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let root = config_workspace("show");
+    write_fixture(
+        &root.join(".liannu.yaml"),
+        "dialect: postgres\nlint:\n  disable: [STY.017]\n",
+    );
+    write_fixture(&root.join("sub/.liannu.yaml"), "dialect: mysql\n");
+    let previous = std::env::current_dir().expect("cwd");
+    std::env::set_current_dir(root.join("sub")).expect("chdir");
+    let (code, out, err) = run_cmd(
+        vec![
+            "config".to_string(),
+            "--root".to_string(),
+            root.display().to_string(),
+            "--show".to_string(),
+        ],
+        "",
+    );
+    std::env::set_current_dir(previous).expect("restore cwd");
+    assert_eq!(code, 0, "{err}");
+    let cfg: serde_json::Value = serde_json::from_str(out.trim()).expect("merged json");
+    assert_eq!(cfg["dialect"], "mysql");
+    assert_eq!(cfg["lint"]["disable"][0], "STY.017");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn format_command_consumes_config_format_section() {
+    let root = config_workspace("fmt");
+    write_fixture(
+        &root.join(".liannu.yaml"),
+        "format:\n  keyword_case: lower\n  line_width: 40\n",
+    );
+    let sql = "SELECT some_long_column_name FROM some_table_name WHERE some_column = 12345";
+    let file = write_fixture(&root.join("x.sql"), sql);
+    let (code, out, err) = run_cmd(
+        vec![
+            "format".to_string(),
+            "--dialect".to_string(),
+            "postgres".to_string(),
+            "--root".to_string(),
+            root.display().to_string(),
+            file.display().to_string(),
+        ],
+        "",
+    );
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("select"),
+        "config keyword_case must apply: {out}"
+    );
+    assert!(
+        out.lines().all(|line| line.chars().count() <= 40),
+        "config line_width must apply: {out}"
+    );
+    // 控制：没有配置时回落 005 默认值（关键字大写、行宽 80）。
+    let bare = config_workspace("fmt-bare");
+    let bare_file = write_fixture(&bare.join("x.sql"), sql);
+    let (code, out, err) = run_cmd(
+        vec![
+            "format".to_string(),
+            "--dialect".to_string(),
+            "postgres".to_string(),
+            "--root".to_string(),
+            bare.display().to_string(),
+            bare_file.display().to_string(),
+        ],
+        "",
+    );
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("SELECT"),
+        "default keyword_case is upper: {out}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&bare);
+}
+
+#[test]
+fn config_outside_home_without_git_or_root_is_not_read() {
+    // 规格场景「不在 Git 仓库里」+「任何情况下 SHALL NOT 越过用户的主目录」：
+    // 文件在主目录之外（临时目录）、无 Git 根、无 --root 时，向上走查不得越过
+    // 主目录读主目录之外的配置——该目录树上的 .liannu.yaml 不参与，方言解析
+    // 不出 → 用法错误。前提：标准环境下 TMPDIR 不在 $HOME 之内且其祖先无 .git。
+    let base = config_workspace("outside-home");
+    write_fixture(&base.join(".liannu.yaml"), "dialect: mysql\n");
+    let file = write_fixture(&base.join("x.sql"), MYSQL_PROBE);
+    let (code, out, err) = run_cmd(
+        vec![
+            "lint".to_string(),
+            file.display().to_string(),
+            "--json".to_string(),
+        ],
+        "",
+    );
+    assert_eq!(
+        code, 2,
+        "outside-home config must not be read: out={out} err={err}"
+    );
+    assert!(err.contains("pass --dialect"), "{err}");
     let _ = std::fs::remove_dir_all(&base);
 }

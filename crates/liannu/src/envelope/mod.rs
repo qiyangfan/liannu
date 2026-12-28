@@ -209,6 +209,38 @@ impl ModelEnvelope {
         &self.payload
     }
 
+    /// 输入层「请求体不是合法 JSON」的单点判据：ERROR 结论、稳定码
+    /// INPUT_MALFORMED、且 message 以该模型的闸门 JSON 解析前缀开头。
+    /// 细分的必要：合法 JSON 但形状错也报 INPUT_MALFORMED（同码不同 message，
+    /// 两类 message 都被冻结语料钉住）——mcp-server 规格的「非法请求体是工具
+    /// 执行错误」只指前者，合法 JSON 形状错是正常 ERROR 报告。MCP 按本判据
+    /// 映射 isError——曾经入口对同一段请求字节重跑 serde 解析复推内核分类
+    /// （评审 2026-12-27 A-6）。
+    pub fn is_input_json_malformed(&self) -> bool {
+        if self.verdict != Verdict::Error {
+            return false;
+        }
+        // 闸门 malformed 前缀与各模型 parse_input 的 malformed_prefix 同源；
+        // 前缀文本被冻结语料逐字节钉住。
+        let prefix = match self.model {
+            ModelKind::Mongodb => "invalid request json: ",
+            ModelKind::Elasticsearch => "invalid search body json: ",
+            ModelKind::Redis | ModelKind::Memcached => "invalid command json: ",
+            ModelKind::Milvus => "invalid request body json: ",
+        };
+        self.payload
+            .get("findings")
+            .and_then(|f| f.as_array())
+            .is_some_and(|findings| {
+                findings.iter().any(|f| {
+                    f.get("code").and_then(|c| c.as_str()) == Some("INPUT_MALFORMED")
+                        && f.get("message")
+                            .and_then(|m| m.as_str())
+                            .is_some_and(|m| m.starts_with(prefix))
+                })
+            })
+    }
+
     /// 外壳规范序列化（红线 5 单一来源；字段顺序=声明顺序）。
     pub fn to_canonical_json(&self) -> String {
         serde_json::to_string(self).expect("envelope serialization cannot fail")
@@ -309,20 +341,30 @@ pub(crate) fn size_overflow(raw: &str, max_input_bytes: usize) -> Option<String>
 pub(crate) enum InputGateError {
     /// 超过大小上限；文案即 [`size_overflow`] 的统一文案。
     TooLarge(String),
+    /// 中段钩子失败：文案由钩子给出（稳定码属于模型自己的 InvalidCode
+    /// 枚举，钩子闭包直接捕获构造，Err 臂按模型口径映射）。
+    Model(String),
     /// JSON 解析失败；文案为「模型前缀: serde 错误」，与既有逐字节一致。
     Malformed(String),
 }
 
-/// 模型入口共用的前两步闸门（大小 → JSON 解析），替代五份手工排布的
-/// 「size_overflow → parse_json_value」序列：闸门顺序与重复键拒绝口径
-/// 在此单点固化，调用方只负责把失败映射到自家稳定码。
+/// 模型入口共用的闸门（大小 → 中段钩子 → JSON 解析），替代五份手工排布的
+/// 「size_overflow → 模型前置检查 → parse_json_value」序列：闸门顺序与重复键
+/// 拒绝口径在此单点固化，调用方只负责把失败映射到自家稳定码。中段钩子承载
+/// 模型自己的前置检查（milvus 的端点身份等）——曾经五份手工排布收敛时
+/// milvus 因「端点解析插在大小与 JSON 之间」的规格优先序旁路了本函数，
+/// 闸门再加第三步时它会静默缺失（评审 2026-12-27 A-2，钩子位补齐）。
 pub(crate) fn gate_input(
     raw: &str,
     max_input_bytes: usize,
     malformed_prefix: &str,
+    middle: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<serde_json::Value, InputGateError> {
     if let Some(message) = size_overflow(raw, max_input_bytes) {
         return Err(InputGateError::TooLarge(message));
+    }
+    if let Err(message) = middle(raw) {
+        return Err(InputGateError::Model(message));
     }
     parse_json_value(raw)
         .map_err(|error| InputGateError::Malformed(format!("{malformed_prefix}: {error}")))
@@ -332,6 +374,30 @@ pub(crate) fn gate_input(
 /// 一律 ERROR；有静态发现即 BLOCKED；干净即 PASS。此前 mongo/es/redis/
 /// milvus 各写一份 `is_empty ? Pass : Blocked`，memcached 另写一份按码
 /// 扫描的三态，口径漂移无门禁。
+/// JSON 数值 → i64 的统一提取（es/milvus 共用）：u64 上限钳到 i64::MAX。
+/// 曾经两份逐字节相同的拷贝分居两个模块，溢出口径漂移会让两模型对同一
+/// 数值形态判定不一致（评审 2026-12-27 A-4）。
+pub(crate) fn json_as_int(value: &serde_json::Value) -> Option<i64> {
+    match value {
+        serde_json::Value::Number(n) => n
+            .as_i64()
+            .or_else(|| n.as_u64().map(|u| i64::try_from(u).unwrap_or(i64::MAX))),
+        _ => None,
+    }
+}
+
+/// 码枚举 → 对外词（与 serde SCREAMING_SNAKE_CASE 序列化一致）。
+/// mongo/es 的 pub `code_name` 是同一三行序列化往返的两份拷贝且全仓无外部
+/// 消费者，收敛于此（评审 2026-12-27 A-4）。
+#[cfg(test)]
+pub(crate) fn code_word<T: serde::Serialize>(code: &T) -> String {
+    let value = serde_json::to_value(code).expect("code serialization cannot fail");
+    value
+        .as_str()
+        .expect("code serializes to a string")
+        .to_string()
+}
+
 pub(crate) fn verdict_for(has_error_level: bool, has_findings: bool) -> Verdict {
     if has_error_level {
         Verdict::Error
@@ -969,6 +1035,31 @@ mod tests {
             let v: serde_json::Value = serde_json::to_value(&env).expect("serialize");
             let word = v["verdict"].as_str().expect("verdict string");
             assert!(matches!(word, "PASS" | "BLOCKED" | "ERROR"));
+        }
+    }
+}
+
+#[cfg(test)]
+mod input_malformed_guard {
+    use super::ModelKind;
+    // 评审 2026-12-27 A-6 判据钉子：五模型的闸门级畸形（请求体不是合法 JSON）
+    // 对每一模型都须被单点判据识别。
+
+    #[test]
+    fn every_model_flags_malformed_input() {
+        for (kind, raw) in [
+            (ModelKind::Mongodb, "not json"),
+            (ModelKind::Elasticsearch, "not json"),
+            (ModelKind::Redis, "not json"),
+            (ModelKind::Milvus, "not json"),
+            (ModelKind::Memcached, "not json"),
+        ] {
+            let report = crate::envelope::analyze_model(kind, raw, ("t", "1"), &[], "search", 1024)
+                .expect("malformed input yields an envelope");
+            assert!(
+                report.is_input_json_malformed(),
+                "{kind:?}: 闸门级畸形应被单点判据识别"
+            );
         }
     }
 }

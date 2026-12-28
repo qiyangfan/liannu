@@ -19,7 +19,6 @@ fn pass_report_shape() {
     let report = e.check("SELECT 1", &default_policy(Dialect::Postgres));
     assert_eq!(report.verdict, Verdict::Pass);
     assert_eq!(report.dialect, Dialect::Postgres);
-    assert_eq!(report.dialect_tier, liannu::Tier::Certified);
     assert_eq!(report.statement_count, 1);
     assert_eq!(report.statements.len(), 1);
     assert_eq!(report.statements[0].kind, "query");
@@ -143,7 +142,6 @@ fn all_dialects_enabled_and_evidence_marked() {
     let pg = engine(Dialect::Postgres);
     let report_pg = pg.check("SELECT 1", &default_policy(Dialect::Postgres));
     assert_eq!(report_pg.dialect_evidence, liannu::Evidence::A);
-    assert_eq!(report_pg.dialect_tier, liannu::Tier::Certified);
 }
 
 #[test]
@@ -211,10 +209,9 @@ fn serialization_is_deterministic() {
         .check("SELECT pg_sleep(1) FROM sys_user", &p)
         .to_canonical_json();
     assert_eq!(a, b);
-    assert!(a.contains("\"contract_version\":\"2.0.0\""));
+    assert!(a.contains("\"contract_version\":\"3.0.0\""));
     assert!(a.contains("\"verdict\":\"BLOCKED\""));
     assert!(a.contains("\"code\":\"FORBIDDEN_FUNC\""));
-    assert!(a.contains("\"dialect_tier\":\"certified\""));
     assert!(a.contains("\"dialect\":\"postgres\""));
     // 数值字段只用整数（契约：没有浮点数）；版本号字符串里的点不算
     let engine_version_json = format!("\"engine_version\":\"{}\"", liannu::ENGINE_VERSION);

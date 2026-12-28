@@ -23,7 +23,7 @@
 - 删除字段、改变已有码的含义、收紧已发布方言的默认行为 = 破坏性变更（主版本递增）。
 - 已发布版本的码表与规则编号不改义；废弃的码与规则保留并标注，至少保留两个次版本，
   移除只发生在主版本里。
-- `dialect_tier` 字段按 002 的弃用政策保留两个次版本后废弃（当前一律 certified）。
+- `dialect_tier` 字段已按 002 的弃用政策移除（报告契约 3.0.0；证据等级由 `dialect_evidence` 承载）。
 
 ## 门禁
 
@@ -55,7 +55,7 @@
 
 第 1 代（kongming packages/liannu 0.2.0）的 `(passed, reason)` 到 2.0 的三态对照表：
 passed=true 且 reason 为空 → PASS；reason 以 BLOCKED/EMPTY 开头 → BLOCKED；
-reason 以 PARSE_ERROR/DEPTH_EXCEEDED 开头 → ERROR。`dialect_tier` 字段保留。
+reason 以 PARSE_ERROR/DEPTH_EXCEEDED 开头 → ERROR。
 
 ## 019：JVM / Go 绑定与 C 面加式扩展
 

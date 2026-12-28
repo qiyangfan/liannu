@@ -1,4 +1,4 @@
-# 判定契约（contract 2.0.0）
+# 判定契约（contract 3.0.0）
 
 Rust 类型是契约的唯一来源（`crates/liannu/src/report.rs`、`policy.rs`）；本文是给人看的
 说明，JSON Schema 由类型生成（`contracts/report.schema.json`、`contracts/policy.schema.json`，
@@ -9,10 +9,9 @@ Rust 类型是契约的唯一来源（`crates/liannu/src/report.rs`、`policy.rs
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| contract_version | string | 契约版本（2.0.0），独立于引擎版本演进 |
+| contract_version | string | 契约版本（3.0.0），独立于引擎版本演进 |
 | engine_version | string | 引擎版本（CARGO_PKG_VERSION） |
 | dialect | string | 方言标识（postgres / mysql / oracle / mssql / sqlite / clickhouse / duckdb / snowflake / bigquery / redshift / hive / spark / databricks / teradata） |
-| dialect_tier | string | `certified`（契约保护）或 `experimental`（不承诺；002 以证据等级取代） |
 | verdict | string | PASS / BLOCKED / ERROR；ERROR 优先于 BLOCKED |
 | code | string? | 首个问题项的码；PASS 时省略 |
 | reason | string | 「码」或「码: 明细」；供日志与审计，程序判断用 code |

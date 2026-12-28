@@ -57,6 +57,12 @@ fn main() {
     write_schema("catalog", &schema_for::<liannu::catalog::Catalog>());
     write_schema("format", &schema_for::<liannu::FormatReport>());
     write_schema("format-options", &schema_for::<liannu::FormatOptions>());
+    // 009 任务 7.x：配置文件结构定义公开。生成口径单点在核心库
+    // `WorkspaceConfig::schema_text`（liannu schema config 与同步守卫同源）。
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts/config.schema.json");
+    std::fs::write(&path, liannu::config::schema_text()).expect("write schema");
+    println!("wrote {}", path.display());
     write_schema(
         "default-policy-doc",
         &schema_for::<liannu::DefaultPolicyDoc>(),

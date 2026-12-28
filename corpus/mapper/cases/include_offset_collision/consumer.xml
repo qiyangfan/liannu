@@ -1,0 +1,5 @@
+<mapper namespace="a">
+  <select id="q">
+    SELECT <include refid="b.f"><property name="p" value="${q}"/></include>
+  </select>
+</mapper>

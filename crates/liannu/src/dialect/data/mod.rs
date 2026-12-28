@@ -5,6 +5,7 @@ pub mod clickhouse;
 pub mod databricks;
 pub mod duckdb;
 pub mod hive;
+pub mod mask;
 pub mod mssql;
 pub mod mysql;
 pub mod oracle;

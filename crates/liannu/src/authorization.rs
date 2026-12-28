@@ -1,8 +1,11 @@
-//! 行级谓词表达式树（ADR-0034）：策略里的行级规则、渲染与绑定参数。
+//! 行级谓词表达式树（ADR-0034）：策略里的行级规则与绑定参数。
 //!
 //! 谓词 ::= 比较 | 属于 | 为空 | 与 | 或 | 非；值 ::= 常量 | 主体属性。
-//! 结构上限在构造时即拒；列名必须是合法标识符；值永远走绑定参数（ds_N）；
-//! 渲染确定，括号按优先级补全，不化简。小数常量是十进制文本（契约里没有浮点数）。
+//! 结构上限在构造时即拒；列名必须是合法标识符。SQL 形态只有一个出口：
+//! AST 注入（parse::row_scope::predicate_expr，值一律走绑定占位符 ds_N）——
+//! 曾经并存的文本渲染器（RowPredicate::render）是零生产调用的双轨实现，
+//! 其 Decimal/Boolean/Null 内联形态与「值不进 SQL 文本」不变量矛盾，
+//! 已随 4.0.0 移除（评审 2026-12-27 P1-7）。小数常量是十进制文本（契约里没有浮点数）。
 
 use serde::{Deserialize, Serialize};
 
@@ -24,20 +27,6 @@ pub enum CompareOp {
     Gt,
     GtEq,
     Like,
-}
-
-impl CompareOp {
-    pub fn sql(self) -> &'static str {
-        match self {
-            CompareOp::Eq => "=",
-            CompareOp::NotEq => "<>",
-            CompareOp::Lt => "<",
-            CompareOp::LtEq => "<=",
-            CompareOp::Gt => ">",
-            CompareOp::GtEq => ">=",
-            CompareOp::Like => "LIKE",
-        }
-    }
 }
 
 /// 值：常量（整数/十进制文本/字符串/布尔/空）或主体属性。
@@ -289,29 +278,6 @@ impl RowPredicate {
     ) -> Result<(), PolicyError> {
         child.validate_inner(nodes, depth)
     }
-
-    /// 渲染：参数从 ds_N 起按先序编号；括号按优先级补全，不化简。
-    /// 返回 (文本, 绑定参数值列表)。渲染前强制结构校验——安全前提不可依赖
-    /// 调用方自觉（二次评审 C-P1-3a）。
-    pub fn render(
-        &self,
-        qualifier: &str,
-        quote: Option<char>,
-        bindings: &SubjectBindings,
-    ) -> Result<(String, Vec<String>), PolicyError> {
-        self.validate()?;
-        validate_column(qualifier)
-            .map_err(|_| PolicyError::new("row predicate qualifier must be a plain identifier"))?;
-        let mut ctx = RenderContext {
-            qualifier: qualifier.to_string(),
-            quote,
-            bindings,
-            params: Vec::new(),
-            next_param: 0,
-        };
-        let text = ctx.render_node(self, false)?;
-        Ok((text, ctx.params))
-    }
 }
 
 impl Serialize for PredicateValue {
@@ -500,134 +466,6 @@ impl SubjectBindings {
     }
 }
 
-struct RenderContext<'a> {
-    qualifier: String,
-    quote: Option<char>,
-    bindings: &'a SubjectBindings,
-    params: Vec<String>,
-    next_param: usize,
-}
-
-impl RenderContext<'_> {
-    fn qualified_column(&self, column: &str) -> String {
-        match self.quote {
-            Some(q) => format!("{q}{}{q}.{column}", self.qualifier),
-            None => format!("{}.{}", self.qualifier, column),
-        }
-    }
-
-    fn next_param_name(&mut self) -> String {
-        let name = format!("ds_{}", self.next_param);
-        self.next_param += 1;
-        name
-    }
-
-    fn render_value(&mut self, value: &PredicateValue) -> Result<String, PolicyError> {
-        match value {
-            PredicateValue::Integer(n) => {
-                let name = self.next_param_name();
-                self.params.push(n.to_string());
-                Ok(format!(":{name}"))
-            }
-            PredicateValue::Decimal { text } => Ok(text.clone()),
-            PredicateValue::Boolean(b) => Ok(b.to_string().to_uppercase()),
-            PredicateValue::Null => Ok("NULL".to_string()),
-            PredicateValue::Text(s) => {
-                // 字符串常量也走绑定参数（值不进 SQL 文本）
-                let name = self.next_param_name();
-                self.params.push(s.clone());
-                Ok(format!(":{name}"))
-            }
-            PredicateValue::Subject { name } => {
-                let bound = self.bindings.values.get(name).ok_or_else(|| {
-                    PolicyError::new(format!("subject attribute \"{name}\" is not bound"))
-                })?;
-                match bound {
-                    PredicateValue::Integer(n) => {
-                        let name = self.next_param_name();
-                        self.params.push(n.to_string());
-                        Ok(format!(":{name}"))
-                    }
-                    PredicateValue::Text(s) => {
-                        let pname = self.next_param_name();
-                        self.params.push(s.clone());
-                        Ok(format!(":{pname}"))
-                    }
-                    PredicateValue::Boolean(b) => Ok(b.to_string().to_uppercase()),
-                    PredicateValue::Null => Ok("NULL".to_string()),
-                    // 绑定侧的十进制文本同样过校验（注入面与策略侧一致）
-                    PredicateValue::Decimal { text } => {
-                        validate_value(bound)?;
-                        Ok(text.clone())
-                    }
-                    PredicateValue::Subject { .. } => Err(PolicyError::new(
-                        "subject attribute cannot reference another subject attribute",
-                    )),
-                }
-            }
-        }
-    }
-
-    fn render_node(&mut self, node: &RowPredicate, nested: bool) -> Result<String, PolicyError> {
-        let text = match node {
-            RowPredicate::Compare { column, op, value } => {
-                let value_text = self.render_value(value)?;
-                format!(
-                    "{} {} {}",
-                    self.qualified_column(column),
-                    op.sql(),
-                    value_text
-                )
-            }
-            RowPredicate::InList { column, values } => {
-                let items: Vec<String> = values
-                    .iter()
-                    .map(|v| self.render_value(v))
-                    .collect::<Result<Vec<_>, _>>()?;
-                format!(
-                    "{} IN ({})",
-                    self.qualified_column(column),
-                    items.join(", ")
-                )
-            }
-            RowPredicate::IsNull { column, negated } => {
-                let suffix = if *negated { " IS NOT NULL" } else { " IS NULL" };
-                format!("{}{}", self.qualified_column(column), suffix)
-            }
-            RowPredicate::And(children) => {
-                let parts: Vec<String> = children
-                    .iter()
-                    .map(|c| self.render_node(c, true))
-                    .collect::<Result<Vec<_>, _>>()?;
-                if nested {
-                    format!("({})", parts.join(" AND "))
-                } else {
-                    parts.join(" AND ")
-                }
-            }
-            RowPredicate::Or(children) => {
-                let parts: Vec<String> = children
-                    .iter()
-                    .map(|c| self.render_node(c, true))
-                    .collect::<Result<Vec<_>, _>>()?;
-                if nested {
-                    format!("({})", parts.join(" OR "))
-                } else {
-                    parts.join(" OR ")
-                }
-            }
-            RowPredicate::Not(child) => {
-                format!("NOT {}", self.render_node(child, true)?)
-            }
-        };
-        if nested {
-            Ok(format!("({text})"))
-        } else {
-            Ok(text)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -794,80 +632,6 @@ mod tests {
     }
 
     #[test]
-    fn render_simple_comparison() {
-        let pred = RowPredicate::Compare {
-            column: "tenant_id".to_string(),
-            op: CompareOp::Eq,
-            value: PredicateValue::Integer(7),
-        };
-        let (text, params) = pred
-            .render("orders", None, &SubjectBindings::default())
-            .expect("render");
-        assert_eq!(text, "orders.tenant_id = :ds_0");
-        assert_eq!(params, vec!["7"]);
-    }
-
-    #[test]
-    fn values_always_bind_parameters() {
-        let pred = RowPredicate::InList {
-            column: "dept_id".to_string(),
-            values: vec![
-                PredicateValue::Integer(1),
-                PredicateValue::Integer(2),
-                PredicateValue::Integer(3),
-            ],
-        };
-        let (text, params) = pred
-            .render("orders", None, &SubjectBindings::default())
-            .expect("render");
-        assert_eq!(text, "orders.dept_id IN (:ds_0, :ds_1, :ds_2)");
-        assert_eq!(params, vec!["1", "2", "3"]);
-    }
-
-    #[test]
-    fn quoted_table_and_and_or() {
-        let pred = RowPredicate::And(vec![
-            RowPredicate::Compare {
-                column: "tenant_id".to_string(),
-                op: CompareOp::Eq,
-                value: PredicateValue::Subject {
-                    name: "租户".to_string(),
-                },
-            },
-            RowPredicate::IsNull {
-                column: "deleted_at".to_string(),
-                negated: true,
-            },
-        ]);
-        let bindings = SubjectBindings {
-            values: [("租户".to_string(), PredicateValue::Integer(9))]
-                .into_iter()
-                .collect(),
-        };
-        let (text, params) = pred.render("orders", Some('"'), &bindings).expect("render");
-        assert_eq!(
-            text,
-            "(\"orders\".tenant_id = :ds_0) AND (\"orders\".deleted_at IS NOT NULL)"
-        );
-        assert_eq!(params, vec!["9"]);
-    }
-
-    #[test]
-    fn missing_subject_attribute_is_error() {
-        let pred = RowPredicate::Compare {
-            column: "tenant_id".to_string(),
-            op: CompareOp::Eq,
-            value: PredicateValue::Subject {
-                name: "租户".to_string(),
-            },
-        };
-        let err = pred
-            .render("orders", None, &SubjectBindings::default())
-            .expect_err("missing binding");
-        assert!(err.message.contains("not bound"));
-    }
-
-    #[test]
     fn invalid_column_and_bounds_rejected() {
         // 列名带注入形态
         let pred = RowPredicate::Compare {
@@ -891,6 +655,8 @@ mod tests {
 
     #[test]
     fn decimal_stays_text() {
+        // 合法十进制文本过 validate（AST 注入路径把它编译为绑定占位符，
+        // SQL 形态由 row_scope 的测试钉住）；非法小数形态被拒。
         let pred = RowPredicate::Compare {
             column: "amount".to_string(),
             op: CompareOp::Gt,
@@ -898,11 +664,7 @@ mod tests {
                 text: "0.10".to_string(),
             },
         };
-        let (text, _) = pred
-            .render("orders", None, &SubjectBindings::default())
-            .expect("render");
-        assert_eq!(text, "orders.amount > 0.10");
-        // 非法小数形态被拒
+        assert!(pred.validate().is_ok());
         let bad = RowPredicate::Compare {
             column: "amount".to_string(),
             op: CompareOp::Gt,
@@ -916,7 +678,8 @@ mod tests {
     #[test]
     fn decimal_comment_injection_rejected() {
         // 回归（二次评审 C-P1-3b）：`--` 是注释引导符，原样进 SQL 文本会吞掉
-        // 后续谓词——渲染前校验拒绝
+        // 后续谓词——validate 链（validate_decimal_text）拒绝，AST 注入路径
+        // 与曾经的文本渲染路径共用同一条校验。
         for text in ["--", "1--2", "-"] {
             let pred = RowPredicate::Compare {
                 column: "amount".to_string(),
@@ -925,34 +688,8 @@ mod tests {
                     text: text.to_string(),
                 },
             };
-            assert!(
-                pred.render("orders", None, &SubjectBindings::default())
-                    .is_err(),
-                "{text} 应被拒"
-            );
+            assert!(pred.validate().is_err(), "{text} 应被拒");
         }
-    }
-
-    #[test]
-    fn render_rejects_unvalidated_predicates_and_qualifier() {
-        // 回归（二次评审 C-P1-3a）：render 自带结构校验——非法列名不再依赖
-        // 调用方先调 validate；qualifier 必须是纯标识符
-        let pred = RowPredicate::Compare {
-            column: "a;DROP TABLE x".to_string(),
-            op: CompareOp::Gt,
-            value: PredicateValue::Integer(1),
-        };
-        assert!(pred
-            .render("orders", None, &SubjectBindings::default())
-            .is_err());
-        let pred = RowPredicate::Compare {
-            column: "amount".to_string(),
-            op: CompareOp::Gt,
-            value: PredicateValue::Integer(1),
-        };
-        assert!(pred
-            .render("orders; DROP TABLE x", None, &SubjectBindings::default())
-            .is_err());
     }
 
     // 变异测试补漏（夜批 2026-12-20）：杀 436:58（.all 闭包 `c == '-'` 翻转，

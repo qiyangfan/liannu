@@ -69,12 +69,6 @@ pub struct RedisCommandEntry {
 }
 
 /// 稳定输入错误码。
-pub mod code {
-    pub const INPUT_MALFORMED: &str = "REDIS_INPUT_MALFORMED";
-    pub const INPUT_TOO_LARGE: &str = "REDIS_INPUT_TOO_LARGE";
-    pub const ARITY_MISMATCH: &str = "REDIS_ARITY_MISMATCH";
-}
-
 /// 拦截码（封闭码表；`DESTRUCTIVE_COMMAND` 为自命名类别——官方无 DESTRUCTIVE
 /// flag，`@dangerous` 是 ACL 类别）。
 #[derive(
@@ -136,9 +130,19 @@ pub enum RedisRequest {
         name: String,
     },
     Invalid {
-        code: &'static str,
+        code: RedisInvalidCode,
         message: String,
     },
+}
+
+/// Invalid 通道的稳定码（封闭枚举）：analyze 边界的映射由编译器穷尽——
+/// 曾经 `&'static str` 通道靠手写映射臂回接 code:: 串，通配兜底会把未来
+/// 新码静默标成对应的 INPUT_MALFORMED（方向安全但码错，评审 2026-12-27 A-3）。
+#[derive(Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+pub enum RedisInvalidCode {
+    Malformed,
+    TooLarge,
+    ArityMismatch,
 }
 
 /// 分析输入。
@@ -215,27 +219,35 @@ pub fn parse_input(
         declared_version,
     } = declaration;
     crate::envelope::validate_declaration(&product, &declared_version)?;
-    let invalid = |code: &'static str, message: String| {
+    let invalid = |code: RedisInvalidCode, message: String| {
         Ok(RedisInput {
             product: product.clone(),
             declared_version: declared_version.clone(),
             request: RedisRequest::Invalid { code, message },
         })
     };
-    let value: serde_json::Value =
-        match crate::envelope::gate_input(raw, options.max_input_bytes, "invalid command json") {
-            Ok(v) => v,
-            Err(crate::envelope::InputGateError::TooLarge(message)) => {
-                return invalid(code::INPUT_TOO_LARGE, message)
-            }
-            Err(crate::envelope::InputGateError::Malformed(message)) => {
-                return invalid(code::INPUT_MALFORMED, message)
-            }
-        };
+    let value: serde_json::Value = match crate::envelope::gate_input(
+        raw,
+        options.max_input_bytes,
+        "invalid command json",
+        |_| Ok(()),
+    ) {
+        Ok(v) => v,
+        Err(crate::envelope::InputGateError::TooLarge(message)) => {
+            return invalid(RedisInvalidCode::TooLarge, message)
+        }
+        Err(crate::envelope::InputGateError::Malformed(message)) => {
+            return invalid(RedisInvalidCode::Malformed, message)
+        }
+        Err(crate::envelope::InputGateError::Model(_)) => {
+            // 中段钩子是 |_| Ok(())：本模型无前置检查，该臂不可达。
+            unreachable!("no-op middle hook never fails")
+        }
+    };
     // 数组形态：首元素命令名（大小写不敏感，按登记归一），其余为字符串参数。
     let Some(items) = value.as_array() else {
         return invalid(
-            code::INPUT_MALFORMED,
+            RedisInvalidCode::Malformed,
             "command input must be a json array of strings (RESP array form); inline \
              legacy format and object form are rejected"
                 .to_string(),
@@ -243,7 +255,7 @@ pub fn parse_input(
     };
     if items.is_empty() {
         return invalid(
-            code::INPUT_MALFORMED,
+            RedisInvalidCode::Malformed,
             "command array must not be empty".to_string(),
         );
     }
@@ -253,7 +265,7 @@ pub fn parse_input(
             Some(s) => parts.push(s.to_string()),
             None => {
                 return invalid(
-                    code::INPUT_MALFORMED,
+                    RedisInvalidCode::Malformed,
                     "every array element must be a string (RESP bulk string form)".to_string(),
                 )
             }
@@ -297,7 +309,7 @@ pub fn parse_input(
     };
     if !ok {
         return invalid(
-            code::ARITY_MISMATCH,
+            RedisInvalidCode::ArityMismatch,
             format!(
                 "command {name} expects {} arguments (official arity {}), got {}",
                 if entry.arity > 0 {
@@ -311,7 +323,7 @@ pub fn parse_input(
         );
     }
     if let Some(message) = command_shape_error(&name, &args) {
-        return invalid(code::ARITY_MISMATCH, message);
+        return invalid(RedisInvalidCode::ArityMismatch, message);
     }
     Ok(RedisInput {
         product,
@@ -325,9 +337,9 @@ pub fn analyze(input: &RedisInput) -> ModelEnvelope {
     let (verdict, payload) = match &input.request {
         RedisRequest::Invalid { code, message } => {
             let redis_code = match *code {
-                code::INPUT_TOO_LARGE => RedisCode::InputTooLarge,
-                code::ARITY_MISMATCH => RedisCode::ArityMismatch,
-                _ => RedisCode::InputMalformed,
+                RedisInvalidCode::TooLarge => RedisCode::InputTooLarge,
+                RedisInvalidCode::ArityMismatch => RedisCode::ArityMismatch,
+                RedisInvalidCode::Malformed => RedisCode::InputMalformed,
             };
             (
                 // Invalid 一律 ERROR（031 口径）：输入层拒绝不属于静态发现。
@@ -813,7 +825,7 @@ mod tests {
         let input = parse_input(raw, decl(), &RedisOptions::default()).expect("declaration");
         assert!(matches!(
             &input.request,
-            RedisRequest::Invalid { code, .. } if *code == code::INPUT_MALFORMED
+            RedisRequest::Invalid { code, .. } if *code == RedisInvalidCode::Malformed
         ));
     }
 
@@ -823,7 +835,7 @@ mod tests {
             parse_input(r#"{"cmd":"GET"}"#, decl(), &RedisOptions::default()).expect("declaration");
         assert!(matches!(
             &input.request,
-            RedisRequest::Invalid { code, .. } if *code == code::INPUT_MALFORMED
+            RedisRequest::Invalid { code, .. } if *code == RedisInvalidCode::Malformed
         ));
     }
 
@@ -833,7 +845,7 @@ mod tests {
             parse_input(r#"["GET",1]"#, decl(), &RedisOptions::default()).expect("declaration");
         assert!(matches!(
             &input.request,
-            RedisRequest::Invalid { code, .. } if *code == code::INPUT_MALFORMED
+            RedisRequest::Invalid { code, .. } if *code == RedisInvalidCode::Malformed
         ));
     }
 
@@ -876,7 +888,7 @@ mod tests {
         let input = parse_input(&raw, decl(), &RedisOptions::default()).expect("declaration");
         assert!(matches!(
             &input.request,
-            RedisRequest::Invalid { code, .. } if *code == code::INPUT_TOO_LARGE
+            RedisRequest::Invalid { code, .. } if *code == RedisInvalidCode::TooLarge
         ));
     }
 
@@ -888,7 +900,7 @@ mod tests {
         assert!(matches!(
             &input.request,
             RedisRequest::Invalid { code, message }
-                if *code == code::INPUT_MALFORMED && message.contains("duplicate JSON object key")
+                if *code == RedisInvalidCode::Malformed && message.contains("duplicate JSON object key")
         ));
     }
 

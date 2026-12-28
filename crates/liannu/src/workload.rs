@@ -236,6 +236,20 @@ pub struct ObservedStats {
     pub mean: Option<Decimal>,
 }
 
+impl ObservedStats {
+    /// 阈值求值与排名回退共用的 statistic → 值分派（评审 2026-12-27 C-3：
+    /// 曾经两处手写 match，新增推导统计要同步两处）。mean 缺失（精度不可
+    /// 表达）返回 None。
+    fn pick(&self, statistic: &str) -> Option<&Decimal> {
+        match statistic {
+            "sum" => Some(&self.sum),
+            "min" => Some(&self.min),
+            "max" => Some(&self.max),
+            _ => self.mean.as_ref(),
+        }
+    }
+}
+
 /// 输入（解析后的强类型形态；JSON 解析在入口边界完成）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkloadInput {
@@ -617,81 +631,88 @@ impl std::fmt::Display for WorkloadError {
     }
 }
 
+/// 阈值求值的累计态（评审 2026-12-27 C-3）：曾经 findings/skipped 与三个
+/// 布尔以 4 个 `&mut` 随 eval_threshold 的 13 参数列穿行，新增口径要同步改
+/// 签名与两处调用点。收编后 eval_threshold 只收「阈值 × 观测 × 累计态」。
+struct Accumulator {
+    findings: Vec<WorkloadFinding>,
+    skipped: Vec<WorkloadSkip>,
+    has_gap: bool,
+    has_finding: bool,
+    has_error: bool,
+}
+
+impl Accumulator {
+    fn push_skip(&mut self, identity: &SourceIdentity, metric_id: &str, reason: &'static str) {
+        self.skipped.push(WorkloadSkip {
+            identity_namespace: Some(identity.namespace.clone()),
+            identity_native_id: Some(identity.native_id.clone()),
+            metric_id: Some(metric_id.to_string()),
+            reason,
+        });
+    }
+}
+
+/// 一次阈值求值的观测上下文（声明指标与推导统计共用的参数对象）。
+struct ObservedMetric<'a> {
+    identity: &'a SourceIdentity,
+    metric_id: &'a str,
+    statistic: &'a str,
+    temporality: &'a str,
+    unit: &'a str,
+    value: &'a Decimal,
+    observed_input: bool,
+}
+
 /// 单次阈值求值（声明指标与推导统计共用）：metric/statistic/temporality/unit
 /// 全部同义才比较；单位不兼容计缺口，溢出记跳过，命中推发现。
-#[allow(clippy::too_many_arguments)]
-fn eval_threshold(
-    threshold: &Threshold,
-    identity: &SourceIdentity,
-    metric_id: &str,
-    statistic: &str,
-    temporality: &str,
-    unit: &str,
-    value: &Decimal,
-    observed_input: bool,
-    findings: &mut Vec<WorkloadFinding>,
-    skipped: &mut Vec<WorkloadSkip>,
-    has_gap: &mut bool,
-    has_finding: &mut bool,
-    has_error: &mut bool,
-) {
-    if threshold.metric_id != metric_id {
+fn eval_threshold(threshold: &Threshold, observed: &ObservedMetric<'_>, acc: &mut Accumulator) {
+    let ObservedMetric {
+        identity,
+        metric_id,
+        statistic,
+        temporality,
+        unit,
+        value,
+        observed_input,
+    } = observed;
+    if threshold.metric_id != *metric_id {
         return;
     }
-    if threshold.statistic != statistic {
-        skipped.push(WorkloadSkip {
-            identity_namespace: Some(identity.namespace.clone()),
-            identity_native_id: Some(identity.native_id.clone()),
-            metric_id: Some(metric_id.to_string()),
-            reason: code::STATISTIC_MISMATCH,
-        });
+    if threshold.statistic != *statistic {
+        acc.push_skip(identity, metric_id, code::STATISTIC_MISMATCH);
         return;
     }
-    if threshold.temporality != temporality {
+    if threshold.temporality != *temporality {
         // 累计值冒充窗口增量：逐项跳过并写明（规格场景）。
-        skipped.push(WorkloadSkip {
-            identity_namespace: Some(identity.namespace.clone()),
-            identity_native_id: Some(identity.native_id.clone()),
-            metric_id: Some(metric_id.to_string()),
-            reason: code::TEMPORALITY_MISMATCH,
-        });
+        acc.push_skip(identity, metric_id, code::TEMPORALITY_MISMATCH);
         return;
     }
-    if threshold.unit != unit {
+    if threshold.unit != *unit {
         // 单位不兼容：稳定错误（不隐式换算不舍入，不产生数值比较）。
-        skipped.push(WorkloadSkip {
-            identity_namespace: Some(identity.namespace.clone()),
-            identity_native_id: Some(identity.native_id.clone()),
-            metric_id: Some(metric_id.to_string()),
-            reason: code::UNIT_INCOMPATIBLE,
-        });
-        *has_gap = true;
-        *has_error = true;
+        acc.push_skip(identity, metric_id, code::UNIT_INCOMPATIBLE);
+        acc.has_gap = true;
+        acc.has_error = true;
         return;
     }
     match value.aligned_cmp(&threshold.value) {
         Some(std::cmp::Ordering::Greater) => {
-            *has_finding = true;
-            findings.push(WorkloadFinding {
-                identity: identity.clone(),
-                metric_id: metric_id.to_string(),
-                statistic: statistic.to_string(),
-                temporality: temporality.to_string(),
-                unit: unit.to_string(),
-                observed: value.clone(),
+            acc.has_finding = true;
+            acc.findings.push(WorkloadFinding {
+                identity: (*identity).clone(),
+                metric_id: (*metric_id).to_string(),
+                statistic: (*statistic).to_string(),
+                temporality: (*temporality).to_string(),
+                unit: (*unit).to_string(),
+                observed: (*value).clone(),
                 threshold_op: threshold.op.clone(),
                 threshold_value: threshold.value.clone(),
-                observed_input,
+                observed_input: *observed_input,
             });
         }
         Some(_) => {}
         None => {
-            skipped.push(WorkloadSkip {
-                identity_namespace: Some(identity.namespace.clone()),
-                identity_native_id: Some(identity.native_id.clone()),
-                metric_id: Some(metric_id.to_string()),
-                reason: code::VALUE_OVERFLOW,
-            });
+            acc.push_skip(identity, metric_id, code::VALUE_OVERFLOW);
         }
     }
 }
@@ -704,14 +725,16 @@ pub fn analyze(
 ) -> WorkloadReport {
     let mut groups: std::collections::BTreeMap<SourceIdentity, IdentityGroup> =
         std::collections::BTreeMap::new();
-    let mut findings = Vec::new();
-    let mut skipped: Vec<WorkloadSkip> = Vec::new();
+    let mut acc = Accumulator {
+        findings: Vec::new(),
+        skipped: Vec::new(),
+        has_gap: false,
+        has_finding: false,
+        has_error: false,
+    };
     let mut completeness: Vec<&'static str> = Vec::new();
-    let mut has_finding = false;
-    let mut has_gap = false;
     // 无效单位（策略与观测单位不同义）：不进行数值比较，报告级稳定错误
     // （规格「无法按策略评估时返回错误」；不得以零值或默认单位继续）。
-    let mut has_error = false;
 
     // 观测按身份排序后处理（输出确定；身份键稳定）。
     let mut ordered: Vec<&Observation> = input.observations.iter().collect();
@@ -751,7 +774,7 @@ pub fn analyze(
             if group.liannu_fingerprint.is_none() {
                 match fingerprint_of(sql_text, input.dialect) {
                     Some(hash) => group.liannu_fingerprint = Some(hash),
-                    None => skipped.push(WorkloadSkip {
+                    None => acc.skipped.push(WorkloadSkip {
                         identity_namespace: Some(identity.namespace.clone()),
                         identity_native_id: Some(identity.native_id.clone()),
                         metric_id: None,
@@ -762,12 +785,12 @@ pub fn analyze(
         }
         if sampled && !completeness.contains(&code::SAMPLING_NOTED) {
             completeness.push(code::SAMPLING_NOTED);
-            has_gap = true;
+            acc.has_gap = true;
         }
         if is_aggregate && !has_window && !completeness.contains(&code::FIELD_MISSING) {
             // 聚合观测无窗口边界：完整度缺口（不虚构窗口）。
             completeness.push(code::FIELD_MISSING);
-            has_gap = true;
+            acc.has_gap = true;
         }
 
         for m in metrics {
@@ -775,12 +798,7 @@ pub fn analyze(
             if !REGISTERED_METRICS.contains(&m.metric_id.as_str())
                 && !m.metric_id.starts_with("source_metric.")
             {
-                skipped.push(WorkloadSkip {
-                    identity_namespace: Some(identity.namespace.clone()),
-                    identity_native_id: Some(identity.native_id.clone()),
-                    metric_id: Some(m.metric_id.clone()),
-                    reason: code::METRIC_UNKNOWN,
-                });
+                acc.push_skip(&identity, &m.metric_id, code::METRIC_UNKNOWN);
                 continue;
             }
             // 阈值求值：语义 + 统计 + temporality + 单位全部同义才比较。
@@ -796,18 +814,16 @@ pub fn analyze(
                 }
                 eval_threshold(
                     t,
-                    &identity,
-                    &m.metric_id,
-                    &m.statistic,
-                    &m.temporality,
-                    &m.unit,
-                    &m.value,
-                    false,
-                    &mut findings,
-                    &mut skipped,
-                    &mut has_gap,
-                    &mut has_finding,
-                    &mut has_error,
+                    &ObservedMetric {
+                        identity: &identity,
+                        metric_id: &m.metric_id,
+                        statistic: &m.statistic,
+                        temporality: &m.temporality,
+                        unit: &m.unit,
+                        value: &m.value,
+                        observed_input: false,
+                    },
+                    &mut acc,
                 );
             }
         }
@@ -838,7 +854,7 @@ pub fn analyze(
     let mut observed_stats: Vec<ObservedStats> = Vec::new();
     for ((identity, metric_id, unit), values) in &derived {
         let Some(sum) = Decimal::checked_sum(values) else {
-            skipped.push(WorkloadSkip {
+            acc.skipped.push(WorkloadSkip {
                 identity_namespace: Some(identity.namespace.clone()),
                 identity_native_id: Some(identity.native_id.clone()),
                 metric_id: Some(metric_id.clone()),
@@ -880,37 +896,25 @@ pub fn analyze(
             if t.metric_id != stats.metric_id || t.unit != stats.unit {
                 continue;
             }
-            let value = match t.statistic.as_str() {
-                "sum" => Some(&stats.sum),
-                "min" => Some(&stats.min),
-                "max" => Some(&stats.max),
-                _ => stats.mean.as_ref(),
-            };
+            let value = stats.pick(&t.statistic);
             let Some(value) = value else {
                 // 精度不可表达（如 1/3）：不四舍五入求值，列缺口复核。
-                skipped.push(WorkloadSkip {
-                    identity_namespace: Some(stats.identity.namespace.clone()),
-                    identity_native_id: Some(stats.identity.native_id.clone()),
-                    metric_id: Some(stats.metric_id.clone()),
-                    reason: code::STATISTIC_MISMATCH,
-                });
-                has_gap = true;
+                acc.push_skip(&stats.identity, &stats.metric_id, code::STATISTIC_MISMATCH);
+                acc.has_gap = true;
                 continue;
             };
             eval_threshold(
                 t,
-                &stats.identity,
-                &stats.metric_id,
-                &t.statistic,
-                "single",
-                &stats.unit,
-                value,
-                true,
-                &mut findings,
-                &mut skipped,
-                &mut has_gap,
-                &mut has_finding,
-                &mut has_error,
+                &ObservedMetric {
+                    identity: &stats.identity,
+                    metric_id: &stats.metric_id,
+                    statistic: &t.statistic.clone(),
+                    temporality: "single",
+                    unit: &stats.unit,
+                    value,
+                    observed_input: true,
+                },
+                &mut acc,
             );
         }
     }
@@ -919,8 +923,7 @@ pub fn analyze(
     let mut ranking = None;
     if let Some(spec) = &input.policy.ranking {
         let mut ranked = Vec::new();
-        for (identity, group) in &groups {
-            let _ = group;
+        for identity in groups.keys() {
             let mut best: Option<&MetricValue> = None;
             for obs in &input.observations {
                 let (obs_identity, metrics) = match obs {
@@ -966,12 +969,7 @@ pub fn analyze(
                                 && s.metric_id == spec.metric_id
                                 && s.unit == spec.unit
                             {
-                                match spec.statistic.as_str() {
-                                    "sum" => Some(s.sum.clone()),
-                                    "min" => Some(s.min.clone()),
-                                    "max" => Some(s.max.clone()),
-                                    _ => s.mean.clone(),
-                                }
+                                s.pick(&spec.statistic).cloned()
                             } else {
                                 None
                             }
@@ -988,7 +986,7 @@ pub fn analyze(
                             temporality: spec.temporality.clone(),
                             value,
                         }),
-                        None => skipped.push(WorkloadSkip {
+                        None => acc.skipped.push(WorkloadSkip {
                             identity_namespace: Some(identity.namespace.clone()),
                             identity_native_id: Some(identity.native_id.clone()),
                             metric_id: Some(spec.metric_id.clone()),
@@ -1022,30 +1020,30 @@ pub fn analyze(
             }
         }
         if !found {
-            skipped.push(WorkloadSkip {
+            acc.skipped.push(WorkloadSkip {
                 identity_namespace: None,
                 identity_native_id: None,
                 metric_id: Some(t.metric_id.clone()),
                 reason: code::METRIC_MISSING,
             });
-            has_gap = true;
+            acc.has_gap = true;
         }
     }
-    skipped.sort();
-    findings.sort_by(|a, b| {
+    acc.skipped.sort();
+    acc.findings.sort_by(|a, b| {
         a.identity
             .cmp(&b.identity)
             .then_with(|| a.metric_id.cmp(&b.metric_id))
     });
 
-    let status = if has_error {
+    let status = if acc.has_error {
         WorkloadStatus::Error
-    } else if has_finding || has_gap {
+    } else if acc.has_finding || acc.has_gap {
         WorkloadStatus::Blocked
     } else {
         WorkloadStatus::Pass
     };
-    if completeness.is_empty() && !has_gap {
+    if completeness.is_empty() && !acc.has_gap {
         completeness.push("complete");
     }
     completeness.sort();
@@ -1058,8 +1056,8 @@ pub fn analyze(
         status,
         completeness,
         groups: groups.into_values().collect(),
-        findings,
-        skipped,
+        findings: acc.findings,
+        skipped: acc.skipped,
         ranking,
         observed_stats,
         related_evidence: related,

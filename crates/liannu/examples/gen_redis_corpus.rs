@@ -257,7 +257,7 @@ fn main() {
         )
         .expect("corpus declaration");
         if let RedisRequest::Invalid { code, .. } = &input.request {
-            panic!("{} 意外解析失败：{code}", case.id);
+            panic!("{} 意外解析失败：{:?}", case.id, code);
         }
         let env = analyze(&input);
         expected_text

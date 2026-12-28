@@ -1,6 +1,10 @@
 //! 架构约定的机器执法：AGENTS.md「认识解析器类型的只有 adapt.rs 与 parse/」。
 //! 规则、策略、报告、scope、方言目录里出现 sqlparser 引用即失败。
 //! 零 IO 红线只约束核心库运行时；测试做静态文件检查不受限。
+//!
+//! 白名单（不扫描，ADR-0072 口径）：树消费边界六模块 engine / format / catalog /
+//! profile / resolve / lineage；proofs.rs 整文件 `#![cfg(kani)]`，kani 之外为空体。
+//! 新增树消费模块必须同时改这里、AGENTS.md 与 ADR，三处清单不得漂移。
 
 // 静态检查需要读源文件；豁免仅作用于本测试，不进核心库运行时路径。
 #![allow(clippy::disallowed_methods)]

@@ -55,8 +55,10 @@ pub enum Doc {
 }
 
 /// 排版选项（005 D6 / ADR-0033）。字段缺省回落到 `Default`（与命令行同一组契约默认值）。
-#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(default)]
+/// deny_unknown_fields 落实 005「未知选项与越界取值一律被拒」（评审 2026-12-27 E-1
+/// 顺手项：此前未知键被静默吞掉）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default, deny_unknown_fields)]
 pub struct FormatOptions {
     pub keyword_case: KeywordCase,
     #[schemars(range(min = 1, max = 8))]

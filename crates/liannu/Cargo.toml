@@ -19,6 +19,10 @@ blake3 = "1.8.9"
 # 计划载荷的 XML 形态（SQL Server Showplan XML、Teradata EXPLAIN XML，018）：
 # 纯 Rust 解析器，无 unsafe、无 IO。
 roxmltree = "0.21.3"
+# 配置文件 YAML 形态（009 规格）的解析单点随 WorkspaceConfig::parse 进核心库
+# （评审 2026-12-27 E-1：此前只在 LSP，CLI 用不了）；serde_yaml_ng 是 serde_yaml
+# 的维护延续，纯解析无 IO。
+serde_yaml_ng = "0.10.0"
 
 [[bench]]
 name = "core_workloads"
