@@ -1,90 +1,83 @@
-# HANDOFF——会话交接（2026-12-28 · 全量评审修复 + change 047 收官）
+# HANDOFF——会话交接（2026-12-28 · 全量评审修复二期与计划阈值共享入参）
 
 > 用途：任何新会话/新实例从这里接手。读完后先看仓记忆（`~/.zcode/cli/memories/`）里的
 > project-state 与 pitfalls，避免重踩。**本文件每次收官重写，过期内容直接覆盖。**
 > 完整发布记录见 docs/release-auth-log.md、docs/mutation-baseline.md 与 CHANGELOG.md
 > （3.0.0–3.0.2 已发布；**4.0.0 已实施、尚未发布**）。
 
-## 本提交承载了什么（2026-12-28 收官，一个提交）
+## 本提交承载了什么（一个提交，rebase 在 ce94e8a 之上）
 
-工作树一次性落盘三个批次（约 110 文件，+5100/−4300）：
-
-1. **全量评审修复批（评审 2026-12-27，P1×7 + P2×33 + 观察项）**：mapper include
-   展开偏移反查死循环（对抗语料 `corpus/mapper/cases/include_offset_collision/`）、
-   LSP 策略装载 fail-closed（坏策略降级为错误诊断、重复键拒绝）、C ABI 四入口
-   收编统一骨架（错误文案两族合一）、CTE 比较语义单源 `identifier_matches`
-   （ADR-0099）、lineage 登记第六树消费模块（ADR-0100）、release 通道 CTE 星号
-   死赋值删除、五模型入口全面接内核 `envelope::analyze_model`（Invalid 通道改
-   封闭枚举、`gate_input` 中段钩子位承载 milvus 端点优先序）、`dialect_tier`
-   弃用字段移除（**报告契约 2.0.0→3.0.0**，契约/类型/语料全量重生成已逐字段
-   甄别：差异仅 dialect_tier 与版本号 + mapper 对抗用例 1 条）、JS 错误码常量
-   单点 `liannu::ERROR_CODE_*`、pyi 导出护栏、Python 门面校验下沉内核、五模型
-   回放 harness 收敛（tests/common）、redis 登记表三道护栏（有序性/快照锚定/
-   破坏性名单）、配置结构单点 `liannu::config::WorkspaceConfig`。
-2. **change 047-config-file-compliance（已归档 `2026-12-28-047`）**：009 规格
-   欠账全量补齐——`.liannu.yaml`（规格主形态）与 `.liannu.json` 就近发现 +
-   级联合并（工作区根 `--root`/Git 根/主目录推定；**主目录之外无 Git 根/显式根
-   不读任何配置**，走查统一在规范化路径上防 `/var→/private/var` 软链失配）；
-   `liannu lint` 消费配置方言（旗标 > 首行 > 路径规则 > 默认，未知方言退出 2）
-   与 `lint.disable`/`lint.thresholds`；`liannu format` 消费 `format` 段（新
-   `--root`）；新子命令 `liannu schema config` 导出 `contracts/config.schema.json`
-   （生成口径单点 `config::schema_text`，gen_contracts/守卫/CLI 三方同源，
-   format 八选项按规格场景内联在 properties 下）；`FormatOptions` 补
-   deny_unknown_fields（005「未知选项被拒」）；解析单点 `WorkspaceConfig::parse`
-   进核心库（YAML 依赖随单点迁移，任意嵌套层级重复键拒绝）；配置键面按规格
-   重排为嵌套 lint/format 段（`profile` 平铺键移除，4.0.0 未发布零破坏）；VS Code
-   扩展 jsonValidation + 打包携带 schema。规格场景 12 条 cli 集成 + 核心 11 条
-   单测钉住。
-3. **收官评审轮修复**：对整个未提交变更集做全量逐文件评审（含 GoF 适配点位与
-   语料逐字段甄别），发现并修复 `effective_config` 越过主目录读配置的规格违反
-   （缺陷 1）及其软链连带（缺陷 2），format 补 `--root`（缺陷 3）。回归测试
-   `config_outside_home_without_git_or_root_is_not_read` 入套。
-4. **ADR-0101（并行批次随本提交落盘）**：PyPI 发布工作流落地——`gates.yml`
-   （可复用门禁清单，workflow_call）+ `release.yml`（v* tag 触发，trusted
-   publishing + 人工批准 environment + 轮子烟测）+ `ci.yml` 门禁作业收编为
-   gates 调用（tag 线让给 release.yml）。两份工作流文件经收官评审通读无缺陷。
+1. **全量评审修复批（2026-12-28，96 文件 +2363/−404）**：报告归档
+   `openspec/reviews/2026-12-28-full-review-remediation.md`。安全与正确性主修：
+   普通子查询建立独立解析作用域（相关子查询仍逐层上查），歧义列引用在列级权限
+   中 fail-closed 拒绝（消除敏感列漏拦）；工作负载 `i128` 对齐溢出无法比较阈值时
+   置缺口标记，结果至少 `BLOCKED`，同步修正十进制输入边界；Node/WASM 对象接口
+   拒绝超出 JS 安全整数的工作负载系数（提示改用 `workload_text()`，精确文本接口
+   保持原值）。跨绑定的并发与数值修复：Go/Java 关闭句柄等待在途原生调用（读写锁
+   与在途计数）；Go `Decimal.Coefficient` 改 `*big.Int`、Java 改 `BigInteger` 承载
+   完整 128 位，生成器与回放同步。其余：分享链接压缩输入/解压结果上限 2 MiB 且
+   分块读取；CLI `--root` 高于主目录时配置查找截断在主目录；LSP 实现
+   `textDocument/completion`、未先 `shutdown` 的 `exit` 返回非零、每文档配置继承；
+   mapper include 缺失/循环时语句与文件标为未完整分析、占位符扫描改线性游标；
+   C 工作负载接口拒绝空 `out_report`；Node 包类型入口与发布清单统一到
+   `binding.d.ts`；HTTP OpenAPI 补齐 workload 请求 Schema；契约同步测试覆盖全部
+   生成 Schema；性能回退脚本缺少基线基准时非零退出；工作区既有的 CLI 显式方言
+   优先级、配置数值范围校验与 Python 类型桩补齐一并复核入库。
+2. **计划阈值收进共享入参**：`PlanInput` 新增可选 `plan003_ratio_min:
+   Option<u32>`，从 `PlanOptions` 删除；CLI 与 MCP 把参数写入输入信封，HTTP、LSP、
+   C 与 Python/Node/WASM/Go/Java 绑定读取同一 JSON 字段，无各自额外参数。删除
+   `corpus/plans/expected-default.jsonl` 与各绑定跳过阈值案例的逻辑，四条带阈值
+   计划语料由全部入口逐字节回放。契约 Schema、生成类型、MCP 工具入参与规格同步。
+3. **CI 与发布门禁（owner 已授权改工作流）**：`release.yml` 通过 `workflow_call`
+   复用 js-bindings / jvm-go-bindings，上传作业依赖这些门禁；全部引用固定到核实过
+   的 commit SHA（setup-java v6.3.0、setup-go v7.1.0 与主分支 Dependabot 升级后的
+   setup-node v7.2.0 并存）。新增 `.github/workflows/assurance.yml` 并接入
+   `gates.yml`：主门禁运行快速模糊测试（5 目标）、Miri 回放、Kani 证明、改动变异
+   评分；每日调度运行长时模糊测试与 24 分片全量变异计分。新增
+   `scripts/kani-gate.sh`、`scripts/mutant_score.py`、`scripts/test_bench_regression.py`。
+4. **文档与规格**：移除 `dialect_tier` 保留说法、实验档开关与旧 schema 白名单口径；
+   计划规格写明阈值由共享计划输入承载；CHANGELOG 4.0.0 更新破坏性变更与修复条目。
 
 ## 验收终态（2026-12-28 实测）
 
-- fmt/clippy 零警告；`cargo test --locked` **73 target 全绿**；llvm-cov **87.71%**
-  （下限 71）；deny/machete 过；wasm32 双检（liannu + liannu-lsp lib，serde_yaml_ng
-  随核心库过 wasm）与 MSRV 1.98.1 过。
-- 绑定与语料：wasm 回放 node/bun/deno **63×3**、浏览器 **2/2**、node 绑定 **69**、
-  pytest **2183**（fresh .so）、Go `-count=1` 过、Java **5/5**（JDK 27，本机
-  JAVA_HOME=/opt/homebrew/opt/openjdk）；corpus 三份 expected 逐字段甄别
-  （dialect_tier + 版本号 + mapper +1）、autofix 零漂移。
-- 语料/契约生成物纪律：config.schema.json 三方同源；ts 绑定面排除 config
-  （gen_ts_types NON_BINDING_SCHEMAS）；go/java 类型重生成已甄别。
+- fmt/clippy 零警告；`cargo test --locked --workspace` 全绿；llvm-cov **87.79%**
+  （下限 71）；machete/deny 过；wasm32 检查（liannu + liannu-lsp lib）过。
+- 绑定与语料：Python 重新构建 wheel 后 `PYTHONPATH=python pytest -q python/tests`
+  **2188**；Node 回放 **71**；WASM node/bun/deno **63×3**、Chromium **2/2**；
+  Go `go test -race ./...` 过；Java Maven 测试过；Playground **7**；
+  计划阈值四条语料在各入口逐字节一致。
+- 安全门禁：Kani **430** 项检查 0 失败；Miri 过；模糊测试快速运行 **2827** 次无
+  崩溃；`actionlint` 与全部工作流 YAML 解析过。
+- 本轮 rebase 到 `ce94e8a` 时仅 `jvm-go-bindings.yml` 的 setup-java 行冲突，保留
+  Dependabot 的 v6 与固定 SHA 并集；推送后以主分支 CI 终判。
 
 ## CI 基线
 
-- 收官提交推送后以 head 为准扫全部工作流 conclusion（gh run list --commit 全
-  SHA；非 head 提交空匹配属正常）。已知抖动：macos 零步骤 cancelled、工件上传
-  超时——先重跑再排查代码。
-- workflow 变更 PR（dependabot 的 setup-java/setup-node）仍受会话令牌缺
-  `workflow` scope 限制，合并需 owner 网页操作。
+- 主分支 `ci.yml` 调用可复用 `gates.yml`，其中 `assurance` 会跑 Kani/Miri/快速
+  fuzz/改动变异评分，耗时明显长于旧基线；每日 02:00 UTC 另有长时 fuzz 与全量变异
+  计分。查批用 `gh run list --commit <全SHA>` 并按 job 下钻。
+- 已知抖动：macos 零步骤 cancelled、工件上传超时——先重跑再排查代码。
+- workflow 变更 PR：merge 不受令牌 workflow scope 限制，update-branch 才会拒绝。
 
 ## 交接须知（最容易重踩的七件事）
 
-1. **认证数字必须干净批**：争抢态 caught 假阳性、flaky 重试会把真杀降级 MISSED
-   （坑册 #102/#103）。
-2. **批运行中禁止编辑树/并发重负载**：变体拷贝取测试时刻树快照；llvm-cov 等重门禁
-   等认证批收口后再跑。
-3. **单文件认证参数**：`cargo mutants -p liannu -f <file> -o <dir> --jobs 4
+1. **阈值只有一条路**：计划分析阈值只认 `PlanInput.plan003_ratio_min`（`u32`），
+   不存在 `PlanOptions` 字段；新增入口直接传共享 JSON 信封，不要再为语言绑定加
+   单独参数或跳过语料。
+2. **大整数边界**：Go/Java 生成类型按契约 `int128` 用大整数；直接改生成器再重跑
+   `gen_go_types` / `gen_java_types`，勿手改 `types_gen.go` / `LiannuTypes.java`。
+   Node/WASM 对象接口对大整数 fail-closed，精确输入输出走文本接口。
+3. **认证数字必须干净批**：争抢态 caught 假阳性、flaky 重试会把真杀降级 MISSED
+   （坑册 #102/#103）。批运行中禁止编辑树/并发重负载。
+4. **单文件认证参数**：`cargo mutants -p liannu -f <file> -o <dir> --jobs 4
    --timeout 120`（8 路会顶死 24GB 内存——owner 实证）。
-4. **npm 发布一律 staged publishing**（ADR-0077 / 坑册 #104）；平台子包版本是
-   git-ignored 组装目录，每次发布手工 bump。PyPI 发布走 release.yml（ADR-0101，
-   tag 触发 + 人工批准）。
-5. **仓内产物新鲜度**：python/tests 测仓内行为，uv build 后必须从 wheel 手拷
-   `_liannu.abi3.so`（坑册 #105/#107）；go/java/ts 契约生成物改动后必须重跑对应
-   `gen_*_types`（go 漂移实证）；**contracts/ 新增 schema 文件在未提交状态下
-   会让 maturin sdist 构建失败（sdist 按 git 追踪文件收集）——提交后即自愈**。
-6. **实现状态=结构事实**：advisory 已实现状态由 `RuleRun` 臂存在性承载，新增规则
-   落地必须补判定臂+测试期望；「包会进判定流程」≠「每条规则有产出」（#38 轮
-   虚标 10 条的根因，勿再手写白名单）。
+5. **npm 发布一律 staged publishing**（ADR-0077 / 坑册 #104）；PyPI 发布走
+   release.yml（ADR-0101，tag 触发 + 人工批准）。
+6. **仓内产物新鲜度**：python/tests 测仓内行为，uv build 后必须从 wheel 手拷
+   `_liannu.abi3.so`（坑册 #105/#107）；contracts/ 新增 schema 文件在未提交状态会
+   让 maturin sdist 失败（按 git 追踪文件收集）——提交即自愈。
 7. **配置发现三口径**：就近发现逐目录 `.liannu.yaml` 优先 `.liannu.json` 兜底；
-   主目录封顶（主目录之外无 Git 根/显式根不读配置）；路径比较一律 canonicalize
-   （软链失配会把显式根判成无关——本轮实证）。
+   主目录封顶（含显式 `--root` 高于主目录时截断）；路径比较一律 canonicalize。
 
 ## 待 owner 裁决挂账
 
@@ -102,41 +95,26 @@
   2. 首行声明 `-- liannu:dialect=mysql` 切方言，保存即重诊。
   3. `.liannu.yaml`：`dialects: { "mig/": oracle }` 对 mig/ 下文档生效；
      未登记方言只出一条配置错误诊断。
-  4. 大纲/悬停/语义高亮面板正常；命令面板 liannu: 解释 SQL、血缘 Mermaid 可出图。
+  4. 大纲/悬停/语义高亮/补全面板正常；命令面板 liannu: 解释 SQL、血缘 Mermaid 可出图。
   5. 格式化吃配置 `format` 段（如 keyword_case: lower）。
   6. `.liannu.json` 的编辑器补全/校验（jsonValidation，无需设置）。
 
 ### 已出账（记录留痕）
 
-- **config-file 规格与实现的系统性差距**（评审 2026-12-27 E-1）：change 047 已
-  实施并归档，规格场景全部有测试钉住。
+- 2026-12-28 全量评审确认缺陷已全部修复入库；无外部资源阻塞项。计划阈值缺少
+  公开入参属于已证实缺口，已按 owner 指令收进共享 `PlanInput` 修复。
 
 ## Dependabot
 
-- **2026-12-28 收官轮处置（6 合 / 2 暂缓）**：已合 #22（Cargo.lock 组：thiserror
-  2.0.24 / napi 3.18 / napi-derive 3.9 / rmcp 3.17 / napi-build 2.8）、#23
-  （deploy-pages 5.0.1）、#24（playground vite 8.4.6）、#25（root napi-rs/cli +
-  playwright）、#14（setup-java v6）、#12（setup-node v7.2.0，admin 合并——其
-  分支无法被会话令牌 update（workflow scope），旧红全是陈旧基线两病+macos 抖动，
-  合并后由主分支 CI 实证）。**workflow scope 口径更新：merge 不受 scope 限制
-  （#23 无 admin 直接合成功），update-branch 才会拒（#12 实证原文 "refusing to
-  allow an OAuth App to create or update workflow"）**。
-- 暂缓 2 个：#19/#18（TypeScript 5.9.3→7.1.2——TS 7 是 Go 重写引擎、刚发布的
-  不稳定大版本线，owner 明令警惕；等生态稳定后手动升，建议直接关掉）。
-- **#21 遗留**：Cargo.lock rmcp 已随 #22 到 3.17，Cargo.toml 仍钉 `rmcp = "3.14.0"`
-  （caret 满足，能编译）——下次动 liannu-cli 依赖时放宽或对齐。
-- 2026-12-26 批历史：已合 9（squash）；当时受阻的 #14/#12 本轮已按新 scope 状态合入。
+- **2026-12-28 收官轮处置（6 合 / 2 暂缓）**：已合 #22（Cargo.lock 组）、#23
+  （deploy-pages 5.0.1）、#24（playground vite）、#25（root napi-rs/cli +
+  playwright）、#14（setup-java v6）、#12（setup-node v7.2.0）。本评审批在
+  `ce94e8a` 之上 rebase 并保留所有新版本与固定 SHA。
+- 暂缓 2 个：#19/#18（TypeScript 5.9.3→7.1.2——TS 7 是 Go 重写引擎、不稳定大版本
+  线，等生态稳定再手动升，建议直接关掉）。
+- **#21 遗留**：Cargo.lock rmcp 3.17，Cargo.toml 仍钉 `rmcp = "3.14.0"`（caret
+  满足，能编译）——下次动 liannu-cli 依赖时放宽或对齐。
 
-## 收官轮 CI 纪实（42eff66 → 0bb1c8d）
+## 本轮 CI 纪实（推送后补）
 
-- 42eff66 首跑两红，均真问题：①machete 报 liannu-lsp `[dependencies] serde`
-  未使用（本地此前一轮 machete 实际同样报红，被 `tail` 掩蔽——坑册「管道 tail
-  掩蔽退出码」再现，本机复核必须直取退出码）；②wasm typed `check()` 经
-  `serde_wasm_bindgen::to_value(serde_json::Value)` 产出 JS `Map` 而非 plain
-  object（Value::Object 走 serialize_map），`Reflect.get("verdict")` 拿
-  undefined——`canonical_to_js` 改 `js_sys::JSON::parse` 直解修复（0bb1c8d），
-  wasm32 单测 9/9、三运行时回放 63×3、浏览器 2/2 复验过。
-- macos 托管 runner 抖动三起（jvm-go/js-bindings/#25 的 macos 作业零步骤
-  cancelled 或容量拒收），重跑转绿；js-bindings 的 macos-latest 连续两次零步骤
-  取消按坑册协议以本机构建顶替（本地同平台 napi build + 69 回放全绿），最终
-  合并头主分支 CI 给终判。
+- 待推送 head 的 CI 结果回填此处与 docs/release-auth-log.md #42。

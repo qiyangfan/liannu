@@ -483,6 +483,26 @@ fn explain_plan_statuses_are_normal_tool_results() {
         }),
     );
     assert!(is_error, "非法参数值 = 工具执行错误: {text}");
+    // 阈值随参数进入 PlanInput：同一计划配置 PLAN.003 阈值后产出具名发现。
+    let (is_error, structured, _) = s.call_tool(
+        "explain_plan",
+        serde_json::json!({
+            "dialect": "postgres",
+            "plan_format": "postgres-json",
+            "plan_version": "16.4",
+            "source_kind": "actual",
+            "payload": r#"[{"Plan":{"Node Type":"Seq Scan","Relation Name":"big","Plan Rows":10,"Total Cost":1.0,"Actual Rows":200,"Actual Loops":1,"Plans":[]}}]"#,
+            "plan003_ratio_min": 10
+        }),
+    );
+    assert!(!is_error);
+    assert_eq!(structured["status"], "BLOCKED");
+    assert!(
+        structured["findings"]
+            .as_array()
+            .is_some_and(|f| f.iter().any(|x| x["rule"] == "PLAN.003")),
+        "{structured}"
+    );
     s.shutdown();
 }
 

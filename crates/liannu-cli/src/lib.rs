@@ -218,7 +218,7 @@ pub enum Command {
         max_payload_bytes: Option<usize>,
         /// PLAN.003 的最小估算/实际行数偏差比例（未给则停用该规则）。
         #[arg(long)]
-        plan003_ratio_min: Option<u64>,
+        plan003_ratio_min: Option<u32>,
     },
     /// 配置文件驱动的判定（009）：`.liannu.yaml`/`.liannu.json` 的就近发现与合并。
     Config {
@@ -1522,30 +1522,22 @@ fn run_lint(
                 continue;
             }
         };
-        // 首行方言声明（内核单点：cli 与 LSP 同一解析，见 Dialect::from_first_line）。
-        let declared_dialect = match Dialect::from_first_line(&sql) {
-            Some(Ok(dialect)) => Some(dialect),
-            Some(Err(name)) => {
-                let _ = writeln!(
-                    err,
-                    "error: unknown dialect in input declaration \"{name}\""
-                );
-                usage_error = true;
-                continue;
+        // 显式旗标优先；低优先级的首行声明不应改变或阻止旗标选择。
+        let selected = if let Some(cli) = explicit_dialect {
+            Some(cli.to_dialect())
+        } else {
+            match Dialect::from_first_line(&sql) {
+                Some(Ok(dialect)) => Some(dialect),
+                Some(Err(name)) => {
+                    let _ = writeln!(
+                        err,
+                        "error: unknown dialect in input declaration \"{name}\""
+                    );
+                    usage_error = true;
+                    continue;
+                }
+                None => None,
             }
-            None => None,
-        };
-        let selected = match (explicit_dialect, declared_dialect) {
-            (Some(cli), Some(header)) if cli.to_dialect() != header => {
-                let _ = writeln!(
-                    err,
-                    "error: --dialect conflicts with input dialect declaration"
-                );
-                usage_error = true;
-                continue;
-            }
-            (Some(cli), _) => Some(cli.to_dialect()),
-            (None, header) => header,
         };
         // 方言确定顺序（009/015 同口径）：旗标 > 首行声明 > 配置路径规则 >
         // 配置默认方言；都没有才是用法错误。
@@ -2417,7 +2409,7 @@ fn run_explain_plan(
     source_kind: liannu::explain::PlanSourceKind,
     json: bool,
     max_payload_bytes: Option<usize>,
-    plan003_ratio_min: Option<u64>,
+    plan003_ratio_min: Option<u32>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
@@ -2435,6 +2427,7 @@ fn run_explain_plan(
         source_kind,
         payload,
         sql: None,
+        plan003_ratio_min,
     };
     let defaults = liannu::explain::PlanOptions::default();
     let limits = match max_payload_bytes {
@@ -2445,10 +2438,7 @@ fn run_explain_plan(
         ),
         None => defaults.limits,
     };
-    let options = liannu::explain::PlanOptions {
-        limits,
-        plan003_ratio_min,
-    };
+    let options = liannu::explain::PlanOptions { limits };
     let report = liannu::explain::explain(&input, &options);
     if json {
         let _ = writeln!(out, "{}", report.to_canonical_json());
@@ -2572,6 +2562,47 @@ fn config_file_for_dir(dir: &std::path::Path) -> Option<std::path::PathBuf> {
     json.exists().then_some(json)
 }
 
+fn config_root_bounded_by_home(
+    root: &std::path::Path,
+    home: Option<&std::path::Path>,
+) -> std::path::PathBuf {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let Some(home) = home else {
+        return root;
+    };
+    let home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
+    if home.starts_with(&root) {
+        home
+    } else {
+        root
+    }
+}
+
+#[cfg(test)]
+mod config_root_tests {
+    use super::config_root_bounded_by_home;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn explicit_ancestor_root_is_clamped_to_home() {
+        assert_eq!(
+            config_root_bounded_by_home(Path::new("/"), Some(Path::new("/home/alice"))),
+            PathBuf::from("/home/alice")
+        );
+    }
+
+    #[test]
+    fn explicit_root_inside_home_is_preserved() {
+        assert_eq!(
+            config_root_bounded_by_home(
+                Path::new("/home/alice/project"),
+                Some(Path::new("/home/alice"))
+            ),
+            PathBuf::from("/home/alice/project")
+        );
+    }
+}
+
 fn load_one_config(path: &std::path::Path) -> Result<Config, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read config \"{}\": {e}", path.display()))?;
@@ -2602,7 +2633,7 @@ pub fn effective_config(
     let file_dir = file_dir
         .canonicalize()
         .unwrap_or_else(|_| file_dir.to_path_buf());
-    let root_dir = root_dir.canonicalize().unwrap_or_else(|_| root_dir.clone());
+    let root_dir = config_root_bounded_by_home(&root_dir, std::env::home_dir().as_deref());
     // 主目录封顶（规格「任何情况下 SHALL NOT 越过用户的主目录」/「不读主目录
     // 之外的配置」）：工作区根不在 file_dir 的祖先链上——文件在主目录之外且
     // 没有 Git 根/显式根（root 退到 home），或显式根与文件无关——向上走会越过

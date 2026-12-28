@@ -953,9 +953,113 @@ fn guard_response_schema() -> Value {
     })
 }
 
+fn workload_request_schema() -> Value {
+    let identity = serde_json::json!({
+        "type": "object",
+        "required": ["namespace", "native_id"],
+        "properties": {
+            "namespace": { "type": "string" },
+            "scope": { "type": "object", "additionalProperties": { "type": "string" } },
+            "native_id": { "type": "string" },
+        }
+    });
+    let decimal = serde_json::json!({
+        "type": "object",
+        "required": ["coefficient", "scale"],
+        "properties": {
+            "coefficient": { "type": "integer", "format": "int128", "minimum": 0 },
+            "scale": { "type": "integer", "minimum": 0, "maximum": 18 },
+        }
+    });
+    let metric = serde_json::json!({
+        "type": "object",
+        "required": ["metric_id", "value", "unit", "statistic", "temporality"],
+        "properties": {
+            "metric_id": { "type": "string" },
+            "value": decimal,
+            "unit": { "type": "string" },
+            "statistic": { "type": "string" },
+            "temporality": { "type": "string" },
+            "source_field": { "type": "string" },
+        }
+    });
+    let common_observation = serde_json::json!({
+        "type": "object",
+        "required": ["kind", "identity", "metrics"],
+        "properties": {
+            "identity": identity,
+            "metrics": { "type": "array", "items": metric },
+        }
+    });
+    let mut execution_sample = common_observation.clone();
+    execution_sample["properties"]["kind"] = serde_json::json!({ "const": "execution_sample" });
+    execution_sample["properties"]["sql"] = serde_json::json!({ "type": "string" });
+    let mut aggregate = common_observation;
+    aggregate["properties"]["kind"] = serde_json::json!({ "const": "aggregate_observation" });
+    aggregate["properties"]["window"] = serde_json::json!({
+        "type": "object",
+        "properties": { "start": { "type": "string" }, "end": { "type": "string" } }
+    });
+    aggregate["properties"]["source_sample_count"] = serde_json::json!({ "type": "integer" });
+    aggregate["properties"]["sampled"] = serde_json::json!({ "type": "boolean" });
+
+    serde_json::json!({
+        "type": "object",
+        "required": ["dialect", "observations"],
+        "properties": {
+            "dialect": json_schema::<liannu::Dialect>(),
+            "observations": {
+                "type": "array",
+                "items": { "oneOf": [execution_sample, aggregate] },
+            },
+            "policy": {
+                "type": "object",
+                "properties": {
+                    "thresholds": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["metric_id", "statistic", "temporality", "unit", "op", "value"],
+                            "properties": {
+                                "metric_id": { "type": "string" },
+                                "statistic": { "type": "string" },
+                                "temporality": { "type": "string" },
+                                "unit": { "type": "string" },
+                                "op": { "const": ">" },
+                                "value": decimal,
+                            }
+                        }
+                    },
+                    "ranking": {
+                        "type": "object",
+                        "required": ["metric_id", "statistic", "unit", "temporality"],
+                        "properties": {
+                            "metric_id": { "type": "string" },
+                            "statistic": { "type": "string" },
+                            "unit": { "type": "string" },
+                            "temporality": { "type": "string" },
+                        }
+                    }
+                }
+            },
+            "related_evidence": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["target", "reference_kind", "reference_id", "association_kind"],
+                    "properties": {
+                        "target": identity,
+                        "reference_kind": { "enum": ["advisory", "profile", "query-plan-analysis"] },
+                        "reference_id": { "type": "string", "minLength": 1 },
+                        "association_kind": { "type": "string", "minLength": 1 },
+                    }
+                }
+            }
+        }
+    })
+}
+
 /// 各路由请求体与 200 响应的 schema 来源。None 表示无 JSON 体（GET）；
-/// /v1/workload 请求体是唯一例外——其解析入口是手写校验器（workload::parse_input），
-/// wire 契约登记属 019 面，占位 object 待该面立项时替换。
 fn route_schemas(path: &str) -> (Option<Value>, Option<Value>) {
     match path {
         "/v1/check" => (
@@ -989,6 +1093,10 @@ fn route_schemas(path: &str) -> (Option<Value>, Option<Value>) {
         "/v1/explain" => (
             Some(json_schema::<liannu::explain::PlanInput>()),
             Some(json_schema::<liannu::explain::PlanReport>()),
+        ),
+        "/v1/workload" => (
+            Some(workload_request_schema()),
+            Some(json_schema::<liannu::workload::WorkloadReport>()),
         ),
         "/v1/ready" => (None, Some(json_schema::<ReadyResponse>())),
         "/v1/mongo" | "/v1/es" | "/v1/redis" | "/v1/milvus" | "/v1/memcached" => (
@@ -1238,10 +1346,40 @@ mod tests {
             check_request["required"],
             serde_json::json!(["dialect", "sql"])
         );
-        // 唯一占位：/v1/workload 请求体（wire 契约登记属 019 面）。
         let workload_request = &document["paths"]["/v1/workload"]["post"]["requestBody"]["content"]
             ["application/json"]["schema"];
-        assert_eq!(*workload_request, serde_json::json!({ "type": "object" }));
+        assert_eq!(
+            workload_request["required"],
+            serde_json::json!(["dialect", "observations"])
+        );
+        assert_eq!(
+            workload_request["properties"]["dialect"]["enum"],
+            serde_json::json!([
+                "postgres",
+                "mysql",
+                "oracle",
+                "mssql",
+                "sqlite",
+                "clickhouse",
+                "duckdb",
+                "snowflake",
+                "bigquery",
+                "redshift",
+                "hive",
+                "spark",
+                "databricks",
+                "teradata"
+            ])
+        );
+        assert_eq!(
+            workload_request["properties"]["observations"]["items"]["oneOf"]
+                .as_array()
+                .map(Vec::len),
+            Some(2)
+        );
+        let workload_response = &document["paths"]["/v1/workload"]["post"]["responses"]["200"]
+            ["content"]["application/json"]["schema"];
+        assert!(workload_response["properties"]["contract_version"].is_object());
     }
 
     #[test]

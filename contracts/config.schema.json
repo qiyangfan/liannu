@@ -42,7 +42,8 @@
             "null"
           ],
           "format": "uint",
-          "minimum": 0
+          "maximum": 8,
+          "minimum": 1
         },
         "indent_style": {
           "type": [
@@ -84,7 +85,8 @@
             "null"
           ],
           "format": "uint",
-          "minimum": 0
+          "maximum": 1000,
+          "minimum": 20
         },
         "lines_between_statements": {
           "type": [
@@ -92,6 +94,7 @@
             "null"
           ],
           "format": "uint",
+          "maximum": 5,
           "minimum": 0
         },
         "newline": {

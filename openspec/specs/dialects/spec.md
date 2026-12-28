@@ -32,7 +32,7 @@
 
 - **GIVEN** 方言为 `oracle`
 - **WHEN** 判定任意输入
-- **THEN** 报告的 dialect 为 `oracle`，dialect_tier 为 `certified`，dialect_evidence 为 `B`
+- **THEN** 报告的 dialect 为 `oracle`，dialect_evidence 为 `B`，且不含已移除的 `dialect_tier`
 
 ### Requirement: 判定规则不随方言分叉
 

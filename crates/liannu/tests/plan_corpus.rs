@@ -18,7 +18,7 @@ struct PlanCase {
     source_kind: String,
     payload: String,
     #[serde(default)]
-    plan003_ratio_min: Option<u64>,
+    plan003_ratio_min: Option<u32>,
 }
 
 fn load_cases() -> Vec<PlanCase> {
@@ -32,12 +32,13 @@ fn load_cases() -> Vec<PlanCase> {
         .collect()
 }
 
-fn load_expected() -> std::collections::BTreeMap<String, String> {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/plans/expected.jsonl");
+fn load_expected_file(name: &str) -> std::collections::BTreeMap<String, String> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/plans")
+        .join(name);
     let mut map = std::collections::BTreeMap::new();
     for line in std::fs::read_to_string(path)
-        .expect("expected.jsonl")
+        .expect("expected jsonl")
         .lines()
     {
         if line.trim().is_empty() {
@@ -55,7 +56,7 @@ fn load_expected() -> std::collections::BTreeMap<String, String> {
 #[test]
 fn plan_corpus_replays_byte_identical() {
     let cases = load_cases();
-    let expected = load_expected();
+    let expected = load_expected_file("expected.jsonl");
     // 14 种方言都至少有一个样例（格式覆盖不缩水）。
     let dialects: std::collections::BTreeSet<&str> =
         cases.iter().map(|c| c.dialect.as_str()).collect();
@@ -88,11 +89,9 @@ fn plan_corpus_replays_byte_identical() {
             },
             payload: case.payload.clone(),
             sql: None,
-        };
-        let options = PlanOptions {
             plan003_ratio_min: case.plan003_ratio_min,
-            ..PlanOptions::default()
         };
+        let options = PlanOptions::default();
         let report = liannu::explain::explain(&input, &options);
         let actual = report.to_canonical_json();
         let want = expected
@@ -129,6 +128,7 @@ fn plan_analysis_never_changes_verdict_or_advisory() {
             source_kind: liannu::explain::PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: Some(sql.to_string()),
+            plan003_ratio_min: None,
         };
         let plan_report =
             liannu::explain::explain(&input, &liannu::explain::PlanOptions::default());

@@ -72,16 +72,21 @@ pub fn scan(buf: &TextBuf) -> Scanned {
         }
         i += 1;
     }
-    let covered =
-        |idx: usize, spans: &[(usize, usize)]| spans.iter().any(|(s, e)| idx >= *s && idx <= *e);
+    let mut dollar_covered = vec![false; n];
+    let mut dollar_ends = vec![None; n];
+    for &(start, end) in &dollar_spans {
+        dollar_covered[start..=end].fill(true);
+        dollar_ends[start] = Some(end);
+    }
     // 第二遍：`#{` → 第一个**未被 `${}` 覆盖**的 `}`；token 内容含被覆盖的字符
     //（`#{map[${key}]}` 的内容是 `map[${key}]`）。
     let mut hashes: Vec<Token> = Vec::new();
+    let mut hash_covered = vec![false; n];
     let mut i = 0;
     while i + 1 < n {
         if buf.chars[i].0 == '#' && buf.chars[i + 1].0 == '{' {
             let mut j = i + 2;
-            while j < n && (buf.chars[j].0 != '}' || covered(j, &dollar_spans)) {
+            while j < n && (buf.chars[j].0 != '}' || dollar_covered[j]) {
                 j += 1;
             }
             if j < n {
@@ -96,6 +101,7 @@ pub fn scan(buf: &TextBuf) -> Scanned {
                     end_idx: j,
                     nested: false,
                 });
+                hash_covered[i..=j].fill(true);
                 i = j + 1;
                 continue;
             }
@@ -107,7 +113,8 @@ pub fn scan(buf: &TextBuf) -> Scanned {
     let mut literals = Vec::new();
     let mut i = 0;
     while i < n {
-        if let Some(&(s, e)) = dollar_spans.iter().find(|(s, _)| *s == i) {
+        if let Some(e) = dollar_ends[i] {
+            let s = i;
             dollars.push(Token {
                 kind: TokenKind::Dollar,
                 content: buf.chars[s + 2..e].iter().map(|(c, _)| c).collect(),
@@ -120,11 +127,7 @@ pub fn scan(buf: &TextBuf) -> Scanned {
             i = e + 1;
             continue;
         }
-        if covered(i, &dollar_spans)
-            || hashes
-                .iter()
-                .any(|h| buf.chars[i].1 >= h.start && buf.chars[i].1 <= h.end)
-        {
+        if dollar_covered[i] || hash_covered[i] {
             i += 1;
             continue;
         }
@@ -132,8 +135,14 @@ pub fn scan(buf: &TextBuf) -> Scanned {
         i += 1;
     }
     // 嵌套标记：`${}` 的 span 落在某个 `#{}` span 内 → nested。
+    let mut hash_index = 0;
     for d in &mut dollars {
-        d.nested = hashes.iter().any(|h| d.start >= h.start && d.end <= h.end);
+        while hash_index < hashes.len() && hashes[hash_index].end_idx < d.start_idx {
+            hash_index += 1;
+        }
+        d.nested = hashes
+            .get(hash_index)
+            .is_some_and(|h| h.start_idx <= d.start_idx && d.end_idx <= h.end_idx);
     }
     Scanned {
         literals,
@@ -193,5 +202,15 @@ mod tests {
         let sc = scan(&buf(0, "x ${q} y"));
         assert_eq!(sc.dollars[0].start, 2);
         assert_eq!(sc.dollars[0].end, 5);
+    }
+
+    #[test]
+    fn dense_nested_tokens_are_scanned() {
+        let input = "#{p${v}}".repeat(4096);
+        let sc = scan(&buf(0, &input));
+        assert_eq!(sc.hashes.len(), 4096);
+        assert_eq!(sc.dollars.len(), 4096);
+        assert!(sc.dollars.iter().all(|token| token.nested));
+        assert!(sc.literals.is_empty());
     }
 }

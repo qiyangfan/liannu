@@ -60,6 +60,7 @@ def main(good: str, candidate: str):
     missing = sorted(set(base) - set(cand))
     if missing:
         print(f"candidate 缺 {len(missing)} 个基准（先跑 --save-baseline {candidate}）")
+        return 2
     common = sorted(set(base) & set(cand))
     print(f"比对 {len(common)} 个基准（基线 {good} vs {candidate}）")
     bad = []

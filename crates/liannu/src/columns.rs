@@ -170,10 +170,15 @@ pub(crate) fn check(
         star_items: None,
     };
     for column in &section.columns {
+        if column.status == ResolveStatus::Ambiguous {
+            // 无法确定引用来源时，不能证明它未命中受保护列。
+            let mut params = column_params(&column.text, column.table.as_deref());
+            params.insert("reason".to_string(), "UNRESOLVED_COLUMN".into());
+            blocked.push(finding(Code::ColumnDenied, params));
+            continue;
+        }
         if column.status != ResolveStatus::Resolved {
-            // 无法归属的引用暂不参与列级判定：NotFound 在完整目录上=列不存在
-            // （SEM.002 领域）；Ambiguous 现阶段受 resolver 对 IN 子查询的作用域
-            // 缺口影响会误歧义（006-2.2 持续项）——收紧为 fail-closed 随其完善。
+            // 完整目录中的 NotFound 由语义规则报告为不存在的列。
             continue;
         }
         let Some(source) = &column.source else {

@@ -123,3 +123,5 @@ def main(argv: Optional[list[str]] = ...) -> int: ...
 
 __version__: str
 CONTRACT_VERSION: str
+DEFAULT_MAX_DEPTH: int
+DEFAULT_MAX_SQL_LENGTH: int

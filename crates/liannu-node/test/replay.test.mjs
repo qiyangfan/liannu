@@ -27,6 +27,14 @@ import {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const casesDir = path.join(repoRoot, 'corpus', 'cases');
+const nodePackageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('published type entry matches the generated NAPI declaration', () => {
+  const manifest = JSON.parse(readFileSync(path.join(nodePackageDir, 'package.json'), 'utf8'));
+  assert.equal(manifest.types, 'binding.d.ts');
+  assert.ok(manifest.files.includes(manifest.types));
+  assert.ok(manifest.scripts.build.includes(`--dts ${manifest.types}`));
+});
 
 function loadExpected() {
   const map = {};
@@ -173,8 +181,7 @@ test('perf advisory corpus replay（审核段逐字节一致）', () => {
 
 
 // ── 计划分析语料回放（018 任务 3.5）：corpus/plans/ 的样例经 napi 绑定与
-// Rust 内核输出逐字节一致。带 plan003_ratio_min 的样例依赖内核 PlanOptions
-//（绑定面不暴露阈值配置），跨入口回放只覆盖不带阈值的样例。
+// Rust 内核输出逐字节一致（阈值随 PlanInput 信封传入）。
 
 const PLAN_CASES = readFileSync(path.join(repoRoot, 'corpus', 'plans', 'cases.jsonl'), 'utf8')
   .split('\n')
@@ -190,11 +197,10 @@ const PLAN_EXPECTED = (() => {
   }
   return map;
 })();
-const PLAN_CROSS_ENTRY_CASES = PLAN_CASES.filter((c) => !c.plan003_ratio_min);
 
-test(`plan corpus replay: ${PLAN_CROSS_ENTRY_CASES.length} cases byte-identical through napi explain`, () => {
+test(`plan corpus replay: ${PLAN_CASES.length} cases byte-identical through napi explain`, () => {
   const failures = [];
-  for (const c of PLAN_CROSS_ENTRY_CASES) {
+  for (const c of PLAN_CASES) {
     const engine = new Engine(c.dialect, null, null);
     const planInput = {
       dialect: c.dialect,
@@ -205,9 +211,13 @@ test(`plan corpus replay: ${PLAN_CROSS_ENTRY_CASES.length} cases byte-identical 
     if (c.product_version !== undefined && c.product_version !== null) {
       planInput.product_version = c.product_version;
     }
+    if (c.plan003_ratio_min !== undefined) {
+      planInput.plan003_ratio_min = c.plan003_ratio_min;
+    }
     const actual = engine.explain_text(planInput);
-    if (actual !== PLAN_EXPECTED[c.id]) {
-      failures.push({ id: c.id, actual: actual.slice(0, 160), expected: PLAN_EXPECTED[c.id].slice(0, 160) });
+    const want = PLAN_EXPECTED[c.id];
+    if (actual !== want) {
+      failures.push({ id: c.id, actual: actual.slice(0, 160), expected: want ? want.slice(0, 160) : '<missing>' });
     }
   }
   if (failures.length > 0) {
@@ -246,6 +256,23 @@ for (const c of wlCases) {
     assert.equal(actual, wlExpected[c.id], `workload case ${c.id} 与冻结期望不一致`);
   });
 }
+
+test('workload object rejects decimal coefficients outside the JavaScript safe integer range', () => {
+  const coefficient = '9007199254740993';
+  const input = `{"dialect":"postgres","observations":[{"kind":"execution_sample","identity":{"namespace":"x","scope":{"db":"x"},"native_id":"x"},"sql":"SELECT 1","metrics":[{"metric_id":"duration.execution","value":{"coefficient":${coefficient},"scale":0},"unit":"ms","statistic":"sample","temporality":"single","source_field":"elapsed"}]}]}`;
+  const engine = new Engine('postgres');
+
+  assert.match(engine.workload_text(input), new RegExp(`"coefficient":${coefficient}`));
+  assert.throws(
+    () => engine.workload(input),
+    (error) => {
+      assert.equal(error.code, 'input');
+      assert.match(error.message, /JavaScript safe integer range/);
+      assert.match(error.message, /workload_text/);
+      return true;
+    },
+  );
+});
 
 // ── 标识符匹配对抗语料回放（023：统一分析十入口的 Node 侧）──
 const IDN_DIR = path.join(repoRoot, 'corpus', 'identifiers');

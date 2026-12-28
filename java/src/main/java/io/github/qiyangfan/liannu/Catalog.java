@@ -5,8 +5,9 @@ import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandle;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
-/** 目录句柄（不可变，跨调用复用；AutoCloseable）。 */
+/** 目录句柄（不可变，close 等待进行中的调用结束；AutoCloseable）。 */
 public final class Catalog implements AutoCloseable {
     private static final MemoryLayout POINTER = Native.POINTER;
     private static final MethodHandle NEW =
@@ -15,6 +16,7 @@ public final class Catalog implements AutoCloseable {
             Native.downcall("liannu_catalog_free", FunctionDescriptor.ofVoid(POINTER));
 
     private final Arena arena = Arena.ofAuto();
+    private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock(true);
     private MemorySegment handle;
     private boolean closed;
 
@@ -34,23 +36,35 @@ public final class Catalog implements AutoCloseable {
         }
     }
 
-    synchronized MemorySegment handle() {
+    // 返回时持有读锁；对应的 C 调用完成后必须调用 unlockHandle。
+    MemorySegment lockHandle() {
+        lifecycle.readLock().lock();
         if (closed) {
+            lifecycle.readLock().unlock();
             throw new LiannuInputException("catalog is closed");
         }
         return handle;
     }
 
+    void unlockHandle() {
+        lifecycle.readLock().unlock();
+    }
+
     @Override
-    public synchronized void close() {
-        if (!closed) {
-            closed = true;
-            try {
-                FREE.invoke(handle);
-            } catch (Throwable t) {
-                throw new LiannuException("internal", "native free failed: " + t);
+    public void close() {
+        lifecycle.writeLock().lock();
+        try {
+            if (!closed) {
+                closed = true;
+                try {
+                    FREE.invoke(handle);
+                } catch (Throwable t) {
+                    throw new LiannuException("internal", "native free failed: " + t);
+                }
+                handle = MemorySegment.NULL;
             }
-            handle = MemorySegment.NULL;
+        } finally {
+            lifecycle.writeLock().unlock();
         }
     }
 }

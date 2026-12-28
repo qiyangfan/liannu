@@ -171,8 +171,7 @@ impl std::fmt::Display for Dialect {
     }
 }
 
-/// 方言档位（报告字段；002 起十四种方言一律为 certified——两档已被证据等级
-/// 取代，ADR-0010；字段按 011 的弃用政策保留两个次版本后废弃）。
+/// 方言登记表的兼容字段。报告已改用 `Evidence`，十四种登记方言目前均为 `Certified`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Tier {

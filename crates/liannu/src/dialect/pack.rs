@@ -35,7 +35,7 @@ pub struct LexProfile {
 pub enum NameCase {
     /// 未加引号的名字折叠小写（与服务端一致），加引号的按原文——PostgreSQL。
     FoldUnquoted,
-    /// 一律按原文——MySQL 与实验档。
+    /// 一律按原文；当前除 PostgreSQL 外的已登记方言均采用此口径。
     Exact,
 }
 

@@ -9,6 +9,8 @@
 - 移除报告 JSON 的弃用字段 `dialect_tier`（恒 `certified`，002 弃用政策保留期已过；证据等级由 `dialect_evidence` 承载）。SQL 判定与 mapper 报告契约版本升到 3.0.0；穷尽匹配 `Report`/`MapperReport` 字段或按名消费 `dialect_tier` 的调用方需要更新。
 - 移除 `RowPredicate::render` 与 `CompareOp::sql`（4.0.0 评审修复）：文本渲染器是零生产调用的双轨实现，其 Decimal/Boolean/Null 内联形态与「值不进 SQL 文本」不变量矛盾；行级谓词的 SQL 形态唯一出口是 AST 注入（值一律走绑定占位符）。构造行级谓词的调用方不受影响。
 - 配置文件键面按 009 规格场景重排（change 047）：嵌套 `lint`（`disable`/`thresholds`）与 `format`（八个排版选项）段；平铺 `keyword_case`/`line_width`/`disabled_rules` 与无消费方的 `profile` 键移除；配置解析单点进核心库 `WorkspaceConfig::parse`（YAML/JSON 按文件名，重复键与未登记键一律拒绝）。4.0.0 未发布，配置文件既有用户面为零。
+- 计划分析阈值从 Rust `PlanOptions` 移入共享 `PlanInput`（可选 `plan003_ratio_min: Option<u32>`）；MCP 工具入参同步由 `ratio_min` 改为该字段，所有入口与绑定统一从输入信封读取。
+- Go 绑定 `Decimal.Coefficient` 改为 `*big.Int`，Java 绑定 `Decimal.coefficient` 改为 `BigInteger`，完整承载契约声明的 128 位系数；Node/WASM 工作负载对象接口遇到无法精确表示的大整数（超出 JavaScript 安全整数）时返回 `input` 错误并提示使用 `workload_text()`，精确文本接口保持原值。
 
 ### 新增
 
@@ -26,6 +28,7 @@
 - Redis 将 `SFLUSH` 与 `TRIMSLOTS` 识别为破坏性命令；MongoDB 接受根级 `$db` wire 元数据，并拒绝超出有符号 64 位范围的 limit。
 - HTTP guard 将引擎内部错误映射为 500 且不回显内部详情；Milvus 空 `notes` 保留为必需的空数组字段。
 - Policy/Catalog/主体绑定的 JSON 文档拒绝对象级重复键（此前 serde 以 last-wins 静默覆盖，会静默丢前一份规则或绑定）；HTTP 全部 JSON 路由在传输层同样拒绝。`PolicyDoc::from_json` 成为策略 JSON 的统一文本入口，C/JVM/Go 绑定同步。
+- 全量评审修复（2026-12-28）：普通子查询建立独立解析作用域，相关引用逐层上查，歧义列引用在列级权限中改为拒绝（消除敏感列漏拦）；工作负载 `i128` 对齐溢出导致阈值无法比较时置缺口标记，结果至少 `BLOCKED`，并修正十进制输入边界；Go/Java 句柄关闭与在途原生调用互斥，消除并发关闭释放后使用；分享链接压缩输入与解压结果均限 2 MiB 并分块读取；CLI 显式 `--root` 高于主目录时配置查找截断在主目录；LSP 实现 `textDocument/completion`、未先 `shutdown` 的 `exit` 返回非零退出码并修正每文档配置继承；mapper include 缺失/循环时语句与文件标记未完整分析，占位符扫描改为线性；C 工作负载接口拒绝空输出指针；Node 包类型入口指向实际生成的 `binding.d.ts`；HTTP OpenAPI 补齐工作负载请求 Schema；契约同步测试覆盖全部生成 Schema；性能回退脚本缺少基线基准时非零退出；`PlanInput.plan003_ratio_min` 贯通 CLI、MCP、HTTP、LSP、C 与各语言绑定，四条带阈值计划语料由全部入口逐字节回放。
 
 ## 3.0.2（2026-12-23）
 

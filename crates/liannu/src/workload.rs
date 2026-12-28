@@ -577,7 +577,8 @@ fn parse_related_evidence(value: Option<&Value>) -> Result<Vec<RelatedEvidence>,
 fn parse_decimal(value: &Value) -> Result<Decimal, WorkloadError> {
     let coefficient = value
         .get("coefficient")
-        .and_then(Value::as_i64)
+        .and_then(Value::as_number)
+        .and_then(serde_json::Number::as_i128)
         .ok_or_else(|| WorkloadError {
             code: code::INPUT_INVALID,
             message: "decimal missing integer coefficient".to_string(),
@@ -602,7 +603,7 @@ fn parse_decimal(value: &Value) -> Result<Decimal, WorkloadError> {
         });
     }
     Ok(Decimal {
-        coefficient: coefficient as i128,
+        coefficient,
         scale: scale as u32,
     })
 }
@@ -713,6 +714,7 @@ fn eval_threshold(threshold: &Threshold, observed: &ObservedMetric<'_>, acc: &mu
         Some(_) => {}
         None => {
             acc.push_skip(identity, metric_id, code::VALUE_OVERFLOW);
+            acc.has_gap = true;
         }
     }
 }
@@ -1337,6 +1339,48 @@ mod tests {
         assert_eq!(report.findings[0].observed.scale, 1);
         let text = report.to_canonical_json();
         assert!(text.contains(r#""coefficient":15"#), "{text}");
+    }
+
+    #[test]
+    fn decimal_coefficient_accepts_full_i128_range() {
+        let input: Value = serde_json::from_str(
+            r#"{"coefficient":170141183460469231731687303715884105727,"scale":0}"#,
+        )
+        .expect("i128 max is valid JSON");
+        assert_eq!(
+            parse_decimal(&input).expect("i128 max").coefficient,
+            i128::MAX
+        );
+
+        let overflow: Value = serde_json::from_str(
+            r#"{"coefficient":170141183460469231731687303715884105728,"scale":0}"#,
+        )
+        .expect("larger integer is valid JSON");
+        assert_eq!(
+            parse_decimal(&overflow)
+                .expect_err("outside i128 range")
+                .code,
+            code::INPUT_INVALID
+        );
+    }
+
+    #[test]
+    fn threshold_comparison_overflow_is_a_completeness_gap() {
+        let raw = r#"{"dialect":"postgres",
+            "observations":[{"kind":"aggregate_observation","identity":{"namespace":"pg","scope":{},"native_id":"q1"},
+                "window":{"start":"w1","end":"w2"},
+                "metrics":[{"metric_id":"duration.execution","value":{"coefficient":170141183460469231731687303715884105727,"scale":0},
+                    "unit":"ms","statistic":"mean","temporality":"window","source_field":"x"}]}],
+            "policy":{"thresholds":[{"metric_id":"duration.execution","statistic":"mean","temporality":"window",
+                "unit":"ms","op":">","value":{"coefficient":1,"scale":18}}]}}"#;
+        let input = parse_input(raw, &WorkloadOptions::default()).expect("parse");
+        let report = analyze(&input, &|_, _| None);
+
+        assert_eq!(report.status, WorkloadStatus::Blocked);
+        assert!(report
+            .skipped
+            .iter()
+            .any(|skip| skip.reason == code::VALUE_OVERFLOW));
     }
 
     #[test]

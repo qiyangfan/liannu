@@ -16,6 +16,15 @@
       "description": "原始计划载荷（UTF-8 文本）。",
       "type": "string"
     },
+    "plan003_ratio_min": {
+      "description": "`PLAN.003` 的最小估算/实际行数偏差比例（整数倍数；未配置则停用该规则）。\n上限取 `u32`，保证所有绑定语言都能精确表示。",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0
+    },
     "product_version": {
       "description": "产品/格式版本；只有稳定格式轮廓可证明无需版本时才允许省略。",
       "type": [

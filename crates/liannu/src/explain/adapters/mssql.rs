@@ -158,6 +158,7 @@ mod plan_mssql_tests {
             source_kind: source,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
         explain(&input, &PlanOptions::default())
     }

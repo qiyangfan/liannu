@@ -22,48 +22,35 @@ const DEBOUNCE: Duration = Duration::from_millis(200);
 
 fn main() {
     let (connection, io_threads) = Connection::stdio();
-    run(connection);
+    let exit_code = run(connection);
     // 收口：run 返回即 Connection 已 drop，join IO 线程防僵尸（rust-analyzer #22521）。
     if let Err(e) = io_threads.join() {
         eprintln!("liannu-lsp: io thread panic on exit: {e:?}");
         std::process::exit(1);
     }
+    if exit_code != 0 {
+        std::process::exit(exit_code);
+    }
 }
 
 /// 单主循环：初始化 → 消息分发（通知进核、请求经核回响应）→ 防抖 flush →
 /// shutdown/exit 干净退出；管道断裂（client 消失）显式退出。返回即连接已关闭。
-fn run(connection: Connection) {
+fn run(connection: Connection) -> i32 {
     let (id, init_params) = match connection.initialize_start() {
         Ok(p) => p,
-        Err(_) => return,
+        Err(_) => return 0,
     };
     let initialize_result = liannu_lsp::server_capabilities();
     if connection.initialize_finish(id, initialize_result).is_err() {
         // 客户端在握手窗口断开：进程随宿主消失。
-        return;
+        return 0;
     }
 
     let mut core = Core::new();
     // 防抖时限：Some(到期时刻) 表示有待算文档。
     let mut deadline: Option<Instant> = None;
-    // 配置文件路径（workspace 根下的 .liannu.yaml/.liannu.json），watched-file 事件触发重载。
-    // initialize 里就探测（首窗诊断即吃方言路径规则/默认方言，不等首个请求）。
-    let mut config_path = workspace_config_path(&init_params);
-    if let Some(path) = &config_path {
-        match read_config(path) {
-            Ok((cfg, policy_doc)) => core.set_config(cfg, policy_doc),
-            Err(e) => {
-                // 配置坏了不静默回退：给出可见告警，保持默认（无配置）判定面。
-                send_outputs(
-                    &connection,
-                    &[Output::ShowMessage {
-                        level: 2,
-                        message: format!("liannu-lsp: {e}"),
-                    }],
-                );
-            }
-        }
-    }
+    // 保存客户端工作区列表；每个 didOpen 按文档 URI 选根并发现最近配置链。
+    let mut workspace_params = init_params.clone();
 
     loop {
         // 有待算文档：按剩余时限等待；否则无限等。
@@ -72,11 +59,11 @@ fn run(connection: Connection) {
             Some(t) => match connection.receiver.recv_timeout(t) {
                 Ok(m) => Some(m),
                 Err(e) if e.is_timeout() => None, // 防抖到期
-                Err(_) => return,                 // 通道关闭（死接收者）：显式退出而非裸 panic
+                Err(_) => return 0,               // 通道关闭（死接收者）：显式退出而非裸 panic
             },
             None => match connection.receiver.recv() {
                 Ok(m) => Some(m),
-                Err(_) => return, // 管道断裂（client 消失）：显式退出
+                Err(_) => return 0, // 管道断裂（client 消失）：显式退出
             },
         };
         let Some(msg) = received else {
@@ -92,18 +79,36 @@ fn run(connection: Connection) {
                 match connection.handle_shutdown(&req) {
                     Ok(true) => {
                         // shutdown 应答已由 handle_shutdown 发出；exit 由退出路径收口。
-                        return;
+                        return 0;
                     }
                     Ok(false) => {}
-                    Err(_) => return, // 通道已断：进程随宿主消失
+                    Err(_) => return 1, // shutdown 后未收到有效 exit。
                 }
-                let resp = handle_request(&mut core, &mut config_path, &req, &connection);
+                let resp = handle_request(&mut core, &mut workspace_params, &req, &connection);
                 let _ = connection.sender.send(Message::Response(resp));
             }
             Message::Notification(n) => {
                 match n.method.as_str() {
-                    "exit" => return, // shutdown 后的 exit：干净退出
+                    "exit" => return 1, // 未经 shutdown 的 exit 是协议失败。
                     "textDocument/didOpen" => {
+                        if let Some(uri) = n
+                            .params
+                            .pointer("/textDocument/uri")
+                            .and_then(|v| v.as_str())
+                        {
+                            match read_document_config(&workspace_params, uri) {
+                                Ok((cfg, policy_doc)) => {
+                                    core.set_document_config(uri, cfg, policy_doc);
+                                }
+                                Err(e) => send_outputs(
+                                    &connection,
+                                    &[Output::ShowMessage {
+                                        level: 2,
+                                        message: format!("liannu-lsp: {e}"),
+                                    }],
+                                ),
+                            }
+                        }
                         let out = core.notify("textDocument/didOpen", &n.params);
                         send_outputs(&connection, &out);
                         // 打开即算（新文档要快）：立即 flush 该文档。
@@ -121,14 +126,12 @@ fn run(connection: Connection) {
                         send_outputs(&connection, &out);
                     }
                     "workspace/didChangeWatchedFiles" => {
-                        // 配置文件保存 → 重载配置 → 全部重诊；改坏了给出可见告警，
-                        // 判定面保持上一次成功的配置。
-                        if let Some(path) = &config_path {
-                            match read_config(path) {
+                        // 配置文件保存 → 各文档重读自己的配置链；坏配置保留该文档
+                        // 上一次成功的设置。
+                        for uri in core.open_document_uris() {
+                            match read_document_config(&workspace_params, &uri) {
                                 Ok((cfg, policy_doc)) => {
-                                    core.set_config(cfg, policy_doc);
-                                    let out = core.flush_all();
-                                    send_outputs(&connection, &out);
+                                    core.set_document_config(&uri, cfg, policy_doc);
                                 }
                                 Err(e) => send_outputs(
                                     &connection,
@@ -139,6 +142,8 @@ fn run(connection: Connection) {
                                 ),
                             }
                         }
+                        let out = core.flush_all();
+                        send_outputs(&connection, &out);
                     }
                     _ => {
                         let out = core.notify(&n.method, &n.params);
@@ -153,10 +158,10 @@ fn run(connection: Connection) {
     }
 }
 
-/// 初始化请求处理：路由进协议核或本地（配置路径探测）。
+/// 初始化请求处理：路由进协议核，并兼容延后提供的工作区根。
 fn handle_request(
     core: &mut Core,
-    config_path: &mut Option<String>,
+    workspace_params: &mut serde_json::Value,
     req: &LspRequest,
     connection: &Connection,
 ) -> Response {
@@ -168,16 +173,15 @@ fn handle_request(
             "initialize may only be sent once".to_string(),
         ),
         _ => {
-            // initialize 未给出 workspace 信息的客户端：首次带 workspace 参数的
-            // 请求里补探测配置路径。
-            if config_path.is_none() {
-                if let Some(path) = workspace_config_path(&req.params) {
-                    *config_path = Some(path.clone());
-                    match read_config(&path) {
+            // 兼容 initialize 未给 workspace 信息、后续请求才补充根目录的客户端。
+            if workspace_roots(workspace_params).is_empty()
+                && !workspace_roots(&req.params).is_empty()
+            {
+                *workspace_params = req.params.clone();
+                for uri in core.open_document_uris() {
+                    match read_document_config(workspace_params, &uri) {
                         Ok((cfg, policy_doc)) => {
-                            core.set_config(cfg, policy_doc);
-                            let out = core.flush_all();
-                            send_outputs(connection, &out);
+                            core.set_document_config(&uri, cfg, policy_doc);
                         }
                         Err(e) => send_outputs(
                             connection,
@@ -188,6 +192,8 @@ fn handle_request(
                         ),
                     }
                 }
+                let out = core.flush_all();
+                send_outputs(connection, &out);
             }
             match core.request(&req.method, &req.params) {
                 Ok(result) => Response::new_ok(req.id.clone(), result),
@@ -197,21 +203,117 @@ fn handle_request(
     }
 }
 
-/// 从 initialize（或请求）参数里取 workspace 根并探测配置文件路径
-/// （`.liannu.yaml` 优先，其次 `.liannu.json`）。
-fn workspace_config_path(params: &serde_json::Value) -> Option<String> {
-    let root = params
-        .pointer("/workspaceFolders/0/uri")
-        .and_then(|v| v.as_str())
-        .or_else(|| params.pointer("/rootUri").and_then(|v| v.as_str()))?;
-    // LSP uri 按 RFC 3986 编码；非 ASCII 路径不解码就探测不到配置文件。
-    let base = liannu_lsp::position::percent_decode(root.strip_prefix("file://").unwrap_or(root));
-    let yaml = format!("{base}/.liannu.yaml");
-    if std::path::Path::new(&yaml).exists() {
+/// 从 LSP 初始化参数读取全部本地工作区根；旧客户端的 rootUri 作为单根回退。
+fn workspace_roots(params: &serde_json::Value) -> Vec<std::path::PathBuf> {
+    let mut roots: Vec<_> = params
+        .get("workspaceFolders")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|folder| folder.get("uri").and_then(serde_json::Value::as_str))
+        .filter_map(file_uri_path)
+        .map(normalize_path)
+        .collect();
+    if roots.is_empty() {
+        if let Some(root) = params
+            .get("rootUri")
+            .and_then(serde_json::Value::as_str)
+            .and_then(file_uri_path)
+        {
+            roots.push(normalize_path(root));
+        }
+    }
+    roots.sort();
+    roots.dedup();
+    roots
+}
+
+fn file_uri_path(uri: &str) -> Option<std::path::PathBuf> {
+    let encoded = uri.strip_prefix("file://")?;
+    let decoded = liannu_lsp::position::percent_decode(encoded);
+    let path = std::path::PathBuf::from(decoded);
+    path.is_absolute().then_some(path)
+}
+
+fn normalize_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    path.canonicalize().unwrap_or(path)
+}
+
+fn cap_workspace_root_at_home(
+    root: std::path::PathBuf,
+    document_dir: &std::path::Path,
+    home: &std::path::Path,
+) -> std::path::PathBuf {
+    if document_dir.starts_with(home) && home.starts_with(&root) {
+        home.to_path_buf()
+    } else {
+        root
+    }
+}
+
+/// 选出包含文档的最深工作区根，避免多个 workspaceFolders 时总用列表第一项。
+fn workspace_root_for_document(
+    params: &serde_json::Value,
+    document_uri: &str,
+) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    let document = file_uri_path(document_uri)?;
+    let directory = normalize_path(document.parent()?.to_path_buf());
+    workspace_roots(params)
+        .into_iter()
+        .filter(|root| directory.starts_with(root))
+        .max_by_key(|root| root.components().count())
+        .map(|root| {
+            let bounded = std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .map(normalize_path)
+                .map(|home| cap_workspace_root_at_home(root.clone(), &directory, &home))
+                .unwrap_or(root);
+            (bounded, directory)
+        })
+}
+
+fn config_file_for_dir(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let yaml = dir.join(".liannu.yaml");
+    if yaml.is_file() {
         return Some(yaml);
     }
-    let json = format!("{base}/.liannu.json");
-    std::path::Path::new(&json).exists().then_some(json)
+    let json = dir.join(".liannu.json");
+    json.is_file().then_some(json)
+}
+
+/// 按文档所在目录向上发现配置，到其工作区根为止，并按 009 规则由远到近合并。
+fn read_document_config(
+    params: &serde_json::Value,
+    document_uri: &str,
+) -> Result<(WorkspaceConfig, liannu::PolicyDoc), String> {
+    let Some((root, mut dir)) = workspace_root_for_document(params, document_uri) else {
+        return Ok((WorkspaceConfig::default(), liannu::PolicyDoc::default()));
+    };
+    let mut files = Vec::new();
+    loop {
+        if let Some(path) = config_file_for_dir(&dir) {
+            files.push(path);
+        }
+        if dir == root {
+            break;
+        }
+        let Some(parent) = dir.parent() else {
+            break;
+        };
+        dir = parent.to_path_buf();
+    }
+
+    let mut effective = WorkspaceConfig::default();
+    let mut policy_doc = liannu::PolicyDoc::default();
+    for path in files.into_iter().rev() {
+        let path_text = path.to_string_lossy();
+        let (layer, layer_policy) = read_config(&path_text)?;
+        if layer.policy_file.is_some() {
+            policy_doc = layer_policy;
+        }
+        effective = layer.merged_over(effective);
+    }
+    Ok((effective, policy_doc))
 }
 
 /// 读配置文件：.liannu.yaml（规格主形态）或 .liannu.json（CLI 既有形态）；
@@ -282,5 +384,78 @@ fn send_outputs(connection: &Connection, out: &[Output]) {
                     )));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    struct TestWorkspace(PathBuf);
+
+    impl TestWorkspace {
+        fn new() -> Self {
+            static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path =
+                std::env::temp_dir().join(format!("liannu-lsp-config-{}-{id}", std::process::id()));
+            std::fs::create_dir_all(&path).expect("create test workspace");
+            Self(path)
+        }
+    }
+
+    impl Drop for TestWorkspace {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn file_uri(path: &std::path::Path) -> String {
+        format!("file://{}", path.display())
+    }
+
+    #[test]
+    fn document_config_uses_its_workspace_and_nearest_config_chain() {
+        let temp = TestWorkspace::new();
+        let first = temp.0.join("first");
+        let second = temp.0.join("second");
+        let nested = second.join("db");
+        std::fs::create_dir_all(&first).expect("create first workspace directory");
+        std::fs::create_dir_all(&nested).expect("create nested workspace directory");
+        std::fs::write(first.join(".liannu.yaml"), "dialect: mysql\n")
+            .expect("write first workspace config");
+        std::fs::write(
+            second.join(".liannu.yaml"),
+            "dialect: postgres\nformat:\n  indent: 4\n",
+        )
+        .expect("write parent config");
+        std::fs::write(nested.join(".liannu.yaml"), "dialect: oracle\n")
+            .expect("write nested config");
+
+        let params = serde_json::json!({
+            "workspaceFolders": [
+                { "uri": file_uri(&first) },
+                { "uri": file_uri(&second) },
+            ]
+        });
+        let document_uri = file_uri(&nested.join("query.sql"));
+        let (config, _) = read_document_config(&params, &document_uri).expect("document config");
+
+        assert_eq!(config.dialect.as_deref(), Some("oracle"));
+        assert_eq!(config.format.and_then(|format| format.indent), Some(4));
+    }
+
+    #[test]
+    fn config_search_does_not_cross_above_home() {
+        let temp = TestWorkspace::new();
+        let home = temp.0.join("home");
+        let document_dir = home.join("project");
+        std::fs::create_dir_all(&document_dir).expect("create document directory");
+        let root = normalize_path(temp.0.clone());
+        let home = normalize_path(home);
+        let document_dir = normalize_path(document_dir);
+
+        assert_eq!(cap_workspace_root_at_home(root, &document_dir, &home), home);
     }
 }

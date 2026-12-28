@@ -143,6 +143,7 @@ mod plan_postgres_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
         explain(&input, &PlanOptions::default())
     }
@@ -240,6 +241,7 @@ mod plan_postgres_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: r#"[{"Plan":{"Node Type":"Seq Scan","Plan Rows":1,"Total Cost":1.0}}]"#.into(),
             sql: None,
+            plan003_ratio_min: None,
         };
         let report = explain(&input, &PlanOptions::default());
         assert_eq!(
@@ -295,13 +297,8 @@ mod plan_postgres_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
-        explain(
-            &input,
-            &PlanOptions {
-                limits,
-                plan003_ratio_min: None,
-            },
-        )
+        explain(&input, &PlanOptions { limits })
     }
 }

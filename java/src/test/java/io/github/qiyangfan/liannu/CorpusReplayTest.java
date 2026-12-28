@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.qiyangfan.liannu.gen.LiannuTypes;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -21,6 +23,15 @@ import org.junit.jupiter.api.Test;
 class CorpusReplayTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Test
+    void decimalCoefficientPreservesInt128Range() throws Exception {
+        String raw = "{\"coefficient\":9223372036854775808,\"scale\":0}";
+        LiannuTypes.Decimal decimal = JSON.readValue(raw, LiannuTypes.Decimal.class);
+
+        assertEquals(new BigInteger("9223372036854775808"), decimal.coefficient());
+        assertEquals(raw, JSON.writeValueAsString(decimal));
+    }
 
     private static List<JsonNode> readJsonl(Path path) throws Exception {
         List<JsonNode> rows = new ArrayList<>();
@@ -89,10 +100,6 @@ class CorpusReplayTest {
         try (Engine engine = new Engine("postgres")) {
             int replayed = 0;
             for (JsonNode c : cases) {
-                // 带 plan003_ratio_min 的案只在 Rust 回放（绑定面不暴露阈值选项）。
-                if (c.hasNonNull("plan003_ratio_min")) {
-                    continue;
-                }
                 Map<String, Object> envelope = new LinkedHashMap<>();
                 envelope.put("dialect", c.get("dialect").asText());
                 envelope.put("format_id", c.get("format_id").asText());
@@ -101,12 +108,15 @@ class CorpusReplayTest {
                         : null);
                 envelope.put("source_kind", c.get("source_kind").asText());
                 envelope.put("payload", c.get("payload").asText());
+                if (c.hasNonNull("plan003_ratio_min")) {
+                    envelope.put("plan003_ratio_min", c.get("plan003_ratio_min").asInt());
+                }
                 String actual = engine.explain(JSON.writeValueAsString(envelope));
-                assertEquals(expected.get(c.get("id").asText()), actual,
-                        "plan case " + c.get("id").asText() + " 不一致");
+                String want = expected.get(c.get("id").asText());
+                assertEquals(want, actual, "plan case " + c.get("id").asText() + " 不一致");
                 replayed++;
             }
-            assertTrue(replayed >= 27, "跨入口计划案应至少 27 条，实际 " + replayed);
+            assertEquals(cases.size(), replayed, "跨入口计划案应覆盖全部样例");
         }
     }
 

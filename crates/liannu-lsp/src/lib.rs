@@ -97,6 +97,8 @@ pub struct Core {
     docs: DocumentStore,
     /// uri → 语言标识（didOpen 时记下；方言确定顺序第 3 位）。
     language_ids: BTreeMap<String, String>,
+    /// URI → 按该文档目录级联合并后的配置与策略。
+    document_configs: BTreeMap<String, (WorkspaceConfig, PolicyDoc)>,
     config: WorkspaceConfig,
     policy_doc: PolicyDoc,
     /// 脏文档（flush 时重算诊断并清空）。
@@ -114,14 +116,14 @@ impl Core {
         Self {
             docs: DocumentStore::default(),
             language_ids: BTreeMap::new(),
+            document_configs: BTreeMap::new(),
             config: WorkspaceConfig::default(),
             policy_doc: PolicyDoc::default(),
             dirty: BTreeSet::new(),
         }
     }
 
-    /// 配置重载（宿主在 watched-file 事件里读完文件文本后调用）。
-    /// 全部打开文档按新配置重诊（宿主随后 flush_all）。
+    /// 设置没有文档级配置时使用的回退配置；全部打开文档随后重诊。
     pub fn set_config(&mut self, config: WorkspaceConfig, policy_doc: PolicyDoc) {
         self.config = config;
         self.policy_doc = policy_doc;
@@ -129,6 +131,25 @@ impl Core {
         for uri in uris {
             self.dirty.insert(uri);
         }
+    }
+
+    /// 设置单个文档的有效配置；宿主负责按文档路径完成发现与级联合并。
+    pub fn set_document_config(
+        &mut self,
+        uri: &str,
+        config: WorkspaceConfig,
+        policy_doc: PolicyDoc,
+    ) {
+        self.document_configs
+            .insert(uri.to_string(), (config, policy_doc));
+        if self.docs.get(uri).is_some() {
+            self.dirty.insert(uri.to_string());
+        }
+    }
+
+    /// 当前打开文档 URI，用于宿主在配置文件变更后重新解析各自的配置链。
+    pub fn open_document_uris(&self) -> Vec<String> {
+        self.docs.uris()
     }
 
     /// 文本协议通知（无响应）。返回要下发的输出（didClose 清空诊断等）。
@@ -211,6 +232,7 @@ impl Core {
                 };
                 self.docs.close(uri);
                 self.language_ids.remove(uri);
+                self.document_configs.remove(uri);
                 self.dirty.remove(uri);
                 // 清空必须显式推空数组（协议替换语义）。
                 vec![Output::PublishDiagnostics {
@@ -234,7 +256,7 @@ impl Core {
             };
             let text = text.to_string();
             let diagnostics = match self.dialect_for(&uri) {
-                Ok(dialect) => self.compute_diagnostics(dialect, &text),
+                Ok(dialect) => self.compute_diagnostics(&uri, dialect, &text),
                 Err(message) => vec![unconfigured_diagnostic(&message)],
             };
             out.push(Output::PublishDiagnostics {
@@ -267,7 +289,8 @@ impl Core {
         // 2. 配置路径规则（最长前缀）。uri 先过 percent-decode——VS Code 对
         // 非 ASCII 路径发编码形态，配置作者写的是解码后的明文路径。
         let path = position::percent_decode(uri.strip_prefix("file://").unwrap_or(uri));
-        if let Some(d) = self.config.dialect_for_path(path.as_str()) {
+        let config = self.config_for(uri);
+        if let Some(d) = config.dialect_for_path(path.as_str()) {
             return Dialect::from_name(&d)
                 .ok_or_else(|| format!("config rule names unknown dialect `{d}`"));
         }
@@ -280,7 +303,7 @@ impl Core {
             }
         }
         // 4. 配置默认方言。
-        if let Some(d) = &self.config.dialect {
+        if let Some(d) = &config.dialect {
             return Dialect::from_name(d)
                 .ok_or_else(|| format!("config default names unknown dialect `{d}`"));
         }
@@ -290,20 +313,37 @@ impl Core {
     /// 配置策略构造。装载面（bin read_config）已做同一条校验链预检，正常路径
     /// 恒 Ok；仍返回 Result 而不 expect——协议核不得假设调用方先校验过
     /// （set_config 是 pub API，宿主可能直接塞入未校验文档）。
-    fn policy_for(&self, dialect: Dialect) -> Result<Policy, String> {
-        Policy::new(self.policy_doc.clone(), dialect)
+    fn config_for(&self, uri: &str) -> &WorkspaceConfig {
+        self.document_configs
+            .get(uri)
+            .map(|(config, _)| config)
+            .unwrap_or(&self.config)
+    }
+
+    fn policy_for(&self, uri: &str, dialect: Dialect) -> Result<Policy, String> {
+        let policy_doc = self
+            .document_configs
+            .get(uri)
+            .map(|(_, policy_doc)| policy_doc)
+            .unwrap_or(&self.policy_doc);
+        Policy::new(policy_doc.clone(), dialect)
             .map_err(|e| format!("config policy is invalid: {e}"))
     }
 
     /// 诊断计算（纯函数：给定方言与文本，结果确定）。
-    fn compute_diagnostics(&self, dialect: Dialect, text: &str) -> Vec<gen_lsp_types::Diagnostic> {
+    fn compute_diagnostics(
+        &self,
+        uri: &str,
+        dialect: Dialect,
+        text: &str,
+    ) -> Vec<gen_lsp_types::Diagnostic> {
         let engine = match Engine::new(dialect, EngineOptions::default()) {
             Ok(e) => e,
             Err(e) => {
                 return vec![unconfigured_diagnostic(&format!("engine init failed: {e}"))];
             }
         };
-        let policy = match self.policy_for(dialect) {
+        let policy = match self.policy_for(uri, dialect) {
             Ok(p) => p,
             Err(msg) => return vec![unconfigured_diagnostic(&msg)],
         };
@@ -354,7 +394,12 @@ impl Core {
         };
         let mut diagnostics = features::diagnostics_from_analysis(&input);
         // 被配置停用的审核规则不再呈现（判定结果不受配置停用影响）。
-        if let Some(disabled) = self.config.lint.as_ref().and_then(|l| l.disable.as_ref()) {
+        if let Some(disabled) = self
+            .config_for(uri)
+            .lint
+            .as_ref()
+            .and_then(|l| l.disable.as_ref())
+        {
             if !disabled.is_empty() {
                 diagnostics.retain(|d| match &d.code {
                     Some(Code::String(code)) => !disabled.iter().any(|r| r == code),
@@ -374,6 +419,7 @@ impl Core {
         match method {
             "textDocument/formatting" => self.formatting(params),
             "textDocument/rangeFormatting" => self.range_formatting(params),
+            "textDocument/completion" => self.completion(params),
             "textDocument/hover" => self.hover(params),
             "textDocument/documentSymbol" => self.document_symbols(params),
             "textDocument/semanticTokens/full" => self.semantic_tokens(params),
@@ -409,9 +455,11 @@ impl Core {
 
     /// 光标所在语句（字节段；无语句时取整篇）。VS Code 的「解释 SQL /
     /// 查看血缘」按光标定位单条语句。
-    fn statement_at(&self, params: &serde_json::Value) -> Result<(Dialect, String), RequestError> {
+    fn statement_at(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<(String, Dialect, String), RequestError> {
         let (uri, dialect, text) = self.doc_text(params)?;
-        let _ = uri;
         let line = params
             .pointer("/position/line")
             .and_then(|v| v.as_u64())
@@ -426,7 +474,7 @@ impl Core {
             Some((start, end)) => text[start..end].trim().to_string(),
             None => text.trim().to_string(),
         };
-        Ok((dialect, segment))
+        Ok((uri, dialect, segment))
     }
 
     /// 语义解释请求（018）：光标语句 → `interpretation/1` JSON。
@@ -434,8 +482,10 @@ impl Core {
         &self,
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, RequestError> {
-        let (dialect, segment) = self.statement_at(params)?;
-        let policy = self.policy_for(dialect).map_err(RequestError::internal)?;
+        let (uri, dialect, segment) = self.statement_at(params)?;
+        let policy = self
+            .policy_for(&uri, dialect)
+            .map_err(RequestError::internal)?;
         let engine = Engine::new(dialect, EngineOptions::default())
             .map_err(|e| RequestError::internal(e.to_string()))?;
         let analysis = engine.analyze(&segment, &policy, None);
@@ -448,8 +498,10 @@ impl Core {
         &self,
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, RequestError> {
-        let (dialect, segment) = self.statement_at(params)?;
-        let policy = self.policy_for(dialect).map_err(RequestError::internal)?;
+        let (uri, dialect, segment) = self.statement_at(params)?;
+        let policy = self
+            .policy_for(&uri, dialect)
+            .map_err(RequestError::internal)?;
         let engine = Engine::new(dialect, EngineOptions::default())
             .map_err(|e| RequestError::internal(e.to_string()))?;
         let analysis = engine.analyze(&segment, &policy, None);
@@ -474,10 +526,10 @@ impl Core {
         Ok((uri, dialect, text))
     }
 
-    fn format_options(&self) -> KernelFormatOptions {
+    fn format_options(&self, uri: &str) -> KernelFormatOptions {
         // 配置 `format` 段（009）：未声明的键回落 005 契约默认值；键与取值
         // 都在配置解析时校验过（未知键/未知取值已被拒绝）。
-        self.config
+        self.config_for(uri)
             .format
             .as_ref()
             .map(liannu::config::FormatConfig::resolve)
@@ -487,8 +539,8 @@ impl Core {
     /// 全文格式化：内核排版器对整篇做语句级处理（拿不准的语句内核原样保留），
     /// 有差异时以单个全文 TextEdit 返回。
     fn formatting(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
-        let (_uri, dialect, text) = self.doc_text(params)?;
-        let options = self.format_options();
+        let (uri, dialect, text) = self.doc_text(params)?;
+        let options = self.format_options(&uri);
         match liannu::format_sql(&text, dialect, &options) {
             liannu::format::FormatOutcome::Formatted(formatted) => {
                 let edit = whole_document_edit(&text, &formatted);
@@ -503,7 +555,7 @@ impl Core {
         &self,
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, RequestError> {
-        let (_uri, dialect, text) = self.doc_text(params)?;
+        let (uri, dialect, text) = self.doc_text(params)?;
         let start_line = params
             .pointer("/range/start/line")
             .and_then(|v| v.as_u64())
@@ -512,7 +564,7 @@ impl Core {
             .pointer("/range/end/line")
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as usize;
-        let options = self.format_options();
+        let options = self.format_options(&uri);
         let line_index = LineIndex::new(&text);
         let mut edits = Vec::new();
         for (start, end) in statement_spans(&text, dialect) {
@@ -536,9 +588,65 @@ impl Core {
         serde_json::to_value(edits).map_err(|e| RequestError::internal(e.to_string()))
     }
 
+    /// Completion uses the parser's keyword catalog and replaces the word at the cursor.
+    fn completion(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
+        let (_uri, dialect, text) = self.doc_text(params)?;
+        let line = params
+            .pointer("/position/line")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u32;
+        let character = params
+            .pointer("/position/character")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u32;
+        let offset = line_col_to_byte(&text, line, character)
+            .ok_or_else(|| RequestError::internal("position out of range".into()))?;
+        let spans = lex::classify(dialect, &text);
+        if spans.iter().any(|span| {
+            span.start <= offset
+                && offset < span.end
+                && matches!(span.kind, lex::LexKind::Comment | lex::LexKind::String)
+        }) {
+            return Ok(serde_json::json!([]));
+        }
+
+        let prefix_start = text[..offset]
+            .char_indices()
+            .rev()
+            .take_while(|(_, c)| c.is_ascii_alphanumeric() || *c == '_')
+            .last()
+            .map_or(offset, |(i, _)| i);
+        let prefix = text[prefix_start..offset].to_ascii_uppercase();
+        let line_index = LineIndex::new(&text);
+        let range = serde_json::json!({
+            "start": line_index.to_lsp(&text, line_of(&text, prefix_start) + 1, prefix_start),
+            "end": line_index.to_lsp(&text, line_of(&text, offset) + 1, offset),
+        });
+        let items: Vec<_> = sqlparser::keywords::ALL_KEYWORDS
+            .iter()
+            .copied()
+            .filter(|keyword| keyword.starts_with(&prefix))
+            .filter(|keyword| {
+                matches!(
+                    lex::classify(dialect, keyword).as_slice(),
+                    [span] if span.kind == lex::LexKind::Keyword
+                )
+            })
+            .map(|keyword| {
+                serde_json::json!({
+                    "label": keyword,
+                    "kind": 14,
+                    "filterText": keyword,
+                    "textEdit": { "range": range, "newText": keyword },
+                })
+            })
+            .collect();
+        Ok(serde_json::Value::Array(items))
+    }
+
     /// 悬停：函数给出类别与是否被策略禁止；规则编号的说明随诊断走（悬停只给函数）。
     fn hover(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
-        let (_uri, dialect, text) = self.doc_text(params)?;
+        let (uri, dialect, text) = self.doc_text(params)?;
         let line = params
             .pointer("/position/line")
             .and_then(|v| v.as_u64())
@@ -564,7 +672,7 @@ impl Core {
             Some(FunctionCategory::SideEffecting) => "side-effecting",
             None => "unregistered",
         };
-        let forbidden = self.function_prohibited(dialect, word);
+        let forbidden = self.function_prohibited(&uri, dialect, word);
         let verdict = if forbidden {
             "FORBIDDEN by the current policy"
         } else {
@@ -592,10 +700,10 @@ impl Core {
     /// 函数禁用判定（信息面重放，不是判定面）：直接复用内核 `Policy::forbid_func`
     /// 的同一条规则链（deny 拦类别与清单、strict 按允许清单与登记表 pure 位），
     /// LSP 悬停提示与真实判定共用一个口径，不再各自维护一份语义。
-    fn function_prohibited(&self, dialect: Dialect, name: &str) -> bool {
+    fn function_prohibited(&self, uri: &str, dialect: Dialect, name: &str) -> bool {
         // 信息面：配置策略不可用时如实按「未配置」处理（false），配置错误由
         // 诊断面呈现，不在这里静默代替判定。
-        self.policy_for(dialect)
+        self.policy_for(uri, dialect)
             .map(|p| p.forbids_function(name))
             .unwrap_or(false)
     }
@@ -605,9 +713,11 @@ impl Core {
         &self,
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, RequestError> {
-        let (_uri, dialect, text) = self.doc_text(params)?;
+        let (uri, dialect, text) = self.doc_text(params)?;
         let line_index = LineIndex::new(&text);
-        let policy = self.policy_for(dialect).map_err(RequestError::internal)?;
+        let policy = self
+            .policy_for(&uri, dialect)
+            .map_err(RequestError::internal)?;
         let engine = match Engine::new(dialect, EngineOptions::default()) {
             Ok(e) => e,
             Err(e) => return Err(RequestError::internal(e.to_string())),
@@ -702,8 +812,10 @@ impl Core {
 
     /// 内嵌提示：每条语句起点给复杂度评分与档位（不声明 resolve，一次给全）。
     fn inlay_hints(&self, params: &serde_json::Value) -> Result<serde_json::Value, RequestError> {
-        let (_uri, dialect, text) = self.doc_text(params)?;
-        let policy = self.policy_for(dialect).map_err(RequestError::internal)?;
+        let (uri, dialect, text) = self.doc_text(params)?;
+        let policy = self
+            .policy_for(&uri, dialect)
+            .map_err(RequestError::internal)?;
         let engine = match Engine::new(dialect, EngineOptions::default()) {
             Ok(e) => e,
             Err(e) => return Err(RequestError::internal(e.to_string())),
@@ -754,7 +866,7 @@ impl Core {
             .unwrap_or(0) as usize;
         let mut actions: Vec<CodeActionResponse> = Vec::new();
         if let Ok(engine) = Engine::new(dialect, EngineOptions::default()) {
-            let policy = match self.policy_for(dialect) {
+            let policy = match self.policy_for(&uri, dialect) {
                 Ok(p) => p,
                 // 策略不可用则没有可判定的修正面：按空动作返回（配置错误由诊断面呈现）。
                 Err(_) => {
@@ -1202,6 +1314,76 @@ mod tests {
             core.dialect_for("file:///w/mig/x.sql").expect("dialect"),
             Dialect::Oracle
         );
+    }
+
+    #[test]
+    fn documents_use_their_own_workspace_config() {
+        let mut core = Core::new();
+        let postgres_uri = "file:///work/postgres/query.sql";
+        let mysql_uri = "file:///work/mysql/query.sql";
+        open(&mut core, postgres_uri, "SELECT 1", "sql");
+        open(&mut core, mysql_uri, "SELECT 1", "sql");
+        core.set_document_config(
+            postgres_uri,
+            config::parse(
+                "dialect: postgres\nformat:\n  keyword_case: upper\n",
+                ".liannu.yaml",
+            )
+            .expect("postgres config"),
+            liannu::PolicyDoc {
+                forbidden_functions: vec!["upper".to_string()],
+                ..liannu::PolicyDoc::default()
+            },
+        );
+        core.set_document_config(
+            mysql_uri,
+            config::parse(
+                "dialect: mysql\nformat:\n  keyword_case: lower\n",
+                ".liannu.yaml",
+            )
+            .expect("mysql config"),
+            liannu::PolicyDoc::default(),
+        );
+
+        assert_eq!(core.dialect_for(postgres_uri), Ok(Dialect::Postgres));
+        assert_eq!(core.dialect_for(mysql_uri), Ok(Dialect::Mysql));
+        assert_eq!(
+            core.format_options(postgres_uri).keyword_case,
+            liannu::format::doc::KeywordCase::Upper
+        );
+        assert_eq!(
+            core.format_options(mysql_uri).keyword_case,
+            liannu::format::doc::KeywordCase::Lower
+        );
+        assert!(core.function_prohibited(postgres_uri, Dialect::Postgres, "upper"));
+        assert!(!core.function_prohibited(mysql_uri, Dialect::Mysql, "upper"));
+    }
+
+    #[test]
+    fn completion_returns_keyword_candidates_for_the_current_prefix() {
+        let mut core = Core::new();
+        open(
+            &mut core,
+            "file:///completion.sql",
+            "SELECT sel",
+            "postgres",
+        );
+
+        let result = core
+            .request(
+                "textDocument/completion",
+                &serde_json::json!({
+                    "textDocument": { "uri": "file:///completion.sql" },
+                    "position": { "line": 0, "character": 10 }
+                }),
+            )
+            .expect("completion request");
+
+        let items = result.as_array().expect("completion item array");
+        assert!(items.iter().any(|item| item["label"] == "SELECT"));
+        assert!(items
+            .iter()
+            .all(|item| item["textEdit"]["newText"].is_string()));
     }
 
     #[test]

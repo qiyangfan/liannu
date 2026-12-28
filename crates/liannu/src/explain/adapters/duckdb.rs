@@ -233,6 +233,7 @@ mod plan_duckdb_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
         explain(&input, &PlanOptions::default())
     }
@@ -304,7 +305,7 @@ mod plan_duckdb_tests {
 
     // —— S12 追加的 helper ——
 
-    fn run_analyze_with_threshold(payload: &str, ratio_min: u64) -> crate::explain::PlanReport {
+    fn run_analyze_with_threshold(payload: &str, ratio_min: u32) -> crate::explain::PlanReport {
         let input = PlanInput {
             dialect: "duckdb".into(),
             format_id: "duckdb-analyze-json".into(),
@@ -312,13 +313,8 @@ mod plan_duckdb_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: Some(ratio_min),
         };
-        explain(
-            &input,
-            &PlanOptions {
-                plan003_ratio_min: Some(ratio_min),
-                ..PlanOptions::default()
-            },
-        )
+        explain(&input, &PlanOptions::default())
     }
 }

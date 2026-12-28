@@ -131,6 +131,7 @@ mod plan_snowflake_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
         explain(&input, &PlanOptions::default())
     }

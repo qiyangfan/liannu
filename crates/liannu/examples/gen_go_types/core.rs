@@ -22,6 +22,17 @@ fn reject(context: &str, detail: &str) -> ! {
     panic!("schema 子集外的构造，拒绝生成：{context}: {detail}")
 }
 
+fn contains_format(node: &Value, format: &str) -> bool {
+    match node {
+        Value::Object(object) => {
+            object.get("format").and_then(Value::as_str) == Some(format)
+                || object.values().any(|value| contains_format(value, format))
+        }
+        Value::Array(items) => items.iter().any(|value| contains_format(value, format)),
+        _ => false,
+    }
+}
+
 struct Registry {
     defs: BTreeMap<String, Value>,
 }
@@ -128,7 +139,9 @@ fn render(registry: &Registry, node: &Value, ctx: &str, pointer: bool) -> String
             }
         }
         Some("integer") | Some("number") => {
-            if pointer {
+            if obj.get("format").and_then(Value::as_str) == Some("int128") {
+                "*big.Int".into()
+            } else if pointer {
                 "*int64".into()
             } else {
                 "int64".into()
@@ -395,14 +408,24 @@ pub fn generate_go() -> String {
         ordered_roots.push((title.unwrap_or_else(|| stem.clone()), value.clone()));
     }
     let mut out = String::new();
+    let has_int128 = registry
+        .defs
+        .values()
+        .any(|definition| contains_format(definition, "int128"))
+        || ordered_roots
+            .iter()
+            .any(|(_, definition)| contains_format(definition, "int128"));
     out.push_str(
         "// 生成物：gen_go_types 由 contracts/*.schema.json 派生（Rust 类型即契约，ADR-0044）。\n",
     );
     out.push_str(
         "// 手改无效：go_types_sync 测试会重新生成并逐字节比对。可空字段为指针（omitempty）。\n\n",
     );
-    out.push_str("package liannu\n\n");
-    out.push_str("import \"encoding/json\"\n\n");
+    out.push_str("package liannu\n\nimport (\n\t\"encoding/json\"\n");
+    if has_int128 {
+        out.push_str("\t\"math/big\"\n");
+    }
+    out.push_str(")\n\n");
     let def_names: std::collections::BTreeSet<&str> =
         registry.defs.keys().map(|k| k.as_str()).collect();
     for (title, def) in &ordered_roots {

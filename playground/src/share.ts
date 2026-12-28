@@ -8,6 +8,9 @@ export interface ShareState {
   policy: string;
 }
 
+const MAX_SHARE_STATE_BYTES = 2 * 1024 * 1024;
+const MAX_SHARE_FRAGMENT_CHARS = Math.ceil(MAX_SHARE_STATE_BYTES * 4 / 3);
+
 function bytesToBase64url(bytes: Uint8Array): string {
   let binary = '';
   for (const b of bytes) binary += String.fromCharCode(b);
@@ -35,18 +38,48 @@ async function inflate(data: Uint8Array): Promise<Uint8Array> {
     throw new Error('this browser does not support DecompressionStream; use a current browser');
   }
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done || value === undefined) break;
+      size += value.byteLength;
+      if (size > MAX_SHARE_STATE_BYTES) {
+        await reader.cancel();
+        throw new Error('share state exceeds size limit');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 }
 
 export async function encodeState(state: ShareState): Promise<string> {
   const json = JSON.stringify(state);
-  const compressed = await deflate(new TextEncoder().encode(json));
+  const bytes = new TextEncoder().encode(json);
+  if (bytes.byteLength > MAX_SHARE_STATE_BYTES) throw new Error('share state exceeds size limit');
+  const compressed = await deflate(bytes);
+  if (compressed.byteLength > MAX_SHARE_STATE_BYTES) throw new Error('share state exceeds size limit');
   return bytesToBase64url(compressed);
 }
 
 export async function decodeState(fragmentValue: string): Promise<ShareState | null> {
   try {
-    const bytes = await inflate(base64urlToBytes(fragmentValue));
+    if (fragmentValue.length > MAX_SHARE_FRAGMENT_CHARS) return null;
+    const compressed = base64urlToBytes(fragmentValue);
+    if (compressed.byteLength > MAX_SHARE_STATE_BYTES) return null;
+    const bytes = await inflate(compressed);
     const state = JSON.parse(new TextDecoder().decode(bytes)) as Partial<ShareState>;
     if (typeof state.sql !== 'string' || typeof state.dialect !== 'string') return null;
     return { sql: state.sql, dialect: state.dialect, policy: typeof state.policy === 'string' ? state.policy : '' };

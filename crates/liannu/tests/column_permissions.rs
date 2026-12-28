@@ -122,6 +122,34 @@ fn deny_by_tag_blocks_predicate_use() {
 }
 
 #[test]
+fn deny_by_tag_blocks_nested_subquery_predicate_use() {
+    let policy = policy_with(vec![deny_tag("pii")]);
+    let sql = "SELECT id FROM members WHERE id IN (SELECT id FROM members WHERE ssn = 'secret')";
+    let Guarded::Blocked(report) = guard(sql, &policy) else {
+        panic!("expected blocked");
+    };
+    let f = denied(&report);
+    assert_eq!(f.code, Code::ColumnDenied);
+    assert_eq!(f.params.get("column").and_then(|v| v.as_str()), Some("ssn"));
+    assert!(!f.params.contains_key("reason"), "params: {:?}", f.params);
+}
+
+#[test]
+fn ambiguous_column_reference_fails_closed() {
+    let policy = policy_with(vec![deny_tag("pii")]);
+    let sql = "SELECT a.id FROM members a JOIN members b ON a.id = b.id WHERE ssn = 'secret'";
+    let Guarded::Blocked(report) = guard(sql, &policy) else {
+        panic!("expected blocked");
+    };
+    let f = denied(&report);
+    assert_eq!(f.code, Code::ColumnDenied);
+    assert_eq!(
+        f.params.get("reason").and_then(|v| v.as_str()),
+        Some("UNRESOLVED_COLUMN")
+    );
+}
+
+#[test]
 fn deny_by_tag_blocks_star_expansion() {
     let policy = policy_with(vec![deny_tag("pii")]);
     let Guarded::Blocked(report) = guard("SELECT * FROM members", &policy) else {
@@ -256,6 +284,19 @@ fn masked_column_in_predicate_is_denied() {
         "SELECT name FROM members WHERE phone LIKE '138%'",
         &mask_policy(),
     ) else {
+        panic!("expected blocked");
+    };
+    let f = denied(&report);
+    assert_eq!(
+        f.params.get("reason").and_then(|v| v.as_str()),
+        Some("MASKED_IN_PREDICATE")
+    );
+}
+
+#[test]
+fn masked_column_in_nested_subquery_predicate_is_denied() {
+    let sql = "SELECT id FROM members WHERE id IN (SELECT id FROM members WHERE phone LIKE '138%')";
+    let Guarded::Blocked(report) = guard(sql, &mask_policy()) else {
         panic!("expected blocked");
     };
     let f = denied(&report);

@@ -51,6 +51,8 @@ pub enum ScopeOrigin {
     Cte,
     /// 派生表子查询。
     Derived,
+    /// 表达式内的子查询（IN / EXISTS / 标量子查询等）。
+    Subquery,
 }
 
 /// 一个查询块（作用域）。
@@ -214,13 +216,19 @@ struct ScopeBuilder<'a> {
     column_refs: Vec<ColumnRef>,
     /// 派生表子作用域栈（pre 压、post 弹并回填来源）。
     derived_scopes: Vec<usize>,
+    /// 已进入根查询（语句的第一个 Query）；其余 Query 按 CTE 体 / 派生表 /
+    /// 表达式子查询分别建独立作用域。
+    root_query_seen: bool,
+    /// 等待进入的派生表 Query 指针栈（pre_table_factor 压、pre_query 消费）。
+    pending_derived_queries: Vec<usize>,
     /// 待消费的 CTE 定义体（query 节点指针 → 名字、定义名是否加引号；指针匹配
     /// 无误消费——「下一个 Query」启发式会被定义体内的子查询误触发，评审发现
     /// N2/N3）。quoted 必须随名字存档：引号轴是匹配口径的独立维度（023——
     /// 方言事实决定引号折叠或精确，经 identifier_matches 统一执行）。
     pending_cte_bodies: Vec<(usize, String, bool)>,
-    /// 正在遍历的 CTE 定义体（query 指针 → 作用域序号；post 按指针配对弹出）。
-    active_cte_bodies: Vec<(usize, usize)>,
+    /// 正在遍历的查询作用域（CTE 定义体 / 表达式子查询：query 指针 → 作用域
+    /// 序号；post 按指针配对弹出）。派生表由 table_factor 钩子配对，不在此栈。
+    active_query_scopes: Vec<(usize, usize)>,
     /// CTE（名、定义是否加引号）→ 定义体作用域（引用侧据此继承输出列）。
     cte_defs: Vec<(String, bool, usize)>,
     /// 表引用清单（归属表的 tables 段；003 任务 1.8）。
@@ -263,8 +271,10 @@ impl<'a> ScopeBuilder<'a> {
             current: 0,
             column_refs: Vec::new(),
             derived_scopes: Vec::new(),
+            root_query_seen: false,
+            pending_derived_queries: Vec::new(),
             pending_cte_bodies: Vec::new(),
-            active_cte_bodies: Vec::new(),
+            active_query_scopes: Vec::new(),
             cte_defs: Vec::new(),
             tables: Vec::new(),
         }
@@ -920,13 +930,18 @@ impl<'a> Visitor for ScopeBuilder<'a> {
     type Break = ();
 
     fn pre_visit_query(&mut self, query: &Query) -> std::ops::ControlFlow<()> {
-        // CTE 定义体独立作用域（评审发现 C-P1-2；二次评审 N2/N3 改指针匹配）：
+        // 语句首 Query 占据根作用域；其余 Query 各自建立子作用域：
+        // CTE 定义体（评审发现 C-P1-2；二次评审 N2/N3 改指针匹配）：
         // 注册时记下 with.cte_tables[i].query 的节点指针，遍历到达同一节点时
         // 按指针精确消费——定义体内的子查询永不误消费，多 CTE 与嵌套 WITH
         // 天然正确。名字在其定义体开始前才进入父作用域可见清单（先定义可见、
         // 自引用可见、后定义不可见——与递归 CTE 语义一致，二次评审 R1）。
+        // 表达式子查询（IN / EXISTS / 标量）：独立作用域，未限定名先本层再
+        // 沿 parent 上跳——否则子查询来源会和外层合并判歧义，列级规则漏检。
         let ptr = query as *const Query as usize;
-        if self
+        if !self.root_query_seen {
+            self.root_query_seen = true;
+        } else if self
             .pending_cte_bodies
             .first()
             .map(|(p, _, _)| *p == ptr)
@@ -943,7 +958,13 @@ impl<'a> Visitor for ScopeBuilder<'a> {
             };
             let idx = self.push_scope(Some(alias), ScopeOrigin::Cte);
             self.cte_defs.push((name, quoted, idx));
-            self.active_cte_bodies.push((ptr, idx));
+            self.active_query_scopes.push((ptr, idx));
+        } else if self.pending_derived_queries.last().copied() == Some(ptr) {
+            // 派生表作用域已由 pre_visit_table_factor 建立，这里只消费指针。
+            self.pending_derived_queries.pop();
+        } else {
+            let idx = self.push_scope(None, ScopeOrigin::Subquery);
+            self.active_query_scopes.push((ptr, idx));
         }
         if let Some(with) = &query.with {
             // 注册到队首（与 adapt 一致；三次评审缺陷 1 的 resolve 侧同步）：
@@ -963,15 +984,15 @@ impl<'a> Visitor for ScopeBuilder<'a> {
     }
 
     fn post_visit_query(&mut self, query: &Query) -> std::ops::ControlFlow<()> {
-        // 指针配对：本节点若是某个 CTE 定义体，其作用域在此弹出
+        // 指针配对：本节点若是 CTE 定义体或表达式子查询，其作用域在此弹出
         let ptr = query as *const Query as usize;
         if self
-            .active_cte_bodies
+            .active_query_scopes
             .last()
             .map(|(p, _)| *p == ptr)
             .unwrap_or(false)
         {
-            let (_, idx) = self.active_cte_bodies.pop().expect("checked");
+            let (_, idx) = self.active_query_scopes.pop().expect("checked");
             self.current = idx;
             self.pop_scope();
         }
@@ -981,7 +1002,9 @@ impl<'a> Visitor for ScopeBuilder<'a> {
     fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> std::ops::ControlFlow<()> {
         // pass ②：所有 FROM 来源在遍历钩子里单遍归类（含嵌套连接的成员）
         match factor {
-            TableFactor::Derived { alias, .. } => {
+            TableFactor::Derived {
+                alias, subquery, ..
+            } => {
                 let alias_ident = alias.as_ref().map(|a| Ident {
                     text: a.name.value.clone(),
                     quoted: a.name.quote_style.is_some(),
@@ -997,6 +1020,8 @@ impl<'a> Visitor for ScopeBuilder<'a> {
                     catalog_missing: false,
                 });
                 let idx = self.push_scope(None, ScopeOrigin::Derived);
+                self.pending_derived_queries
+                    .push(subquery.as_ref() as *const Query as usize);
                 if let Some(alias_ident) = alias.as_ref().map(|a| Ident {
                     text: a.name.value.clone(),
                     quoted: a.name.quote_style.is_some(),

@@ -28,5 +28,7 @@ fn go_types_preserve_nullable_values_and_string_enums() {
     assert!(generated.contains("Model ModelKind `json:\"model\"`"));
     assert!(generated.contains("type EvidenceCategory string"));
     assert!(generated.contains("type PlanSourceKind string"));
+    assert!(generated.contains("\"math/big\""));
+    assert!(generated.contains("Coefficient *big.Int `json:\"coefficient\"`"));
     assert!(!generated.contains("json:\"time_window,\""));
 }

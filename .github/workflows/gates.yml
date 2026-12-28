@@ -13,6 +13,10 @@ permissions:
 
 # 动作全量钉 commit SHA（对齐 longzhong 六仓基线）；checkout v7 的运行时是 node24（ADR-0070）。
 jobs:
+  # 项目规范要求的四层自动证据（fuzz / Kani / Miri / 变异测试）随主门禁一起执行。
+  assurance:
+    uses: ./.github/workflows/assurance.yml
+
   gates:
     runs-on: ubuntu-latest
     steps:

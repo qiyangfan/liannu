@@ -583,7 +583,7 @@ fn guard_join_query_product_selfcheck() {
 #[test]
 fn dialect_agnostic_corpus_shape() {
     // 方言无关语料的代表形态：标准写法在 postgres 与 mysql 上除 dialect 与
-    // dialect_tier 外逐字节相同（全量校验在语料回放里）
+    // 方言字段外逐字节相同（全量校验在语料回放里）
     let doc = PolicyDoc {
         use_dialect_defaults: false,
         ..Default::default()

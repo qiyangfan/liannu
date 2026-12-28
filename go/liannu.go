@@ -97,9 +97,9 @@ func (r Result[T]) Decode() (T, error) {
 	return v, err
 }
 
-// Engine 句柄（不可变；跨 goroutine 只读判定）。零值不可用，用 NewEngine 构造。
+// Engine 句柄（不可变；跨 goroutine 只读判定，Close 等待进行中的调用）。零值不可用，用 NewEngine 构造。
 type Engine struct {
-	mu      sync.Mutex
+	mu      sync.RWMutex
 	ptr     *C.struct_LiannuEngine
 	cleanup runtime.Cleanup
 	closed  bool
@@ -107,7 +107,7 @@ type Engine struct {
 
 // Policy 句柄（构造即校验；不可变，跨调用复用）。
 type Policy struct {
-	mu      sync.Mutex
+	mu      sync.RWMutex
 	ptr     *C.struct_LiannuPolicy
 	cleanup runtime.Cleanup
 	closed  bool
@@ -115,7 +115,7 @@ type Policy struct {
 
 // Catalog 句柄（不可变，跨调用复用；契约侧 Catalog 类型在 types_gen.go）。
 type CatalogHandle struct {
-	mu      sync.Mutex
+	mu      sync.RWMutex
 	ptr     *C.struct_LiannuCatalog
 	cleanup runtime.Cleanup
 	closed  bool
@@ -154,7 +154,7 @@ func NewEngineWithOptions(dialect, optionsJSON string) (*Engine, error) {
 	return e, nil
 }
 
-// Close 释放原生句柄；重复 Close 不出错。
+// Close 等待进行中的调用结束后释放原生句柄；重复 Close 不出错。
 func (e *Engine) Close() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -166,10 +166,11 @@ func (e *Engine) Close() {
 	}
 }
 
+// live 返回时持有读锁；调用方在对应 C 调用结束后释放。
 func (e *Engine) live() (*C.struct_LiannuEngine, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.mu.RLock()
 	if e.closed {
+		e.mu.RUnlock()
 		return nil, &Error{Code: "input", Message: "engine is closed"}
 	}
 	return e.ptr, nil
@@ -204,10 +205,11 @@ func (p *Policy) Close() {
 	}
 }
 
+// live 返回时持有读锁；调用方在对应 C 调用结束后释放。
 func (p *Policy) live() (*C.struct_LiannuPolicy, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.mu.RLock()
 	if p.closed {
+		p.mu.RUnlock()
 		return nil, &Error{Code: "input", Message: "policy is closed"}
 	}
 	return p.ptr, nil
@@ -242,10 +244,11 @@ func (c *CatalogHandle) Close() {
 	}
 }
 
+// live 返回时持有读锁；调用方在对应 C 调用结束后释放。
 func (c *CatalogHandle) live() (*C.struct_LiannuCatalog, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
 	if c.closed {
+		c.mu.RUnlock()
 		return nil, &Error{Code: "input", Message: "catalog is closed"}
 	}
 	return c.ptr, nil
@@ -258,10 +261,12 @@ func (e *Engine) opCheck(p *Policy, sql string) (Result[Report], error) {
 	if err != nil {
 		return Result[Report]{}, err
 	}
+	defer e.mu.RUnlock()
 	pol, err := p.live()
 	if err != nil {
 		return Result[Report]{}, err
 	}
+	defer p.mu.RUnlock()
 	cs := cString(sql)
 	defer freeString(cs)
 	var out *C.char
@@ -281,10 +286,12 @@ func (e *Engine) Guard(sql, filter string, policy *Policy) (Result[GuardResult],
 	if err != nil {
 		return Result[GuardResult]{}, err
 	}
+	defer e.mu.RUnlock()
 	pol, err := policy.live()
 	if err != nil {
 		return Result[GuardResult]{}, err
 	}
+	defer policy.mu.RUnlock()
 	cs := cString(sql)
 	defer freeString(cs)
 	fs := cString(filter)
@@ -301,6 +308,7 @@ func (e *Engine) Format(sql, optionsJSON string) (Result[FormatReport], error) {
 	if err != nil {
 		return Result[FormatReport]{}, err
 	}
+	defer e.mu.RUnlock()
 	cs := cString(sql)
 	defer freeString(cs)
 	os := cString(orDefault(optionsJSON, "{}"))
@@ -317,16 +325,19 @@ func (e *Engine) Analyze(sql string, policy *Policy, catalog *CatalogHandle) (Re
 	if err != nil {
 		return Result[Analysis]{}, err
 	}
+	defer e.mu.RUnlock()
 	pol, err := policy.live()
 	if err != nil {
 		return Result[Analysis]{}, err
 	}
+	defer policy.mu.RUnlock()
 	var cat *C.struct_LiannuCatalog
 	if catalog != nil {
 		cat, err = catalog.live()
 		if err != nil {
 			return Result[Analysis]{}, err
 		}
+		defer catalog.mu.RUnlock()
 	}
 	cs := cString(sql)
 	defer freeString(cs)
@@ -342,16 +353,19 @@ func (e *Engine) Interpret(sql string, policy *Policy, catalog *CatalogHandle) (
 	if err != nil {
 		return Result[InterpretationReport]{}, err
 	}
+	defer e.mu.RUnlock()
 	pol, err := policy.live()
 	if err != nil {
 		return Result[InterpretationReport]{}, err
 	}
+	defer policy.mu.RUnlock()
 	var cat *C.struct_LiannuCatalog
 	if catalog != nil {
 		cat, err = catalog.live()
 		if err != nil {
 			return Result[InterpretationReport]{}, err
 		}
+		defer catalog.mu.RUnlock()
 	}
 	cs := cString(sql)
 	defer freeString(cs)
@@ -367,16 +381,19 @@ func (e *Engine) Lineage(sql string, policy *Policy, catalog *CatalogHandle) (Re
 	if err != nil {
 		return Result[LineageOutput]{}, err
 	}
+	defer e.mu.RUnlock()
 	pol, err := policy.live()
 	if err != nil {
 		return Result[LineageOutput]{}, err
 	}
+	defer policy.mu.RUnlock()
 	var cat *C.struct_LiannuCatalog
 	if catalog != nil {
 		cat, err = catalog.live()
 		if err != nil {
 			return Result[LineageOutput]{}, err
 		}
+		defer catalog.mu.RUnlock()
 	}
 	cs := cString(sql)
 	defer freeString(cs)

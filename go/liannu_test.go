@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // 语料在仓库 ../../corpus（测试工作目录 = 包目录）。
@@ -104,7 +105,7 @@ func TestCorpusReplayByteIdentical(t *testing.T) {
 	}
 }
 
-// 计划语料跨入口回放（带 plan003_ratio_min 的案只在 Rust 侧）。
+// 计划语料跨入口回放（阈值随 PlanInput 信封传入）。
 func TestPlanCorpusReplayByteIdentical(t *testing.T) {
 	expected := readExpected(t, corpusPath(t, "plans", "expected.jsonl"))
 	rows := readJSONL(t, corpusPath(t, "plans", "cases.jsonl"))
@@ -115,9 +116,6 @@ func TestPlanCorpusReplayByteIdentical(t *testing.T) {
 	defer engine.Close()
 	replayed := 0
 	for _, c := range rows {
-		if _, ok := c["plan003_ratio_min"]; ok {
-			continue
-		}
 		envelope := map[string]any{
 			"dialect":         c["dialect"],
 			"format_id":       c["format_id"],
@@ -125,18 +123,22 @@ func TestPlanCorpusReplayByteIdentical(t *testing.T) {
 			"source_kind":     c["source_kind"],
 			"payload":         c["payload"],
 		}
+		if threshold, ok := c["plan003_ratio_min"]; ok {
+			envelope["plan003_ratio_min"] = threshold
+		}
 		raw, _ := json.Marshal(envelope)
 		result, err := Explain(string(raw))
 		if err != nil {
 			t.Fatalf("explain %v: %v", c["id"], err)
 		}
-		if result.Raw() != expected[c["id"].(string)] {
+		want := expected[c["id"].(string)]
+		if result.Raw() != want {
 			t.Errorf("plan case %v 与冻结期望不一致", c["id"])
 		}
 		replayed++
 	}
-	if replayed < 27 {
-		t.Fatalf("跨入口计划案应至少 27 条，实际 %d", replayed)
+	if replayed != len(rows) {
+		t.Fatalf("跨入口计划案应覆盖全部 %d 条，实际 %d", len(rows), replayed)
 	}
 }
 
@@ -186,6 +188,47 @@ func TestConcurrentUseMatchesSerial(t *testing.T) {
 		if got != serial[i%len(inputs)] {
 			t.Fatalf("并发结果与串行不一致（idx=%d）", i)
 		}
+	}
+}
+
+func TestCloseWaitsForActiveHandleUse(t *testing.T) {
+	engine, err := NewEngine("postgres")
+	if err != nil {
+		t.Fatalf("engine: %v", err)
+	}
+	if _, err := engine.live(); err != nil {
+		t.Fatalf("acquire engine: %v", err)
+	}
+	locked := true
+	defer func() {
+		if locked {
+			engine.mu.RUnlock()
+		}
+	}()
+
+	started := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		close(started)
+		engine.Close()
+		close(done)
+	}()
+	<-started
+	select {
+	case <-done:
+		t.Fatal("Close returned while an operation still held the native handle")
+	case <-time.After(10 * time.Millisecond):
+	}
+
+	engine.mu.RUnlock()
+	locked = false
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Close did not finish after the operation released the native handle")
+	}
+	if _, err := engine.live(); err == nil {
+		t.Fatal("closed engine remained usable")
 	}
 }
 
@@ -243,6 +286,22 @@ func TestRawAndStructDecodeAgree(t *testing.T) {
 	}
 	if result.Raw() == "" {
 		t.Fatal("Raw 不应为空")
+	}
+}
+
+func TestDecimalDecodePreservesInt128Coefficient(t *testing.T) {
+	const raw = `{"coefficient":9223372036854775808,"scale":0}`
+	result := Result[Decimal]{raw: raw}
+	decoded, err := result.Decode()
+	if err != nil {
+		t.Fatalf("decode int128 decimal: %v", err)
+	}
+	encoded, err := json.Marshal(decoded)
+	if err != nil {
+		t.Fatalf("marshal int128 decimal: %v", err)
+	}
+	if string(encoded) != raw {
+		t.Fatalf("int128 decimal changed: got %s want %s", encoded, raw)
 	}
 }
 

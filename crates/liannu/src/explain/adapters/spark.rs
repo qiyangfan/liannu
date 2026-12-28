@@ -153,6 +153,7 @@ mod plan_spark_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
         explain(&input, &PlanOptions::default())
     }
@@ -265,13 +266,8 @@ mod plan_spark_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
-        explain(
-            &input,
-            &PlanOptions {
-                limits,
-                plan003_ratio_min: None,
-            },
-        )
+        explain(&input, &PlanOptions { limits })
     }
 }

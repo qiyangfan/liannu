@@ -155,15 +155,16 @@ pub struct PlanInput {
     /// 可选 SQL：仅供关联与显示指纹；不执行、不保证与计划同源、不回显原文。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sql: Option<String>,
+    /// `PLAN.003` 的最小估算/实际行数偏差比例（整数倍数；未配置则停用该规则）。
+    /// 上限取 `u32`，保证所有绑定语言都能精确表示。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan003_ratio_min: Option<u32>,
 }
 
-/// 限额与规则选项（强类型；可收紧或放宽到硬上限内）。默认：限额取硬上限、
-/// `PLAN.003` 停用（未配置阈值进 skipped_rules）。
+/// 运行限额（强类型；可收紧或放宽到硬上限内）。默认取硬上限。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PlanOptions {
     pub limits: PlanLimits,
-    /// `PLAN.003` 的最小估算/实际行数偏差比例（整数倍数；未配置则停用该规则）。
-    pub plan003_ratio_min: Option<u64>,
 }
 
 /// 硬限额（018 design）：载荷 16 MiB、嵌套深度 256、节点数 100,000。
@@ -322,7 +323,7 @@ pub fn explain(input: &PlanInput, options: &PlanOptions) -> PlanReport {
     let capability = profile.capability;
     let findings = rules::evaluate(&rules::RuleContext {
         nodes: &nodes,
-        plan003_ratio_min: options.plan003_ratio_min,
+        plan003_ratio_min: input.plan003_ratio_min,
     });
     // skipped_rules：固定顺序（PLAN.002–.005），稳定词表。
     let mut skipped = Vec::new();
@@ -332,7 +333,7 @@ pub fn explain(input: &PlanInput, options: &PlanOptions) -> PlanReport {
             reason: "format_not_applicable",
         });
     }
-    if options.plan003_ratio_min.is_none() {
+    if input.plan003_ratio_min.is_none() {
         skipped.push(PlanSkippedRule {
             rule: "PLAN.003",
             reason: "not_configured",
@@ -472,6 +473,7 @@ mod tests {
             source_kind: PlanSourceKind::Estimated,
             payload,
             sql: None,
+            plan003_ratio_min: None,
         }
     }
 
@@ -540,7 +542,6 @@ mod tests {
         // 载荷超限（收紧限额生效）。
         let tight = PlanOptions {
             limits: PlanLimits::new(16, 256, 100_000),
-            plan003_ratio_min: None,
         };
         let report = explain(&input("postgres", "postgres-json", "x".repeat(64)), &tight);
         assert_eq!(
@@ -591,22 +592,16 @@ mod tests {
         // 计划含同节点 estimated/actual，但未配置阈值：不产生 PLAN.003，
         // 并在 skipped_rules 说明未配置。
         let payload = r#"[{"Plan":{"Node Type":"Seq Scan","Plan Rows":10,"Total Cost":1.0,"Actual Rows":200,"Actual Loops":1}}]"#.to_string();
-        let report = explain(
-            &input("postgres", "postgres-json", payload),
-            &PlanOptions::default(),
-        );
+        let mut configured = input("postgres", "postgres-json", payload);
+        let report = explain(&configured, &PlanOptions::default());
         assert!(!report.findings.iter().any(|f| f.rule == "PLAN.003"));
         assert!(report
             .skipped_rules
             .iter()
             .any(|s| s.rule == "PLAN.003" && s.reason == "not_configured"));
         // 配置阈值后命中。
-        let options = PlanOptions {
-            plan003_ratio_min: Some(10),
-            ..PlanOptions::default()
-        };
-        let payload = r#"[{"Plan":{"Node Type":"Seq Scan","Plan Rows":10,"Total Cost":1.0,"Actual Rows":200,"Actual Loops":1}}]"#.to_string();
-        let report = explain(&input("postgres", "postgres-json", payload), &options);
+        configured.plan003_ratio_min = Some(10);
+        let report = explain(&configured, &PlanOptions::default());
         assert!(report.findings.iter().any(|f| f.rule == "PLAN.003"));
     }
 

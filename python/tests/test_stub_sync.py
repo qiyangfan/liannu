@@ -7,6 +7,7 @@
 """
 
 import inspect
+from pathlib import Path
 
 import liannu._liannu as _core
 
@@ -29,6 +30,12 @@ def test_every_module_export_appears_in_stub() -> None:
         if name not in text:
             missing.append(name)
     assert not missing, f"pyi 桩缺公开导出：{missing}（改 _liannu.pyi，勿绕过类型面）"
+
+
+def test_top_level_limit_constants_appear_in_public_stub() -> None:
+    text = Path(liannu.__file__).with_name("__init__.pyi").read_text()
+    for name in ("DEFAULT_MAX_DEPTH", "DEFAULT_MAX_SQL_LENGTH"):
+        assert name in text, f"公开门面常量 {name} 不在 __init__.pyi 类型桩里"
 
 
 def test_model_function_signatures_match_stub() -> None:

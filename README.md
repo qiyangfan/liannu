@@ -163,8 +163,8 @@ else:
 ## 支持承诺与已知边界
 
 - **14 种方言全部默认可用，无开关门槛**：认证档/实验档两档制已被证据等级取代，
-  002 起报告里的 `dialect_tier` 一律 `certified`（ADR-0010；字段按弃用政策保留，
-  见 [docs/versioning.md](docs/versioning.md)）。承诺强度按证据分级：
+  报告用 `dialect_evidence` 标明支持证据；已弃用的 `dialect_tier` 随报告契约 3.0.0 移除
+  （见 [docs/versioning.md](docs/versioning.md)）。承诺强度按证据分级：
   A 级九种（PostgreSQL、MySQL、SQLite、DuckDB、ClickHouse、SQL Server、Hive、Spark、
   BigQuery）有官方裁判做差分；B 级五种（Oracle、Snowflake、Redshift、Databricks、
   Teradata）靠对照解析器与官方文档。

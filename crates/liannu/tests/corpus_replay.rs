@@ -123,8 +123,7 @@ fn real_query_parse_success_rate() {
     );
 }
 
-/// 方言无关语料（tasks.md 3.8）：标准写法在 postgres 与 mysql 上除 dialect 与
-/// dialect_tier 外逐字节相同。
+/// 方言无关语料（tasks.md 3.8）：标准写法在 postgres 与 mysql 上除 dialect 外逐字节相同。
 #[test]
 fn dialect_agnostic_byte_identical() {
     let cases = common::load_cases();
@@ -145,7 +144,7 @@ fn dialect_agnostic_byte_identical() {
                 .unwrap_or_else(|| panic!("dialect field missing in {json}"));
             json.replace_range(idx..idx + needle.len(), "\"dialect\":\"X\"");
         }
-        // tier 相同，无需剥除；比对剩余字段逐字节一致
+        // 比对方言字段之外的剩余内容
         assert_eq!(a, b, "方言无关用例 {i} 在 postgres 与 mysql 上不一致");
     }
     let _ = &cases;

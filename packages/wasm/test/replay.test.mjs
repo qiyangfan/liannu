@@ -114,9 +114,7 @@ test('perf advisory corpus replay（审核段逐字节一致）', async () => {
 
 
 // ── 计划分析语料回放（018 任务 3.5）：corpus/plans/ 的样例经 wasm 绑定与
-// Rust 内核输出逐字节一致（跨入口一致性契约）。带 plan003_ratio_min 的样例
-// 依赖内核 PlanOptions（绑定面不暴露阈值配置），跨入口回放跳过。
-
+// Rust 内核输出逐字节一致（跨入口一致性契约；阈值随 PlanInput 信封传入）。
 const PLAN_CASES = readFileSync(path.join(wasmPkgRoot, 'corpus', 'plans', 'cases.jsonl'), 'utf8')
   .split('\n')
   .filter((l) => l.trim())
@@ -131,12 +129,11 @@ const PLAN_EXPECTED = (() => {
   }
   return map;
 })();
-const PLAN_CROSS_ENTRY_CASES = PLAN_CASES.filter((c) => !c.plan003_ratio_min);
 
-test(`plan corpus replay: ${PLAN_CROSS_ENTRY_CASES.length} cases byte-identical through wasm explain`, () => {
+test(`plan corpus replay: ${PLAN_CASES.length} cases byte-identical through wasm explain`, () => {
   const engine = new Engine('postgres', null, null); // 方言在信封里，引擎只承载构造
   const failures = [];
-  for (const c of PLAN_CROSS_ENTRY_CASES) {
+  for (const c of PLAN_CASES) {
     const engineForCase = new Engine(c.dialect, null, null);
     const planInput = {
       dialect: c.dialect,
@@ -147,9 +144,13 @@ test(`plan corpus replay: ${PLAN_CROSS_ENTRY_CASES.length} cases byte-identical 
     if (c.product_version !== undefined && c.product_version !== null) {
       planInput.product_version = c.product_version;
     }
+    if (c.plan003_ratio_min !== undefined) {
+      planInput.plan003_ratio_min = c.plan003_ratio_min;
+    }
     const actual = engineForCase.explain_text(planInput);
-    if (actual !== PLAN_EXPECTED[c.id]) {
-      failures.push({ id: c.id, actual: actual.slice(0, 160), expected: PLAN_EXPECTED[c.id].slice(0, 160) });
+    const want = PLAN_EXPECTED[c.id];
+    if (actual !== want) {
+      failures.push({ id: c.id, actual: actual.slice(0, 160), expected: want ? want.slice(0, 160) : '<missing>' });
     }
   }
   if (failures.length > 0) {

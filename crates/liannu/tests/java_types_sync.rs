@@ -30,4 +30,6 @@ fn java_types_preserve_nullable_values_enums_and_json_payloads() {
     assert!(generated.contains("Object payload"));
     assert!(generated.contains("public enum EvidenceCategory"));
     assert!(generated.contains("public enum PlanSourceKind"));
+    assert!(generated.contains("import java.math.BigInteger;"));
+    assert!(generated.contains("BigInteger coefficient"));
 }

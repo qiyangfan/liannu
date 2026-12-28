@@ -1,6 +1,7 @@
 package io.github.qiyangfan.liannu;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -8,6 +9,8 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -15,6 +18,48 @@ import org.junit.jupiter.api.Test;
  * 每个输入的结果与单线程逐字节一致。虚拟线程执行器自 JDK 21 正式，无预览特性。
  */
 class ConcurrencyTest {
+
+    @Test
+    void closeWaitsForActiveNativeHandleUse() throws Exception {
+        try (Engine engine = new Engine("postgres");
+                Policy policy = new Policy("postgres", "{}");
+                Catalog catalog = new Catalog("postgres",
+                        "{\"version\":1,\"default_schema\":\"public\",\"schemas\":[{\"name\":\"public\",\"tables\":[]}]}")) {
+            engine.lockHandle();
+            policy.lockHandle();
+            catalog.lockHandle();
+            CountDownLatch started = new CountDownLatch(3);
+            Thread[] closers = {
+                    Thread.ofVirtual().start(() -> {
+                        started.countDown();
+                        engine.close();
+                    }),
+                    Thread.ofVirtual().start(() -> {
+                        started.countDown();
+                        policy.close();
+                    }),
+                    Thread.ofVirtual().start(() -> {
+                        started.countDown();
+                        catalog.close();
+                    })
+            };
+            try {
+                assertTrue(started.await(1, TimeUnit.SECONDS));
+                for (Thread closer : closers) {
+                    closer.join(20);
+                    assertTrue(closer.isAlive(), "close returned while a native handle was in use");
+                }
+            } finally {
+                catalog.unlockHandle();
+                policy.unlockHandle();
+                engine.unlockHandle();
+            }
+            for (Thread closer : closers) {
+                closer.join(1_000);
+                assertFalse(closer.isAlive(), "close did not finish after the native call released its handle");
+            }
+        }
+    }
 
     @Test
     void virtualThreadsProduceByteIdenticalResults() throws Exception {

@@ -130,16 +130,19 @@ pub struct FormatConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keyword_case: Option<crate::format::doc::KeywordCase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 8))]
     pub indent: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub indent_style: Option<crate::format::doc::IndentStyle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 20, max = 1000))]
     pub line_width: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comma_position: Option<crate::format::doc::CommaPosition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::format::doc::Layout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(max = 5))]
     pub lines_between_statements: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub newline: Option<crate::format::doc::Newline>,
@@ -193,7 +196,15 @@ impl WorkspaceConfig {
                 .map_err(|e| format!("invalid JSON: {e}"))?
                 .0
         };
-        serde_json::from_value(value).map_err(|e| format!("invalid config: {e}"))
+        let config: Self =
+            serde_json::from_value(value).map_err(|e| format!("invalid config: {e}"))?;
+        if let Some(format_config) = &config.format {
+            format_config
+                .resolve()
+                .validate()
+                .map_err(|error| format!("invalid config: format.{error}"))?;
+        }
+        Ok(config)
     }
 
     /// 级联合并（009 合并规则）：`self` 是近处配置、`parent` 是远处配置。
@@ -414,5 +425,21 @@ mod tests {
         assert_eq!(options.line_width, 100);
         // 未声明段整体回落 005 默认值。
         assert_eq!(FormatConfig::default().resolve(), FormatOptions::default());
+    }
+
+    #[test]
+    fn config_parse_rejects_out_of_range_format_options() {
+        for (field, value) in [
+            ("indent", 0),
+            ("indent", 9),
+            ("line_width", 19),
+            ("line_width", 1001),
+            ("lines_between_statements", 6),
+        ] {
+            let text = format!(r#"{{"format":{{"{field}":{value}}}}}"#);
+            let error = WorkspaceConfig::parse(&text, ".liannu.json")
+                .expect_err("out-of-range option must be rejected");
+            assert!(error.contains(field), "{error}");
+        }
     }
 }

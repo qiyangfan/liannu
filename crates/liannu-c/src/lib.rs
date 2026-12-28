@@ -336,6 +336,9 @@ pub unsafe extern "C" fn liannu_workload(
     out_report: *mut *mut c_char,
 ) -> i32 {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if out_report.is_null() {
+            return LiannuErrorCode::InvalidArgument as i32;
+        }
         let Some(text) = (unsafe { read_cstr(input_json) }) else {
             write_out(out_report, "invalid argument: input_json pointer is null");
             return LiannuErrorCode::InvalidArgument as i32;
@@ -1167,6 +1170,13 @@ mod tests {
         let code = unsafe { liannu_workload(bad.as_ptr(), &mut out) };
         assert_eq!(code, LiannuErrorCode::InvalidArgument as i32);
         unsafe { liannu_string_free(out) };
+    }
+
+    #[test]
+    fn workload_rejects_null_output_pointer() {
+        let input = CString::new(r#"{"dialect":"postgres","observations":[]}"#).expect("input");
+        let code = unsafe { liannu_workload(input.as_ptr(), std::ptr::null_mut()) };
+        assert_eq!(code, LiannuErrorCode::InvalidArgument as i32);
     }
 
     #[test]

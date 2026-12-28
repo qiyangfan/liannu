@@ -81,13 +81,33 @@ test('browser corpus replay: corpus byte-identical in Chromium', { timeout: 300_
         const actual = engine.check_text(c.sql, policy);
         if (actual !== expected[c.id]) failures.push({ id: c.id });
       }
-      return { failures, count: cases.length, ms: performance.now() - started };
+      const coefficient = '9007199254740993';
+      const input = `{"dialect":"postgres","observations":[{"kind":"execution_sample","identity":{"namespace":"x","scope":{"db":"x"},"native_id":"x"},"sql":"SELECT 1","metrics":[{"metric_id":"duration.execution","value":{"coefficient":${coefficient},"scale":0},"unit":"ms","statistic":"sample","temporality":"single","source_field":"elapsed"}]}]}`;
+      const workload = new Engine('postgres', null, null);
+      const preciseText = workload.workload_text(input);
+      let precisionError;
+      try {
+        workload.workload(input);
+      } catch (error) {
+        precisionError = { code: error.code, message: error.message };
+      }
+      return {
+        failures,
+        count: cases.length,
+        ms: performance.now() - started,
+        preciseText,
+        precisionError,
+      };
     }, { cases, expected });
 
     if (result.failures.length > 0) {
       console.error('first 3 mismatches:', JSON.stringify(result.failures.slice(0, 3)));
     }
     assert.deepEqual(result.failures, []);
+    assert.match(result.preciseText, /"coefficient":9007199254740993/);
+    assert.equal(result.precisionError?.code, 'input');
+    assert.match(result.precisionError?.message ?? '', /JavaScript safe integer range/);
+    assert.match(result.precisionError?.message ?? '', /workload_text/);
     assert.equal(result.count, cases.length, '语料数量与 corpus/cases 一致');
     console.log(`browser corpus replay: ${result.count} cases in ${result.ms.toFixed(0)} ms`);
   } finally {

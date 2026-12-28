@@ -29,6 +29,17 @@ fn reject(context: &str, detail: &str) -> ! {
     panic!("schema 子集外的构造，拒绝生成：{context}: {detail}")
 }
 
+fn contains_format(node: &Value, format: &str) -> bool {
+    match node {
+        Value::Object(object) => {
+            object.get("format").and_then(Value::as_str) == Some(format)
+                || object.values().any(|value| contains_format(value, format))
+        }
+        Value::Array(items) => items.iter().any(|value| contains_format(value, format)),
+        _ => false,
+    }
+}
+
 struct Registry {
     defs: BTreeMap<String, Value>,
 }
@@ -144,7 +155,9 @@ fn render(registry: &Registry, node: &Value, ctx: &str, nullable: bool) -> Strin
             "String".into()
         }
         Some("integer") | Some("number") => {
-            if nullable {
+            if obj.get("format").and_then(Value::as_str) == Some("int128") {
+                "BigInteger".into()
+            } else if nullable {
                 "Long".into()
             } else {
                 "long".into()
@@ -357,6 +370,13 @@ pub fn generate_java() -> String {
         ordered_roots.push((title.unwrap_or_else(|| stem.clone()), value.clone()));
     }
     let mut out = String::new();
+    let has_int128 = registry
+        .defs
+        .values()
+        .any(|definition| contains_format(definition, "int128"))
+        || ordered_roots
+            .iter()
+            .any(|(_, definition)| contains_format(definition, "int128"));
     out.push_str("// 生成物：gen_java_types 由 contracts/*.schema.json 派生（Rust 类型即契约，ADR-0044）。\n");
     out.push_str("// 手改无效：java_types_sync 测试会重新生成并逐字节比对。\n");
     out.push_str(
@@ -364,6 +384,9 @@ pub fn generate_java() -> String {
     );
     out.push_str("package io.github.qiyangfan.liannu.gen;\n\n");
     out.push_str("import com.fasterxml.jackson.annotation.JsonProperty;\n");
+    if has_int128 {
+        out.push_str("import java.math.BigInteger;\n");
+    }
     out.push_str("import java.util.List;\n");
     out.push_str("import java.util.Map;\n\n");
     out.push_str("/** 连弩契约类型（自动生成；见文件头）。 */\n");

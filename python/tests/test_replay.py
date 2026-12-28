@@ -207,8 +207,7 @@ def test_perf_advisory_corpus_replay(case):
 
 
 # ── 计划分析语料回放（018 任务 4.1 / 3.5）：corpus/plans/ 的样例经 Python 入口
-# 与 Rust 内核输出逐字节一致。带 plan003_ratio_min 的样例依赖内核 PlanOptions
-#（绑定面不暴露阈值配置），跨入口回放只覆盖不带阈值的样例。
+# 与 Rust 内核输出逐字节一致（阈值随 PlanInput 信封传入）。
 
 PLAN_CASES = [
     json.loads(line)
@@ -220,11 +219,10 @@ PLAN_EXPECTED = {
     for line in (ROOT / "corpus/plans/expected.jsonl").read_text().splitlines()
     if line.strip()
 }
-PLAN_CROSS_ENTRY_CASES = [c for c in PLAN_CASES if not c.get("plan003_ratio_min")]
 
 
 @pytest.mark.parametrize(
-    "case", PLAN_CROSS_ENTRY_CASES, ids=[c["id"] for c in PLAN_CROSS_ENTRY_CASES]
+    "case", PLAN_CASES, ids=[c["id"] for c in PLAN_CASES]
 )
 def test_plan_corpus_replay(case):
     engine = liannu.Engine(case["dialect"])
@@ -236,8 +234,11 @@ def test_plan_corpus_replay(case):
     }
     if case.get("product_version") is not None:
         plan_input["product_version"] = case["product_version"]
+    if case.get("plan003_ratio_min") is not None:
+        plan_input["plan003_ratio_min"] = case["plan003_ratio_min"]
     actual = engine.explain(plan_input)
-    assert canonical(actual) == PLAN_EXPECTED[case["id"]]
+    want = PLAN_EXPECTED[case["id"]]
+    assert canonical(actual) == want
 
 
 def test_interpret_returns_interpretation_contract():

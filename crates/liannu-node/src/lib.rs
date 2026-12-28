@@ -76,6 +76,25 @@ fn canonical_to_value(text: &str) -> Result<serde_json::Value, ErrorCode> {
     serde_json::from_str(text).map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 }
 
+fn has_unsafe_decimal_coefficient(value: &serde_json::Value) -> bool {
+    const MAX_SAFE_INTEGER: i128 = 9_007_199_254_740_991;
+
+    match value {
+        serde_json::Value::Object(fields) => fields.iter().any(|(key, child)| {
+            let coefficient_is_unsafe = key == "coefficient"
+                && child
+                    .as_number()
+                    .and_then(serde_json::Number::as_i128)
+                    .is_some_and(|coefficient| {
+                        !(-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&coefficient)
+                    });
+            coefficient_is_unsafe || has_unsafe_decimal_coefficient(child)
+        }),
+        serde_json::Value::Array(items) => items.iter().any(has_unsafe_decimal_coefficient),
+        _ => false,
+    }
+}
+
 /// 引擎：构造后不可变。异步任务在 libuv 线程池里重建引擎（Engine 不可 Clone，
 /// 但构造廉价；方言与档位是 Copy，原样带进任务）。
 ///
@@ -448,10 +467,17 @@ impl Engine {
         Ok(report.to_canonical_json())
     }
 
-    /// 工作负载分析：JS 对象。
+    /// 工作负载分析：JS 对象。JS 不安全整数系数改用 workload_text 获取精确文本。
     #[napi]
     pub fn workload(&self, input: serde_json::Value) -> Result<serde_json::Value, ErrorCode> {
-        canonical_to_value(&self.workload_text(input)?)
+        let report = canonical_to_value(&self.workload_text(input)?)?;
+        if has_unsafe_decimal_coefficient(&report) {
+            return Err(liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                "workload result contains a decimal coefficient outside the JavaScript safe integer range; use workload_text() to preserve exact values",
+            ));
+        }
+        Ok(report)
     }
 
     /// 查询计划分析（018）：计划输入信封（JSON 文本或 JS 对象）→

@@ -46,7 +46,7 @@
 
 ### Requirement: 允许清单的比对按方言从严
 
-与允许清单比对时，`postgres` 方言下未加引号的 schema SHALL 折叠为小写后比对、加引号的 SHALL 按原文比对；`mysql` 与实验档方言下 SHALL 一律按原文比对，不论是否加引号。策略清单本身 SHALL NOT 被折叠。
+与允许清单比对时，`postgres` 方言下未加引号的 schema SHALL 折叠为小写后比对、加引号的 SHALL 按原文比对；其他已登记方言 SHALL 一律按原文比对，不论是否加引号。策略清单本身 SHALL NOT 被折叠。
 
 #### Scenario: postgres 未加引号的大写名按折叠匹配
 

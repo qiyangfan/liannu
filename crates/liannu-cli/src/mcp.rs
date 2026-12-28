@@ -242,6 +242,10 @@ pub struct ExplainPlanParams {
     /// Inline plan payload (raw JSON/XML/rows/plan text). The server never
     /// reads files, executes SQL, or generates plans.
     pub payload: String,
+    /// PLAN.003 minimum estimated/actual rows deviation ratio (optional; the
+    /// rule is skipped when omitted).
+    #[serde(default)]
+    pub plan003_ratio_min: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -494,6 +498,7 @@ impl McpServer {
             source_kind,
             payload: p.payload,
             sql: None,
+            plan003_ratio_min: p.plan003_ratio_min,
         };
         // BLOCKED/ERROR 状态报告是正常工具结果（isError 假）：状态在报告里，
         // 不伪装成无发现的 PASS（mcp-server 规格）。

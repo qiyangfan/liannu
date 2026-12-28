@@ -182,6 +182,7 @@ mod plan_teradata_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
         explain(&input, &PlanOptions::default())
     }
@@ -218,6 +219,7 @@ mod plan_teradata_tests {
             source_kind: PlanSourceKind::Dynamic,
             payload: "   1) First, we do an all-AMPs RETRIEVE step.".to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
         let report = explain(&input, &PlanOptions::default());
         assert_eq!(

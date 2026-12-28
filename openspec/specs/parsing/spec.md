@@ -212,6 +212,6 @@ SQL 解析门：把不可信的 SQL 文本变成可判定的结构，对看不�
 
 #### Scenario: 字面量里的相同字符不受影响
 
-- **GIVEN** 任意认证档方言，输入 `SELECT 'a %s b'`
+- **GIVEN** 任意已登记方言，输入 `SELECT 'a %s b'`
 - **WHEN** 判定
 - **THEN** verdict=PASS

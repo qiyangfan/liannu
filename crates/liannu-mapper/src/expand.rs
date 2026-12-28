@@ -159,6 +159,52 @@ pub fn expand_children(
     path: &mut Vec<(String, String)>,
     findings: &mut Vec<MapperFinding>,
 ) -> Vec<MNode> {
+    expand_children_inner(
+        children,
+        container_ns,
+        container_dbid,
+        vars,
+        cx,
+        path,
+        findings,
+        &mut true,
+    )
+}
+
+pub(crate) fn expand_children_checked(
+    children: &[MNode],
+    container_ns: &str,
+    container_dbid: Option<&str>,
+    vars: &Vars,
+    cx: &ExpandCx<'_>,
+    path: &mut Vec<(String, String)>,
+    findings: &mut Vec<MapperFinding>,
+) -> (Vec<MNode>, bool) {
+    let mut complete = true;
+    let nodes = expand_children_inner(
+        children,
+        container_ns,
+        container_dbid,
+        vars,
+        cx,
+        path,
+        findings,
+        &mut complete,
+    );
+    (nodes, complete)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn expand_children_inner(
+    children: &[MNode],
+    container_ns: &str,
+    container_dbid: Option<&str>,
+    vars: &Vars,
+    cx: &ExpandCx<'_>,
+    path: &mut Vec<(String, String)>,
+    findings: &mut Vec<MapperFinding>,
+    complete: &mut bool,
+) -> Vec<MNode> {
     let mut out = Vec::new();
     for node in children {
         match node {
@@ -173,6 +219,7 @@ pub fn expand_children(
                         cx,
                         path,
                         findings,
+                        complete,
                         &mut out,
                     );
                 } else {
@@ -182,7 +229,7 @@ pub fn expand_children(
                     for buf in &mut ne.attrs {
                         buf.1 = substitute(&buf.1, vars);
                     }
-                    ne.children = expand_children(
+                    ne.children = expand_children_inner(
                         &e.children,
                         container_ns,
                         container_dbid,
@@ -190,6 +237,7 @@ pub fn expand_children(
                         cx,
                         path,
                         findings,
+                        complete,
                     );
                     out.push(MNode::Elem(ne));
                 }
@@ -210,6 +258,7 @@ fn expand_include(
     cx: &ExpandCx<'_>,
     path: &mut Vec<(String, String)>,
     findings: &mut Vec<MapperFinding>,
+    complete: &mut bool,
     out: &mut Vec<MNode>,
 ) {
     // 1. property 声明：值先对继承上下文解析，再合并（同名声明两次 = 装载期错误）。
@@ -280,6 +329,7 @@ fn expand_include(
     // 3. 环检测 + 解析 + 展开。
     let key = (ns.clone(), id.clone());
     if path.contains(&key) {
+        *complete = false;
         findings.push(finding_at(
             MapperCode::IncludeCycle,
             inc.file,
@@ -291,6 +341,7 @@ fn expand_include(
         return;
     }
     let Some(frag) = cx.frags.resolve(&key.0, &key.1, container_dbid) else {
+        *complete = false;
         findings.push(finding_at(
             MapperCode::IncludeUnresolved,
             inc.file,
@@ -302,7 +353,7 @@ fn expand_include(
         return;
     };
     path.push(key.clone());
-    let expanded = expand_children(
+    let expanded = expand_children_inner(
         &frag.children,
         &key.0,
         container_dbid,
@@ -310,6 +361,7 @@ fn expand_include(
         cx,
         path,
         findings,
+        complete,
     );
     path.pop();
     out.extend(expanded);

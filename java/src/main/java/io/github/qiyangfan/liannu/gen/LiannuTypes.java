@@ -5,6 +5,7 @@
 package io.github.qiyangfan.liannu.gen;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 
@@ -142,6 +143,7 @@ public final class LiannuTypes {
         String dialect,
         String format_id,
         String payload,
+        Long plan003_ratio_min,
         String product_version,
         PlanSourceKind source_kind,
         String sql
@@ -284,7 +286,7 @@ public final class LiannuTypes {
     }
 
     public record Decimal(
-        long coefficient,
+        BigInteger coefficient,
         long scale
     ) {}
 
@@ -790,6 +792,7 @@ public final class LiannuTypes {
     public enum ScopeOrigin {
         cte,
         derived,
+        subquery,
     }
 
     public record ScopeSummary(

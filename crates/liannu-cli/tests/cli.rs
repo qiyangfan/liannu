@@ -103,7 +103,7 @@ fn lint_reads_stdin_and_first_line_dialect_declaration() {
     assert_eq!(code, 0);
     assert!(serde_json::from_str::<serde_json::Value>(out.trim()).is_ok());
 
-    let (code, _, err) = run_cmd(
+    let (code, out, _) = run_cmd(
         lint_command(
             vec![],
             Some(DialectArg::Postgres),
@@ -111,10 +111,28 @@ fn lint_reads_stdin_and_first_line_dialect_declaration() {
             false,
             true,
         ),
-        "-- liannu:dialect=mysql\nSELECT 1",
+        "-- liannu:dialect=mysql\nSELECT `id` FROM `t`",
     );
-    assert_eq!(code, 2);
-    assert!(err.contains("dialect"));
+    let report: serde_json::Value = serde_json::from_str(out.trim()).expect("lint JSON");
+    assert_eq!(report["report"]["dialect"], "postgres", "code={code} {out}");
+    assert_eq!(code, 1, "MySQL quoting must be parsed as PostgreSQL: {out}");
+
+    let (code, out, err) = run_cmd(
+        lint_command(
+            vec![],
+            Some(DialectArg::Postgres),
+            liannu_cli::LintFailLevel::Warning,
+            false,
+            true,
+        ),
+        "-- liannu:dialect=unknown\nSELECT 1",
+    );
+    let report: serde_json::Value = serde_json::from_str(out.trim()).expect("lint JSON");
+    assert_eq!(report["report"]["dialect"], "postgres", "code={code} {err}");
+    assert_eq!(
+        code, 0,
+        "explicit dialect must bypass the lower priority declaration: {err}"
+    );
 }
 
 #[test]

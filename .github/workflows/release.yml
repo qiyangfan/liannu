@@ -49,6 +49,12 @@ jobs:
   gates:
     uses: ./.github/workflows/gates.yml
 
+  js-bindings:
+    uses: ./.github/workflows/js-bindings.yml
+
+  jvm-go-bindings:
+    uses: ./.github/workflows/jvm-go-bindings.yml
+
   sdist:
     runs-on: ubuntu-latest
     steps:
@@ -147,7 +153,7 @@ jobs:
   # 需要人工批准」）；非 tag 触发（如每晚调度、手动演练）一律不上传。
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [preflight, gates, sdist, wheel]
+    needs: [preflight, gates, js-bindings, jvm-go-bindings, sdist, wheel]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

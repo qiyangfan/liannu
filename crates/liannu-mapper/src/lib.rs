@@ -24,7 +24,7 @@ use liannu::{Engine, EngineOptions};
 use liannu::{ParamValue, Params, Span};
 
 use crate::expand::{
-    collect_fragments, expand_children, finding_at, param1, ExpandCx, Fragments, Vars,
+    collect_fragments, expand_children_checked, finding_at, param1, ExpandCx, Fragments, Vars,
 };
 use crate::position::LineIndex;
 use crate::skeleton::{choose_branches, materialize, selection_for, SrcChar};
@@ -202,7 +202,7 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
             let ns = file_states[fi].namespace.as_deref().expect("checked above");
             let empty_vars = Vars::default();
             let mut path = Vec::new();
-            let content = expand_children(
+            let (content, expansion_complete) = expand_children_checked(
                 &s.content,
                 ns,
                 s.dbid.as_deref(),
@@ -211,6 +211,9 @@ pub fn analyze(dialect: Dialect, policy: &Policy, files: &[&str]) -> MapperRepor
                 &mut path,
                 &mut findings,
             );
+            if !expansion_complete {
+                analyzed = false;
+            }
             let mut branches = Vec::new();
             choose_branches(&content, &mut branches);
             let variant_count = 1 + branches

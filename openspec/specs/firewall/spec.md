@@ -30,7 +30,7 @@
 
 #### Scenario: 各方言的写语句根均被拦
 
-- **GIVEN** 方言分别为 `mysql`、`oracle`（已开启实验档）与 `duckdb`（已开启实验档），输入分别为 `REPLACE INTO t VALUES (1)`、`TRUNCATE TABLE t`、`COPY t TO 'x.csv'`
+- **GIVEN** 方言分别为 `mysql`、`oracle` 与 `duckdb`，输入分别为 `REPLACE INTO t VALUES (1)`、`TRUNCATE TABLE t`、`COPY t TO 'x.csv'`
 - **WHEN** 判定
 - **THEN** 三者均 verdict=BLOCKED，code=BLOCKED_ROOT
 
@@ -224,7 +224,7 @@
 
 #### Scenario: 带点号的清单成员按限定名命中
 
-- **GIVEN** 方言为 `oracle`（已开启实验档），方言默认清单含 `utl_http.request`，输入 `SELECT UTL_HTTP.REQUEST('http://x') FROM dual`
+- **GIVEN** 方言为 `oracle`，方言默认清单含 `utl_http.request`，输入 `SELECT UTL_HTTP.REQUEST('http://x') FROM dual`
 - **WHEN** 判定
 - **THEN** verdict=BLOCKED，code=FORBIDDEN_FUNC
 

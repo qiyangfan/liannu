@@ -25,10 +25,132 @@ fn committed(name: &str, generated: &schemars::Schema) {
     );
 }
 
+/// 生成器写出的全部契约文件（`crates/liannu/examples/gen_contracts.rs`）。
+const GENERATED_SCHEMAS: &[&str] = &[
+    "report",
+    "workload",
+    "model-envelope",
+    "policy",
+    "analysis",
+    "advisory",
+    "lineage",
+    "interpretation",
+    "query-plan-analysis",
+    "plan-input",
+    "catalog",
+    "format",
+    "format-options",
+    "config",
+    "default-policy-doc",
+    "mapper",
+    "mongodb-input",
+    "mongodb-analysis",
+    "elasticsearch-input",
+    "elasticsearch-analysis",
+    "redis-input",
+    "redis-analysis",
+    "milvus-input",
+    "milvus-analysis",
+    "memcached-input",
+    "memcached-analysis",
+    "guard",
+];
+
+#[test]
+fn contracts_directory_matches_generator_manifest() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts");
+    let mut actual: Vec<String> = std::fs::read_dir(&dir)
+        .expect("contracts dir")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter_map(|name| {
+            name.strip_suffix(".schema.json")
+                .map(|stem| stem.to_owned())
+        })
+        .collect();
+    actual.sort();
+    let mut expected: Vec<String> = GENERATED_SCHEMAS.iter().map(|s| (*s).to_owned()).collect();
+    expected.sort();
+    assert_eq!(
+        actual, expected,
+        "contracts/ 的 schema 集合与生成器清单不一致（运行 gen_contracts 或更新清单）"
+    );
+}
+
 #[test]
 fn report_schema_matches_types() {
     let schema = SchemaGenerator::default().into_root_schema_for::<liannu::Report>();
     committed("report", &schema);
+}
+
+#[test]
+fn workload_schema_matches_types() {
+    let schema =
+        SchemaGenerator::default().into_root_schema_for::<liannu::workload::WorkloadReport>();
+    committed("workload", &schema);
+}
+
+#[test]
+fn analysis_schema_matches_types() {
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::Analysis>();
+    committed("analysis", &schema);
+}
+
+#[test]
+fn advisory_schema_matches_types() {
+    let schema =
+        SchemaGenerator::default().into_root_schema_for::<liannu::advisory::AdvisoryReport>();
+    committed("advisory", &schema);
+}
+
+#[test]
+fn lineage_schema_matches_types() {
+    let schema =
+        SchemaGenerator::default().into_root_schema_for::<liannu::lineage::LineageOutput>();
+    committed("lineage", &schema);
+}
+
+#[test]
+fn catalog_schema_matches_types() {
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::catalog::Catalog>();
+    committed("catalog", &schema);
+}
+
+#[test]
+fn format_schema_matches_types() {
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::FormatReport>();
+    committed("format", &schema);
+}
+
+#[test]
+fn format_options_schema_matches_types() {
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::FormatOptions>();
+    committed("format-options", &schema);
+}
+
+#[test]
+fn default_policy_doc_schema_matches_types() {
+    let schema = SchemaGenerator::default().into_root_schema_for::<liannu::DefaultPolicyDoc<'_>>();
+    committed("default-policy-doc", &schema);
+}
+
+#[test]
+fn guard_schema_matches_types() {
+    let execute = SchemaGenerator::default().into_root_schema_for::<liannu::ExecutePlan>();
+    let blocked = SchemaGenerator::default().into_root_schema_for::<liannu::Report>();
+    let guard: schemars::Schema = serde_json::from_value(serde_json::json!({
+        "oneOf": [
+            serde_json::to_value(&execute).expect("execute schema"),
+            serde_json::to_value(&blocked).expect("blocked schema"),
+        ]
+    }))
+    .expect("guard schema composes");
+    committed("guard", &guard);
 }
 
 #[test]

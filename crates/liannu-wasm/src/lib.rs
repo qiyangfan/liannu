@@ -63,6 +63,41 @@ fn canonical_to_js(text: &str) -> Result<JsValue, js_sys::Error> {
     })
 }
 
+fn canonical_workload_to_js(text: &str) -> Result<JsValue, js_sys::Error> {
+    const MAX_SAFE_INTEGER: i128 = 9_007_199_254_740_991;
+
+    fn has_unsafe_decimal_coefficient(value: &serde_json::Value) -> bool {
+        match value {
+            serde_json::Value::Object(fields) => fields.iter().any(|(key, child)| {
+                let coefficient_is_unsafe = key == "coefficient"
+                    && child
+                        .as_number()
+                        .and_then(serde_json::Number::as_i128)
+                        .is_some_and(|coefficient| {
+                            !(-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&coefficient)
+                        });
+                coefficient_is_unsafe || has_unsafe_decimal_coefficient(child)
+            }),
+            serde_json::Value::Array(items) => items.iter().any(has_unsafe_decimal_coefficient),
+            _ => false,
+        }
+    }
+
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|e| {
+        liannu_error(
+            liannu::ERROR_CODE_INTERNAL,
+            &format!("canonical workload json parse failed: {e}"),
+        )
+    })?;
+    if has_unsafe_decimal_coefficient(&value) {
+        return Err(liannu_error(
+            liannu::ERROR_CODE_INPUT,
+            "workload result contains a decimal coefficient outside the JavaScript safe integer range; use workload_text() to preserve exact values",
+        ));
+    }
+    canonical_to_js(text)
+}
+
 /// 目录参数：JSON 文本、JS 对象或 null（无目录）。
 fn catalog_from_js(catalog: &JsValue) -> Result<Option<Catalog>, js_sys::Error> {
     if catalog.is_undefined() || catalog.is_null() {
@@ -249,8 +284,9 @@ impl LiannuEngine {
         Ok(report.to_canonical_json())
     }
 
+    /// JS 对象报告中的大整数系数无法精确保留；workload_text 可返回精确文本。
     pub fn workload(&self, input: &JsValue) -> Result<JsValue, js_sys::Error> {
-        canonical_to_js(&self.workload_text(input)?)
+        canonical_workload_to_js(&self.workload_text(input)?)
     }
 
     /// 查询计划分析（018）：计划输入信封（JSON 文本或 JS 对象）→

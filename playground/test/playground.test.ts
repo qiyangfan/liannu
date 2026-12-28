@@ -77,6 +77,24 @@ test('篡改的 fragment 还原为 null（不崩溃）', async () => {
   assert.equal(await decodeState(bad.slice(0, 8) + 'zz' + bad.slice(8)), null);
 });
 
+test('超大分享内容在编码和解压时都会被拒绝', async () => {
+  const oversized = 'x'.repeat(2 * 1024 * 1024 + 1);
+  await assert.rejects(
+    encodeState({ sql: oversized, dialect: 'postgres', policy: '' }),
+    /share state exceeds size limit/,
+  );
+
+  const state = JSON.stringify({ sql: oversized, dialect: 'postgres', policy: '' });
+  const compressed = new Uint8Array(await new Response(
+    new Blob([new TextEncoder().encode(state)]).stream().pipeThrough(new CompressionStream('deflate-raw')),
+  ).arrayBuffer());
+  let binary = '';
+  for (const byte of compressed) binary += String.fromCharCode(byte);
+  const fragment = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  assert.equal(await decodeState(fragment), null);
+  assert.equal(await decodeState('x'.repeat(3 * 1024 * 1024)), null);
+});
+
 // 018（web-playground 规格）：计划载荷不自动写入分享链接——ShareState 只含
 // SQL/方言/策略；多出的键（比如计划数据）在解码时被丢弃，计划面板初始为空。
 test('分享链接不包含计划载荷（多出的键被丢弃）', async () => {

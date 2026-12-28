@@ -128,6 +128,7 @@ mod plan_redshift_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
         explain(&input, &PlanOptions::default())
     }
@@ -166,6 +167,7 @@ mod plan_redshift_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: "Seq Scan on t  (cost=0.0 rows=1)".into(),
             sql: None,
+            plan003_ratio_min: None,
         };
         let report = explain(&input, &PlanOptions::default());
         assert_eq!(
@@ -215,13 +217,8 @@ mod plan_redshift_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
-        explain(
-            &input,
-            &PlanOptions {
-                limits,
-                plan003_ratio_min: None,
-            },
-        )
+        explain(&input, &PlanOptions { limits })
     }
 }

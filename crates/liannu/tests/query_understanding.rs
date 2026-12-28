@@ -1591,9 +1591,8 @@ fn duplicate_qualifier_reported_ambiguous() {
 // 相关引用的向上深度：内层 o.customer_id 在派生表子作用域里本层只有 customers，
 // 上跳一层命中 orders o → depth 1。`+=`→`-=` 在首次上跳时 0−1 下溢（debug 直接
 // panic；depth 数值断言兜底 release 口径）。
-// 注意与报告草案的差异：IN 子查询本身不另开作用域（resolve 只给 CTE 体与派生表
-// 建作用域），原案 `WHERE c.id = o.id` 的所有引用都落在根作用域、depth 恒 0，
-// 触发不了上跳——本稿把内层引用放进派生表体，才真正走 `depth += 1`。
+// 作用域层级：根 0 → IN 子查询 1 → 派生表 2；派生表内的 o.customer_id 先查
+// 本层 customers，再上跳子查询层与根层，depth=2。
 #[test]
 fn correlated_reference_reports_upward_depth() {
     let e = engine(Dialect::Postgres);
@@ -1613,13 +1612,14 @@ fn correlated_reference_reports_upward_depth() {
             col.text
         );
     }
-    // 内层 o.customer_id（scope 1 = 派生表体）：本层无 o，上跳一层 → depth 1
+    // 内层 o.customer_id（scope 2 = 派生表体）：上跳子查询层与根层 → depth 2
     let inner = resolved
         .columns
         .iter()
-        .find(|c| c.text == "customer_id" && c.scope == 1)
+        .find(|c| c.text == "customer_id")
         .expect("inner o.customer_id recorded");
-    assert_eq!(inner.depth, 1, "{inner:?}");
+    assert_eq!(inner.scope, 2, "{inner:?}");
+    assert_eq!(inner.depth, 2, "{inner:?}");
     assert_eq!(inner.table.as_deref(), Some("o"), "{inner:?}");
     // 外层 o.id：本层命中，depth 0
     let outer = resolved
@@ -1628,6 +1628,57 @@ fn correlated_reference_reports_upward_depth() {
         .find(|c| c.text == "id" && c.qualifier.as_deref() == Some("o"))
         .expect("outer o.id recorded");
     assert_eq!(outer.depth, 0, "{outer:?}");
+}
+
+#[test]
+fn expression_subquery_gets_independent_scope() {
+    let e = engine(Dialect::Postgres);
+    let p = policy(Dialect::Postgres);
+    let analysis = e.analyze(
+        "SELECT id FROM orders WHERE customer_id IN (SELECT id FROM customers WHERE id = orders.customer_id)",
+        &p,
+        Some(&catalog()),
+    );
+    let resolved = analysis.report.resolved.as_ref().expect("resolved");
+    assert_eq!(resolved.scopes.len(), 2, "{:?}", resolved.scopes);
+    assert_eq!(resolved.scopes[1].parent, Some(0));
+    assert_eq!(
+        resolved.scopes[1].origin,
+        Some(liannu::resolve::ScopeOrigin::Subquery)
+    );
+    for col in &resolved.columns {
+        assert_eq!(
+            col.status,
+            liannu::resolve::ResolveStatus::Resolved,
+            "{col:?}"
+        );
+    }
+    assert_eq!(resolved.columns.len(), 5, "{:?}", resolved.columns);
+    let outer_id = resolved
+        .columns
+        .iter()
+        .find(|c| c.text == "id" && c.scope == 0)
+        .expect("outer id");
+    assert_eq!(outer_id.table.as_deref(), Some("orders"));
+    let inner_id = resolved
+        .columns
+        .iter()
+        .find(|c| c.text == "id" && c.scope == 1)
+        .expect("inner id");
+    assert_eq!(inner_id.table.as_deref(), Some("customers"));
+    let correlated = resolved
+        .columns
+        .iter()
+        .find(|c| c.text == "customer_id" && c.scope == 1)
+        .expect("correlated orders.customer_id");
+    assert_eq!(correlated.table.as_deref(), Some("orders"));
+    assert_eq!(correlated.depth, 1, "{correlated:?}");
+    let outer_lhs = resolved
+        .columns
+        .iter()
+        .find(|c| c.text == "customer_id" && c.scope == 0)
+        .expect("outer customer_id");
+    assert_eq!(outer_lhs.depth, 0, "{outer_lhs:?}");
 }
 
 // ---- 杀伤：resolve.rs:883:5 replace render_expr_brief -> String with "xyzzy".into()

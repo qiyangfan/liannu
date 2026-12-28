@@ -515,6 +515,7 @@ export interface PlanInput {
   dialect: string;
   format_id: string;
   payload: string;
+  plan003_ratio_min?: number | null;
   product_version?: string | null;
   source_kind?: PlanSourceKind;
   sql?: string | null;
@@ -762,7 +763,7 @@ export interface Schema {
   tables?: Table[];
 }
 
-export type ScopeOrigin = 'cte' | 'derived';
+export type ScopeOrigin = 'cte' | 'derived' | 'subquery';
 
 export interface ScopeSummary {
   alias?: string | null;

@@ -134,7 +134,7 @@ fn desktop_binary_and_lib_replay_agree() {
     ));
     send(&mut stdin, SCRIPT.lines().nth(15).expect("exit"));
     drop(stdin);
-    let _ = child.wait();
+    assert!(child.wait().expect("wait for clean exit").success());
     let _ = start;
 
     // lib：同一序列（消息方法名相同），收集核的输出。initialize 响应与
@@ -154,6 +154,45 @@ fn desktop_binary_and_lib_replay_agree() {
     for (b, l) in binary_out.iter().zip(lib_out.iter()) {
         assert_eq!(b, l, "桌面二进制与 lib 输出不一致");
     }
+}
+
+#[test]
+fn exit_without_shutdown_returns_failure_status() {
+    let bin = env!("CARGO_BIN_EXE_liannu-lsp");
+    let mut child = Command::new(bin)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn liannu-lsp");
+    let mut stdin = child.stdin.take().expect("stdin");
+    let mut reader = BufReader::new(child.stdout.take().expect("stdout"));
+
+    stdin
+        .write_all(&frame(
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#,
+        ))
+        .expect("write initialize");
+    stdin.flush().expect("flush initialize");
+    read_message(&mut reader).expect("initialize response");
+    stdin
+        .write_all(&frame(
+            r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#,
+        ))
+        .expect("write initialized");
+    stdin.flush().expect("flush initialized");
+
+    stdin
+        .write_all(&frame(r#"{"jsonrpc":"2.0","method":"exit"}"#))
+        .expect("write exit");
+    stdin.flush().expect("flush exit");
+    drop(stdin);
+    let status = child.wait().expect("wait for server exit");
+
+    assert!(
+        !status.success(),
+        "exit without shutdown must fail (status: {status:?}, binary: {bin})"
+    );
 }
 
 /// lib 侧同一序列的预期输出（协议核直驱；与桌面二进制同参同序）。

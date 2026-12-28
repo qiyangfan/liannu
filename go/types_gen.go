@@ -3,7 +3,10 @@
 
 package liannu
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"math/big"
+)
 
 type Analysis struct {
 	Advisory AdvisoryReport `json:"advisory"`
@@ -134,6 +137,7 @@ type PlanInput struct {
 	Dialect string `json:"dialect"`
 	FormatId string `json:"format_id"`
 	Payload string `json:"payload"`
+	Plan003RatioMin *int64 `json:"plan003_ratio_min,omitempty"`
 	ProductVersion *string `json:"product_version,omitempty"`
 	SourceKind *PlanSourceKind `json:"source_kind,omitempty"`
 	Sql *string `json:"sql,omitempty"`
@@ -290,7 +294,7 @@ const (
 )
 
 type Decimal struct {
-	Coefficient int64 `json:"coefficient"`
+	Coefficient *big.Int `json:"coefficient"`
 	Scale int64 `json:"scale"`
 }
 
@@ -852,6 +856,7 @@ type ScopeOrigin string
 const (
 	ScopeOriginCTE ScopeOrigin = "cte"
 	ScopeOriginDERIVED ScopeOrigin = "derived"
+	ScopeOriginSUBQUERY ScopeOrigin = "subquery"
 )
 
 type ScopeSummary struct {

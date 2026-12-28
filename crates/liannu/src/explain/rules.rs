@@ -75,7 +75,7 @@ impl RuleCapability {
 pub(crate) struct RuleContext<'a> {
     pub nodes: &'a [PlanNode],
     /// `PLAN.003` 的最小偏差比例（调用方配置；未配置则规则停用）。
-    pub plan003_ratio_min: Option<u64>,
+    pub plan003_ratio_min: Option<u32>,
 }
 
 /// 逐节点求值 `PLAN.001`–`.005`（顺序：编号递增、节点源顺序——序列化确定）。
@@ -203,7 +203,7 @@ mod tests {
 
     // ---------- plan_rules：每个编号至少一条命中与一条放行（018 任务 1.4） ----------
 
-    fn ctx<'a>(nodes: &'a [PlanNode], threshold: Option<u64>) -> RuleContext<'a> {
+    fn ctx<'a>(nodes: &'a [PlanNode], threshold: Option<u32>) -> RuleContext<'a> {
         RuleContext {
             nodes,
             plan003_ratio_min: threshold,

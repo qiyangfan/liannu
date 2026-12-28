@@ -441,6 +441,11 @@
           "description": "派生表子查询。",
           "type": "string",
           "const": "derived"
+        },
+        {
+          "description": "表达式内的子查询（IN / EXISTS / 标量子查询等）。",
+          "type": "string",
+          "const": "subquery"
         }
       ]
     },

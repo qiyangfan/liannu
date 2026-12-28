@@ -242,6 +242,7 @@ mod plan_clickhouse_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: payload.to_string(),
             sql: None,
+            plan003_ratio_min: None,
         };
         explain(&input, &PlanOptions::default())
     }
@@ -327,12 +328,11 @@ mod plan_clickhouse_tests {
             source_kind: PlanSourceKind::Estimated,
             payload: r#"{"Plan":{"Node Type":"ReadFromMergeTree","Node Id":"Read_1","Read Rows":500,"Plans":[]}}"#.into(),
             sql: None,
+            plan003_ratio_min: None,
         };
-        let options = crate::explain::PlanOptions {
-            plan003_ratio_min: Some(10),
-            ..Default::default()
-        };
-        let report = explain(&input, &options);
+        let mut input = input;
+        input.plan003_ratio_min = Some(10);
+        let report = explain(&input, &PlanOptions::default());
         assert!(report
             .skipped_rules
             .iter()

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 # JS 生态切片的门禁（012）：契约同步、三运行时语料回放、wasm 导入表守卫、
 # 三平台原生构建、浏览器回放。动作全量钉 commit SHA（对齐 ci.yml 的基线口径）。

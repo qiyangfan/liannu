@@ -97,6 +97,7 @@ fn explain_pass_blocked_error_exit_codes() {
             source_kind: liannu::explain::PlanSourceKind::Estimated,
             payload,
             sql: None,
+            plan003_ratio_min: None,
         };
         liannu::explain::explain(&input, &liannu::explain::PlanOptions::default())
             .to_canonical_json()
@@ -150,6 +151,36 @@ fn explain_pass_blocked_error_exit_codes() {
     assert_eq!(code, 2);
     assert!(
         out.contains("\"status\":\"ERROR\"") && out.contains("PLAN_INPUT_MALFORMED"),
+        "{out}"
+    );
+}
+
+#[test]
+fn explain_cli_passes_plan003_threshold_to_the_plan_input() {
+    let fixture = PlanFixture::write(
+        r#"[{"Plan":{"Node Type":"Seq Scan","Relation Name":"big","Plan Rows":10,"Total Cost":1.0,"Actual Rows":200,"Actual Loops":1,"Plans":[]}}]"#,
+    );
+    let (code, out, _) = run_args(
+        &[
+            "explain",
+            "--dialect",
+            "postgres",
+            "--plan-format",
+            "postgres-json",
+            "--plan-file",
+            fixture.path.to_str().unwrap(),
+            "--plan-version",
+            "16.4",
+            "--source-kind",
+            "actual",
+            "--plan003-ratio-min",
+            "10",
+        ],
+        "",
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("\"rule\":\"PLAN.003\"") && out.contains("\"threshold\":10"),
         "{out}"
     );
 }

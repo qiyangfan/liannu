@@ -22,17 +22,17 @@ Python 包 SHALL 提供 `python-api` 规定的接口：引擎与策略的构造�
 - **WHEN** 调用 check，输入 `SELECT 1`
 - **THEN** 返回对象的 verdict 为 PASS，findings 为空
 
-#### Scenario: 报告对象带方言与档位
+#### Scenario: 报告对象不含已移除的方言档位字段
 
 - **GIVEN** 判定方言为 `postgres`
 - **WHEN** 构造报告对象
-- **THEN** 对象携带 dialect 与 dialect_tier（弃用政策保留字段）
+- **THEN** 对象携带 dialect 字段，且不含已移除的 dialect_tier 字段
 
 #### Scenario: 报告对象带方言与证据等级
 
 - **GIVEN** 以方言 `mysql` 构造的引擎
 - **WHEN** 调用 check
-- **THEN** 返回对象的 dialect 为 `mysql`，dialect_tier 为 `certified`，dialect_evidence 为 `A`
+- **THEN** 返回对象的 dialect 为 `mysql`，dialect_evidence 为 `A`，且不含 dialect_tier 字段
 
 #### Scenario: 带行级过滤放行的两种结果
 
@@ -108,15 +108,9 @@ Python 端对报告的序列化结果 SHALL 与命令行对同一输入、同一
 - **WHEN** 执行构造
 - **THEN** 抛出输入错误，可被常规的「捕获异常」语句捕获
 
-#### Scenario: 实验档未开启抛输入错误
-
-- **GIVEN** 以方言 `oracle` 构造引擎且未声明允许实验档
-- **WHEN** 执行构造
-- **THEN** 抛出输入错误，说明该方言属于实验档
-
 #### Scenario: 任一方言不加开关即可构造
 
-- **GIVEN** 以方言 `oracle` 构造引擎，未声明允许实验档
+- **GIVEN** 以方言 `oracle` 构造引擎
 - **WHEN** 执行构造
 - **THEN** 构造成功，不抛异常
 

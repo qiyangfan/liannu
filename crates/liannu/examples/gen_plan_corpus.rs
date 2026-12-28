@@ -21,7 +21,7 @@ struct PlanCase {
     payload: String,
     /// PLAN.003 的最小偏差比例（None=未配置；规则停用并进 skipped_rules）。
     #[serde(skip_serializing_if = "Option::is_none")]
-    plan003_ratio_min: Option<u64>,
+    plan003_ratio_min: Option<u32>,
 }
 
 fn case(
@@ -31,7 +31,7 @@ fn case(
     version: Option<&'static str>,
     source_kind: &'static str,
     payload: &str,
-    ratio: Option<u64>,
+    ratio: Option<u32>,
 ) -> PlanCase {
     PlanCase {
         id,
@@ -371,11 +371,9 @@ fn main() {
             },
             payload: c.payload.clone(),
             sql: None,
-        };
-        let options = PlanOptions {
             plan003_ratio_min: c.plan003_ratio_min,
-            ..PlanOptions::default()
         };
+        let options = PlanOptions::default();
         let report = liannu::explain::explain(&input, &options);
         let row = Expected {
             id: c.id,
@@ -385,5 +383,6 @@ fn main() {
         expected_text.push('\n');
     }
     std::fs::write(root.join("expected.jsonl"), expected_text).expect("write expected");
+
     println!("wrote {} cases to {}", cases.len(), root.display());
 }
