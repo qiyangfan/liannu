@@ -115,6 +115,12 @@
 - **#21 遗留**：Cargo.lock rmcp 3.17，Cargo.toml 仍钉 `rmcp = "3.14.0"`（caret
   满足，能编译）——下次动 liannu-cli 依赖时放宽或对齐。
 
-## 本轮 CI 纪实（推送后补）
+## 本轮 CI 纪实（892f729 推送后实测）
 
-- 待推送 head 的 CI 结果回填此处与 docs/release-auth-log.md #42。
+- `ci`、`js-bindings`、`jvm-go-bindings`、`pages`、`supply-chain` 五个工作流在
+  `892f729` 上最终全绿。`ci` 含新接入的 assurance：gates/coverage/min-rust、
+  Kani、Miri、五个 fuzz 目标（各快速 10 分钟）、mutation-diff 全部通过；夜间全量
+  变异分片按时未触发（skipped 符合预期）。
+- `js-bindings` 的 `napi-build (macos-latest)` 首跑零步骤 cancelled（runner 未
+  分配，老病），`gh run rerun --failed` 重跑后通过；其余作业一次通过。
+- 该轮 `pages` 首次随新工作流构建发布成功；无代码修复，仅 docs 留痕提交跟进。
