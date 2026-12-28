@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- `origin/main` 最近已核对为 `4cd3174`。本次修复在独立工作树 `/Users/solvela/workspace/longzhong/liannu-wt/model-analysis-request-typed`，分支 `wt/model-analysis-request-typed`，提交 `80390bb`，基于该基线领先一提交。
+- `origin/main` 最近已核对为 `4cd3174`。本次修复在独立工作树 `/Users/solvela/workspace/longzhong/liannu-wt/model-analysis-request-typed`，分支 `wt/model-analysis-request-typed`，含代码提交 `80390bb` 和文档提交 `b043d1f`，基于该基线领先两提交。
 - 主工作区此前被另一个会话占用；本任务没有写入主工作区。
 - OpenSpec CLI 当前报告没有活动 change。结构审查已存入 `openspec/reviews/2026-12-28-structural-review.md`；没有虚构待归档 change。
 - 4.0.0 已实施但尚未发布。
@@ -30,7 +30,7 @@ WASM import guard 所需的 `wasm-pack` 包已构建；构建成功，有缺少 
 
 ## 交接事项
 
-1. owner 已要求提交、推送并跟踪 CI。推送目标需先确认；当前本地分支名为 `wt/model-analysis-request-typed`，远端没有同名跟踪分支。主分支不可由本工作树直接覆盖。
+1. owner 已确认推送目标为远端 `wt/model-analysis-request-typed`；该远端分支尚不存在，将由本轮首次推送创建。推送后用完整提交 SHA 查询 Actions，并下钻到失败 job；macOS 零步骤取消和工件上传超时按已有记录先重跑，再判断是否代码问题。CI 完成后更新本文件的终态。
 2. 推送后用完整提交 SHA 查询 Actions，并下钻到失败 job；macOS 零步骤取消和工件上传超时按已有记录先重跑，再判断是否代码问题。CI 完成后更新本文件的终态。
 3. 015-7.3 VS Code 真实编辑器人工验收仍待 owner 执行，步骤如下：
    - `cargo build --release -p liannu-lsp`
