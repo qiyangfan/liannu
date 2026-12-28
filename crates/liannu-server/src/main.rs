@@ -552,7 +552,7 @@ async fn check(
         Err(resp) => return resp,
     };
     match service.check(&request.dialect, &request.sql) {
-        Ok(report) => json_body(StatusCode::OK, report),
+        Ok(report) => cli_json_body(StatusCode::OK, report),
         Err((status, error)) => coded_error(status, error),
     }
 }
@@ -570,7 +570,7 @@ async fn analyze(
         Err(resp) => return resp,
     };
     match service.analyze(&request.dialect, &request.sql, None) {
-        Ok(result) => json_body(StatusCode::OK, result),
+        Ok(result) => cli_json_body(StatusCode::OK, result),
         Err((status, error)) => coded_error(status, error),
     }
 }
@@ -588,7 +588,7 @@ async fn interpret(
         Err(resp) => return resp,
     };
     match service.interpret(&request.dialect, &request.sql) {
-        Ok(result) => json_body(StatusCode::OK, result),
+        Ok(result) => cli_json_body(StatusCode::OK, result),
         Err((status, error)) => coded_error(status, error),
     }
 }
@@ -602,7 +602,7 @@ async fn explain(
         Err(response) => return response,
     };
     match service.explain(&body) {
-        Ok(result) => json_body(StatusCode::OK, result),
+        Ok(result) => cli_json_body(StatusCode::OK, result),
         Err((status, error)) => coded_error(status, error),
     }
 }
@@ -616,7 +616,7 @@ async fn workload(
         Err(response) => return response,
     };
     match service.workload(&body) {
-        Ok(result) => json_body(StatusCode::OK, result),
+        Ok(result) => cli_json_body(StatusCode::OK, result),
         Err((status, error)) => coded_error(status, error),
     }
 }
@@ -647,70 +647,35 @@ macro_rules! model_handler {
                 $endpoint,
                 &body,
                 |endpoint, request, product, version, targets| {
-                    let canon = |r: Result<
-                        liannu::envelope::ModelEnvelope,
-                        liannu::envelope::EnvelopeError,
-                    >| { r.map(|env| env.to_canonical_json()) };
-                    match $endpoint {
-                        Some("mongo") => canon(
-                            liannu::mongo::parse_input(
-                                request,
-                                liannu::mongo::MongoDeclaration {
-                                    product: product.to_string(),
-                                    declared_version: version.to_string(),
-                                },
-                                &liannu::mongo::MongoOptions::default(),
-                            )
-                            .map(|i| liannu::mongo::analyze(&i)),
-                        ),
-                        Some("es") => canon(
-                            liannu::es::parse_input(
-                                request,
-                                liannu::es::EsDeclaration {
-                                    product: product.to_string(),
-                                    declared_version: version.to_string(),
-                                },
-                                targets,
-                                &liannu::es::EsOptions::default(),
-                            )
-                            .map(|i| liannu::es::analyze(&i)),
-                        ),
-                        Some("redis") => canon(
-                            liannu::redis::parse_input(
-                                request,
-                                liannu::redis::RedisDeclaration {
-                                    product: product.to_string(),
-                                    declared_version: version.to_string(),
-                                },
-                                &liannu::redis::RedisOptions::default(),
-                            )
-                            .map(|i| liannu::redis::analyze(&i)),
-                        ),
-                        Some("memcached") => canon(
-                            liannu::memcached::parse_input(
-                                request,
-                                liannu::memcached::MemcachedDeclaration {
-                                    product: product.to_string(),
-                                    declared_version: version.to_string(),
-                                },
-                                &liannu::memcached::MemcachedOptions::default(),
-                            )
-                            .map(|i| liannu::memcached::analyze(&i)),
-                        ),
+                    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）：
+                    // 曾经这里重抄五份 parse_input → analyze——e90b9c8 收敛
+                    // CLI/MCP/Python 时改了本文件却漏掉这处，HTTP 成了唯一
+                    // 旧形态残留，加第六模型要同步两处分派。
+                    let kind = match $endpoint {
+                        Some("mongo") => liannu::ModelKind::Mongodb,
+                        Some("es") => liannu::ModelKind::Elasticsearch,
+                        Some("redis") => liannu::ModelKind::Redis,
+                        Some("memcached") => liannu::ModelKind::Memcached,
                         Some(_) => unreachable!("model route is fixed at registration"),
-                        None => canon(
-                            liannu::milvus::parse_input(
-                                endpoint,
-                                request,
-                                liannu::milvus::MilvusDeclaration {
-                                    product: product.to_string(),
-                                    declared_version: version.to_string(),
-                                },
-                                &liannu::milvus::MilvusOptions::default(),
-                            )
-                            .map(|i| liannu::milvus::analyze(&i)),
-                        ),
-                    }
+                        None => liannu::ModelKind::Milvus,
+                    };
+                    // 限额取各模型的 DEFAULT_MAX_INPUT_BYTES（与 CLI 同口径）。
+                    let max_input_bytes = match kind {
+                        liannu::ModelKind::Mongodb => liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
+                        liannu::ModelKind::Elasticsearch => liannu::es::DEFAULT_MAX_INPUT_BYTES,
+                        liannu::ModelKind::Redis => liannu::redis::DEFAULT_MAX_INPUT_BYTES,
+                        liannu::ModelKind::Milvus => liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
+                        liannu::ModelKind::Memcached => liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
+                    };
+                    liannu::envelope::analyze_model(
+                        kind,
+                        request,
+                        (product, version),
+                        &targets,
+                        endpoint,
+                        max_input_bytes,
+                    )
+                    .map(|env| env.to_canonical_json())
                 },
             ) {
                 Ok(result) => cli_json_body(StatusCode::OK, result),
@@ -1553,7 +1518,7 @@ mod tests {
         )
         .expect("declaration");
         assert_eq!(
-            body.trim(),
+            body.trim_end_matches('\n'),
             liannu::redis::analyze(&core).to_canonical_json()
         );
 
@@ -1575,7 +1540,7 @@ mod tests {
         )
         .expect("Memcached declaration");
         assert_eq!(
-            body.trim(),
+            body.trim_end_matches('\n'),
             liannu::memcached::analyze(&core).to_canonical_json()
         );
 
@@ -1877,7 +1842,12 @@ mod tests {
             let body = serde_json::json!({ "dialect": dialect, "sql": sql }).to_string();
             let (status, actual) = post_json_on(&router, "/v1/analyze", &body).await;
             assert_eq!(status, StatusCode::OK, "{id}");
-            assert_eq!(actual, expected, "{id} HTTP 输出与核心分析不一致");
+            // cli_json_body 统一带尾换行（与 CLI stdout 逐字节一致，B-2 收口）。
+            assert_eq!(
+                actual,
+                format!("{expected}\n"),
+                "{id} HTTP 输出与核心分析不一致"
+            );
         }
     }
 

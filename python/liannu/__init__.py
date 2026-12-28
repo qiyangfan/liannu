@@ -19,6 +19,8 @@ from typing import Any, Iterable, Mapping, cast
 
 from . import _liannu
 from ._liannu import (
+    DEFAULT_MAX_DEPTH,
+    DEFAULT_MAX_SQL_LENGTH,
     EngineError,
     InputError,
     PolicyError,
@@ -30,9 +32,12 @@ from ._liannu import (
 )
 
 __version__ = _liannu.__version__
-CONTRACT_VERSION = "2.0.0"
+# 契约版本单点取内核（曾经手抄 "2.0.0"，契约 bump 时门面静默落后）。
+CONTRACT_VERSION = _liannu.CONTRACT_VERSION
 
 __all__ = [
+    "DEFAULT_MAX_DEPTH",
+    "DEFAULT_MAX_SQL_LENGTH",
     "Engine",
     "Policy",
     "EngineError",
@@ -116,40 +121,21 @@ class ModelEnvelope:
     time_window: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
-        if self.contract_version != "model-envelope/1":
-            raise ValueError("unsupported model envelope contract_version")
-        if self.model not in ("mongodb", "elasticsearch", "redis", "milvus", "memcached"):
-            raise ValueError("model must be a registered model kind")
-        product: Any = self.product
-        declared_version: Any = self.declared_version
-        if not isinstance(product, str) or not product.strip():
-            raise ValueError("product declaration must not be empty")
-        if not isinstance(declared_version, str) or not declared_version.strip():
-            raise ValueError("declared_version must not be empty")
-        if self.evidence not in ("static_request", "plan", "runtime_sample", "aggregate"):
-            raise ValueError("evidence must be a registered evidence category")
-        if self.completeness not in ("complete", "sampled", "unknown"):
-            raise ValueError("completeness must be a registered sampling value")
-        if self.verdict not in ("PASS", "BLOCKED", "ERROR"):
-            raise ValueError("verdict must be a registered verdict")
+        # 契约校验单点在内核（评审 2026-12-27 B-6）：contract_version/model 注册表/
+        # evidence/completeness/verdict 枚举/product 非空/time_window 规则全部由
+        # _liannu.validate_model_envelope（内核 parse_envelope）执行，门面只保留
+        # freeze 展示面——曾经这里手抄一份枚举表与 time_window 规则复刻校验，
+        # 与内核口径漂移无门禁。
         object.__setattr__(self, "payload", _freeze_json(self.payload))
+        if self.time_window is not None and not isinstance(self.time_window, Mapping):
+            raise TypeError("time_window must be a mapping")
+        try:
+            _liannu.validate_model_envelope(self.to_json())
+        except _liannu.InputError as exc:
+            # 门面异常契约保持 ValueError（校验本体在内核，这里只翻译类型）。
+            raise ValueError(str(exc)) from exc
         if self.time_window is not None:
-            time_window: Any = self.time_window
-            if not isinstance(time_window, Mapping):
-                raise TypeError("time_window must be a mapping")
-            window: dict[str, Any] = dict(cast(Mapping[str, Any], time_window))
-            if set(window) != {"start", "end", "unit"}:
-                raise ValueError("time_window must contain start, end, and unit only")
-            start = window["start"]
-            end = window["end"]
-            if type(start) is not int or type(end) is not int:
-                raise TypeError("time_window start and end must be integers")
-            if not -(2**63) <= start <= 2**63 - 1 or not -(2**63) <= end <= 2**63 - 1:
-                raise ValueError("time_window bounds must fit signed 64-bit integers")
-            if window["unit"] not in ("ms", "s", "m", "h", "d"):
-                raise ValueError("time_window unit must be registered")
-            if end < start:
-                raise ValueError("time_window end must not be before start")
+            window: dict[str, Any] = dict(cast(Mapping[str, Any], self.time_window))
             object.__setattr__(
                 self,
                 "time_window",
@@ -199,9 +185,11 @@ class Engine:
         self,
         dialect: str,
         *,
-        max_depth: int = 32,
-        max_length: int = 64 * 1024,
+        max_depth: int | None = None,
+        max_length: int | None = None,
     ) -> None:
+        # 限额缺省透传 None：内核单点 EngineOptions::default() 决定默认档，
+        # 门面不再手抄字面量（默认构造跨入口逐字节一致，红线 4）。
         self._dialect = dialect
         self._inner = _liannu.PyEngine(
             dialect,

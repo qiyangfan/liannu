@@ -39,6 +39,11 @@ pub(crate) fn analyze(
 }
 
 fn preprocess_lint_sql(sql: &str, dialect: Dialect) -> (String, Vec<LintNotice>) {
+    // 引号内的反斜杠转义跟随方言事实位（lex.backslash_escapes）：Postgres 族
+    // standard_conforming_strings 下反斜杠是字面量，不该跳过下一字符——曾经两个
+    // 扫描器都硬编码「反斜杠转义、反引号除外」，与规范扫描器（parse::depth
+    // 消费同一事实位）口径分叉（评审 2026-12-27 C-7）。
+    let allow_backslash = dialect.pack().lex.backslash_escapes;
     let bytes = sql.as_bytes();
     let mut output = bytes.to_vec();
     let mut notices = Vec::new();
@@ -107,7 +112,7 @@ fn preprocess_lint_sql(sql: &str, dialect: Dialect) -> (String, Vec<LintNotice>)
             continue;
         }
         if let Some(active_quote) = quote {
-            if byte == b'\\' && active_quote != b'`' {
+            if allow_backslash && byte == b'\\' && active_quote != b'`' {
                 if bytes.get(index + 1) == Some(&b'\n') {
                     line_start = index + 2;
                 }
@@ -153,7 +158,7 @@ fn preprocess_lint_sql(sql: &str, dialect: Dialect) -> (String, Vec<LintNotice>)
             // 自定义分隔符替换是 DELIMITER 指令的后续语义，同一能力位管辖。
             if dialect.pack().client_delimiter_directive {
                 if let Some(routine_offset) =
-                    create_routine_type_offset(&bytes[statement_start..index])
+                    create_routine_type_offset(&bytes[statement_start..index], allow_backslash)
                 {
                     notices.push(LintNotice {
                         kind: LintNoticeKind::RoutineBody,
@@ -231,7 +236,7 @@ fn parse_delimiter_directive(line: &[u8]) -> Option<Vec<u8>> {
     Some(value.to_vec())
 }
 
-fn create_routine_type_offset(statement: &[u8]) -> Option<usize> {
+fn create_routine_type_offset(statement: &[u8], allow_backslash: bool) -> Option<usize> {
     let mut index = 0;
     let mut words = 0;
     loop {
@@ -241,7 +246,7 @@ fn create_routine_type_offset(statement: &[u8]) -> Option<usize> {
                 let quote = byte;
                 index += 1;
                 while index < statement.len() {
-                    if statement[index] == b'\\' && quote != b'`' {
+                    if allow_backslash && statement[index] == b'\\' && quote != b'`' {
                         index = (index + 2).min(statement.len());
                     } else if statement[index] == quote {
                         if statement.get(index + 1) == Some(&quote) {

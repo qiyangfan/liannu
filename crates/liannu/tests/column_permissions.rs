@@ -501,6 +501,30 @@ fn release_channel_masks_cte_body_and_allows_outer_use() {
 }
 
 #[test]
+fn release_channel_no_star_cte_masks_and_matches_documented_behavior() {
+    // 无星号 CTE 主表（评审 2026-12-27 P1-6）：星号展开只由 column_stage 的
+    // StarRef 决策，release 直调不再有 MainSource「兜底」强写 star_items——
+    // 该兜底曾把无星号形态逼进 UNSUPPORTED_BODY 拒绝（与函数文档「CTE 等主表
+    // 形态可用」相悖）。现在无星号 CTE 与普通表一样按列规则脱敏放行。
+    let engine = engine();
+    let Guarded::Execute { sql, .. } = engine
+        .release_with_catalog(
+            "WITH t AS (SELECT name, phone FROM members) SELECT phone FROM t",
+            &mask_policy(),
+            Some(&catalog()),
+        )
+        .expect("release")
+    else {
+        panic!("expected execute");
+    };
+    assert!(
+        sql.to_lowercase().contains("left(phone, 3)"),
+        "product: {sql}"
+    );
+    // 外层引用保持列名（指向 CTE 投影里的脱敏别名 phone），这是正确形态。
+}
+
+#[test]
 fn release_channel_without_column_rules_passes_through() {
     let policy = Policy::new(PolicyDoc::default(), liannu::Dialect::Postgres).expect("policy");
     let Guarded::Execute { sql, params, .. } = engine()

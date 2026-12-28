@@ -2,7 +2,7 @@
 
 use crate::catalog::Catalog;
 use crate::columns;
-use crate::dialect::{Dialect, Evidence, Tier};
+use crate::dialect::{Dialect, Evidence};
 use crate::error::{EngineError, GuardError, InputError};
 use crate::model::StatementModel;
 use crate::parse;
@@ -28,12 +28,15 @@ impl EngineOptions {
     /// 输入字节长度的默认契约值：入口的文件/stdin 有界读取与引擎判定共用
     /// 同一来源（超限输入的对外输出不变，只省掉注定被拒的读取内存）。
     pub const DEFAULT_MAX_LENGTH: usize = 64 * 1024;
+    /// 输入嵌套深度的默认契约值：与 DEFAULT_MAX_LENGTH 同口径的单点，
+    /// 入口默认值一律引用这里，不再手抄字面量。
+    pub const DEFAULT_MAX_DEPTH: u32 = 32;
 }
 
 impl Default for EngineOptions {
     fn default() -> Self {
         Self {
-            max_depth: 32,
+            max_depth: Self::DEFAULT_MAX_DEPTH,
             max_length: Self::DEFAULT_MAX_LENGTH,
         }
     }
@@ -42,8 +45,6 @@ impl Default for EngineOptions {
 /// 引擎：构造后不变（判定确定性，红线 3）。
 pub struct Engine {
     dialect: Dialect,
-    /// 002 起十四种方言一律 certified（tier 字段按弃用政策保留）。
-    tier: Tier,
     evidence: Evidence,
     limits: Limits,
 }
@@ -89,7 +90,6 @@ impl Engine {
         }
         Ok(Engine {
             dialect,
-            tier: Tier::Certified,
             evidence: dialect.evidence(),
             limits: Limits {
                 max_length: options.max_length,
@@ -245,25 +245,31 @@ impl Engine {
             if findings.is_empty() {
                 return Ok(None);
             }
-            let report =
-                self.build_report_with_extras(sql, parsed, std::mem::take(findings), catalog);
-            return Err(Box::new(Guarded::Blocked(Box::new(report))));
+            return Err(Box::new(self.blocked_exit(
+                sql,
+                parsed,
+                std::mem::take(findings),
+                catalog,
+            )));
         }
         let Some(catalog) = catalog else {
             findings.push(columns::catalog_required_finding("NO_CATALOG"));
-            let report = self.build_report_with_extras(sql, parsed, std::mem::take(findings), None);
-            return Err(Box::new(Guarded::Blocked(Box::new(report))));
+            return Err(Box::new(self.blocked_exit(
+                sql,
+                parsed,
+                std::mem::take(findings),
+                None,
+            )));
         };
         let (targets, star) = match self.column_targets_for(parsed, policy, catalog) {
             Err(mut column_findings) => {
                 findings.append(&mut column_findings);
-                let report = self.build_report_with_extras(
+                return Err(Box::new(self.blocked_exit(
                     sql,
                     parsed,
                     std::mem::take(findings),
                     Some(catalog),
-                );
-                return Err(Box::new(Guarded::Blocked(Box::new(report))));
+                )));
             }
             Ok(pair) => pair,
         };
@@ -276,9 +282,12 @@ impl Engine {
                 .and_then(|(s, _)| parse::columns::cte_projection_text(s, name));
         }
         if !findings.is_empty() {
-            let report =
-                self.build_report_with_extras(sql, parsed, std::mem::take(findings), Some(catalog));
-            return Err(Box::new(Guarded::Blocked(Box::new(report))));
+            return Err(Box::new(self.blocked_exit(
+                sql,
+                parsed,
+                std::mem::take(findings),
+                Some(catalog),
+            )));
         }
         Ok(column_targets)
     }
@@ -295,27 +304,23 @@ impl Engine {
         let parsed = parse_gate(sql, self.dialect, &self.limits);
         let mut findings = self.run_rules(&parsed, policy);
         if !findings.is_empty() {
-            let report = self.build_report_with_extras(sql, &parsed, findings, catalog);
-            return Ok(Guarded::Blocked(Box::new(report)));
+            return Ok(self.blocked_exit(sql, &parsed, findings, catalog));
         }
         findings.extend(self.limit_findings(&parsed, policy));
-        let mut column_targets =
-            match self.column_stage(sql, &parsed, policy, &mut findings, catalog) {
-                Err(blocked) => return Ok(*blocked),
-                Ok(targets) => targets,
-            };
+        let column_targets = match self.column_stage(sql, &parsed, policy, &mut findings, catalog) {
+            Err(blocked) => return Ok(*blocked),
+            Ok(targets) => targets,
+        };
         // 列改写（无谓词注入）：不可改写形态 fail-closed 拒绝。
         let (stmt, _) = parsed
             .statements
             .first()
             .expect("release requires at least one statement");
-        if let (Some(targets), Some(MainSource::Cte(name))) =
-            (&mut column_targets, main_source(&parsed))
-        {
-            targets.star_items = parse::columns::cte_projection_text(stmt, &name);
-        }
-        // 主表 CTE 形态的星号已在 column_stage 展开定义体投影；此处兜底覆盖
-        // release 直调时主表为 CTE 的形态（与 guard 通道同一口径）。
+        // 星号展开只由 column_stage 的 StarRef 决策（唯一决策点）。曾经这里还
+        // 留着一段按 MainSource::Cte 的「兜底」强写 star_items——带星号时是幂等
+        // 死赋值，无星号 CTE 场景却把 star_items 强置 Some，让 rewrite 以
+        // UNSUPPORTED_BODY 拒绝，与 guard 通道同一输入的 MAIN_TABLE_NOT_FOUND
+        // 不一致且文档「CTE 等主表形态可用」失真（评审 2026-12-27 P1-6，已删）。
         // 无列级目标时保持原 SQL 文本（不走渲染，避免渲染归一差异）。
         let product_sql = match column_targets.as_ref() {
             Some(targets) => self
@@ -330,8 +335,7 @@ impl Engine {
                 0,
                 scope::scope_finding_params(ScopeReason::UnsupportedBody),
             ));
-            let report = self.build_report_with_extras(sql, &parsed, findings, catalog);
-            return Ok(Guarded::Blocked(Box::new(report)));
+            return Ok(self.blocked_exit(sql, &parsed, findings, catalog));
         };
         // 产物自检：再判定不是 PASS → 引擎错误，不交出 SQL
         let recheck_parsed = parse_gate(&product_sql, self.dialect, &self.limits);
@@ -423,8 +427,7 @@ impl Engine {
         let parsed = parse_gate(sql, self.dialect, &self.limits);
         let mut findings = self.run_rules(&parsed, policy);
         if !findings.is_empty() {
-            let report = self.build_report_with_extras(sql, &parsed, findings, catalog);
-            return Ok(Guarded::Blocked(Box::new(report)));
+            return Ok(self.blocked_exit(sql, &parsed, findings, catalog));
         }
         // ②½ 执行限额（006 任务 4.4）：复杂度评分与 IN 列表长度，不改写查询。
         findings.extend(self.limit_findings(&parsed, policy));
@@ -440,8 +443,7 @@ impl Engine {
                     0,
                     scope::scope_finding_params(ScopeReason::MultiStatement),
                 ));
-                let report = self.build_report_with_extras(sql, &parsed, findings, catalog);
-                return Ok(Guarded::Blocked(Box::new(report)));
+                return Ok(self.blocked_exit(sql, &parsed, findings, catalog));
             }
         } else if let Some(reason) = scope::why_not_filter(&models) {
             findings.push(Finding::new(
@@ -449,8 +451,7 @@ impl Engine {
                 0,
                 scope::scope_finding_params(reason),
             ));
-            let report = self.build_report_with_extras(sql, &parsed, findings, catalog);
-            return Ok(Guarded::Blocked(Box::new(report)));
+            return Ok(self.blocked_exit(sql, &parsed, findings, catalog));
         }
         // ④ 列级权限（006）：只在放行通道执行——判定入口不受影响（column-permissions
         //    规格「列级权限不影响判定入口」）。
@@ -542,9 +543,7 @@ impl Engine {
                 0,
                 scope::scope_finding_params(ScopeReason::UnsupportedBody),
             )];
-            return Ok(Guarded::Blocked(Box::new(
-                self.build_report_with_extras(sql, parsed, findings, catalog),
-            )));
+            return Ok(self.blocked_exit(sql, parsed, findings, catalog));
         };
         // ⑥ 产物自检：对产物再判定一次（一次解析 + 一次规则，不重复解析）；
         //    不是 PASS，或语句类型与表引用变了 → 引擎错误，不交出 SQL
@@ -589,7 +588,23 @@ impl Engine {
         })
     }
 
-    /// SCOPE_NOT_APPLIED 拒绝的统一出口（逐表注入路径）。
+    /// Blocked 出口（评审 2026-12-27 C-2）：「build_report_with_extras +
+    /// Guarded::Blocked 装箱」组合曾在三通道散布约十处，新增拒绝面要同步
+    /// 样板；收敛到这一个私有出口，报告组装方式变更只改这里。
+    fn blocked_exit(
+        &self,
+        sql: &str,
+        parsed: &Parsed,
+        findings: Vec<Finding>,
+        catalog: Option<&Catalog>,
+    ) -> Guarded {
+        Guarded::Blocked(Box::new(
+            self.build_report_with_extras(sql, parsed, findings, catalog),
+        ))
+    }
+
+    /// SCOPE_NOT_APPLIED 拒绝的统一出口（逐表注入路径）：blocked_exit 的
+    /// 专用薄壳。
     fn scope_blocked(
         &self,
         sql: &str,
@@ -597,14 +612,16 @@ impl Engine {
         reason: ScopeReason,
         catalog: Option<&Catalog>,
     ) -> Guarded {
-        let findings = vec![Finding::new(
-            Code::ScopeNotApplied,
-            0,
-            scope::scope_finding_params(reason),
-        )];
-        Guarded::Blocked(Box::new(
-            self.build_report_with_extras(sql, parsed, findings, catalog),
-        ))
+        self.blocked_exit(
+            sql,
+            parsed,
+            vec![Finding::new(
+                Code::ScopeNotApplied,
+                0,
+                scope::scope_finding_params(reason),
+            )],
+            catalog,
+        )
     }
 
     /// 逐表注入（026）：枚举基表引用站点，按策略行级规则（与折算成主表临时
@@ -1094,7 +1111,6 @@ impl Engine {
             .collect();
         Report::build_with_extras(
             self.dialect,
-            self.tier,
             self.evidence,
             infos,
             main_table,

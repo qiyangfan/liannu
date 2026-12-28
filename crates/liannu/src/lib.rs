@@ -17,6 +17,7 @@ pub mod autofix;
 pub mod catalog;
 /// 列级权限（006）：检查面与改写目标构建；mod 私有，能力经 guard 通道对外。
 mod columns;
+pub mod config;
 mod content;
 pub mod dialect;
 mod engine;
@@ -110,6 +111,14 @@ impl Analysis {
     }
 }
 
+/// JS 绑定（wasm/node）错误对象的稳定码词表（评审 2026-12-27 B-4）：
+/// 曾经三绑定各自手写字符串字面量、无任何守卫，文档还宣称「五类、与 C ABI
+/// 对应」与实现脱节。单点定义 + 绑定引用 + 集合断言测试。
+pub const ERROR_CODE_INPUT: &str = "input";
+pub const ERROR_CODE_POLICY: &str = "policy";
+pub const ERROR_CODE_INTERNAL: &str = "internal";
+
 /// 契约版本与引擎版本，两个数字独立演进（design.md D3）。
-pub const CONTRACT_VERSION: &str = "2.0.0";
+/// 3.0.0：移除弃用字段 `dialect_tier`（002 弃用政策，保留期已过——2026-12-27 评审 B-1）。
+pub const CONTRACT_VERSION: &str = "3.0.0";
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");

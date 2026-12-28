@@ -5,7 +5,7 @@
 //! `gen_contracts` 统一生成）。内核 finding 不在此复制码表——经语句的
 //! `skeletons[].findings`（`SourceFinding` 复用内核 `Code`）嵌入，位置已映射回源文件。
 
-use crate::dialect::{Dialect, Evidence, Tier};
+use crate::dialect::{Dialect, Evidence};
 use crate::report::{ParamValue, Params, Position, Severity, Span, Verdict};
 use serde::{Deserialize, Serialize};
 
@@ -282,7 +282,6 @@ pub struct MapperReport {
     pub contract_version: &'static str,
     pub engine_version: &'static str,
     pub dialect: Dialect,
-    pub dialect_tier: Tier,
     pub dialect_evidence: Evidence,
     pub verdict: Verdict,
     pub reason: String,
@@ -361,8 +360,6 @@ impl MapperReport {
             contract_version: crate::CONTRACT_VERSION,
             engine_version: crate::ENGINE_VERSION,
             dialect,
-            // 引擎自 2.0 起只出 Certified 一档（实验档已废弃），mapper 面同口径。
-            dialect_tier: Tier::Certified,
             dialect_evidence: dialect.evidence(),
             verdict,
             reason,

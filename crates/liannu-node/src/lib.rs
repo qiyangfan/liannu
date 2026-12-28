@@ -15,7 +15,9 @@ use liannu::catalog::Catalog;
 use liannu::{Dialect, EngineOptions, FormatOptions, PolicyDoc, CONTRACT_VERSION, ENGINE_VERSION};
 use liannu::{Engine as KernelEngine, Policy as KernelPolicy};
 
-/// 五类错误码（ADR-0045 对照表）：AsRef<str> 让 napi 写进 error.code。
+/// JS 绑定错误码（三词词表，常量单点在内核 liannu::ERROR_CODE_*——评审
+/// 2026-12-27 B-4）：AsRef<str> 让 napi 写进 error.code。C ABI 的七码表是
+/// 另一套消费面，两套词表不互通。
 #[derive(Clone, Copy)]
 pub struct ErrorCode(&'static str);
 
@@ -40,7 +42,7 @@ fn task_error(code: impl AsRef<str>, message: impl ToString) -> Error {
 /// 未知方言的统一输入错误文案（与 Python/WASM 绑定同口径）。
 fn unknown_dialect(dialect: &str) -> Error<ErrorCode> {
     liannu_error(
-        "input",
+        liannu::ERROR_CODE_INPUT,
         format!("unknown dialect \"{dialect}\"; see liannu.dialects()"),
     )
 }
@@ -52,78 +54,55 @@ fn catalog_from_value(catalog: serde_json::Value) -> Result<Option<Catalog>, Err
     }
     // JSON 文本形态：与 wasm 绑定同构（JS 侧传字符串是常见形态）。
     let value = if let serde_json::Value::String(text) = &catalog {
-        serde_json::from_str(text)
-            .map_err(|e| liannu_error("input", format!("catalog is not valid JSON: {e}")))?
+        serde_json::from_str(text).map_err(|e| {
+            liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                format!("catalog is not valid JSON: {e}"),
+            )
+        })?
     } else {
         catalog
     };
-    serde_json::from_value(value)
-        .map(Some)
-        .map_err(|e| liannu_error("input", format!("catalog is not valid: {e}")))
+    serde_json::from_value(value).map(Some).map_err(|e| {
+        liannu_error(
+            liannu::ERROR_CODE_INPUT,
+            format!("catalog is not valid: {e}"),
+        )
+    })
 }
 
 /// 内核已产出的规范 JSON 解回 serde_json::Value（内核文本必然合法）。
 fn canonical_to_value(text: &str) -> Result<serde_json::Value, ErrorCode> {
-    serde_json::from_str(text).map_err(|e| liannu_error("internal", e.to_string()))
+    serde_json::from_str(text).map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 }
 
 /// 引擎：构造后不可变。异步任务在 libuv 线程池里重建引擎（Engine 不可 Clone，
 /// 但构造廉价；方言与档位是 Copy，原样带进任务）。
 ///
-/// 五个非 SQL 模型（032-035、043）「解析 + 分析 + 规范 JSON 文本」三步的
-/// 收敛点：同步自由函数与异步任务共用 `model_text!` 的同一段内核调用表达。
+/// 五个非 SQL 模型（032-035、043）的统一收敛点：同步自由函数与异步任务共用
+/// 同一段内核 `analyze_model` 装配（评审 2026-12-27 A-1：曾经按 token 形状
+/// 分派三份 parse_input 分支——milvus 调用点还得写 `endpoint & endpoint` 的
+/// 怪异标记防 expr 吞并，正确性寄挂在分支排列上；现在只剩 Facade 单点）。
 /// `$err` 是调用方的错误映射表达（同步侧映射 ErrorCode，异步侧映射
-/// napi::Error），请求输入传借用（&String / &Vec），声明字段传拥有值。
+/// napi::Error）；端点与 targets 对不消费它们的模型被内核忽略（envelope
+/// 文档口径）。
 macro_rules! model_text {
-    // milvus 形态：端点身份在 request 之前（`endpoint $endpoint` 标记）。
-    // 该分支必须排在最前：基本分支的 $request:expr 会把 `endpoint & endpoint`
-    // 当二元表达式吞掉，顺序错了 milvus 调用会错配到 es 分支。
-    ($module:ident, $declaration:ident, $options:ident, $err:expr, endpoint $endpoint:expr, $request:expr, $product:expr, $declared:expr) => {{
-        let input = liannu::$module::parse_input(
-            $endpoint,
-            $request,
-            liannu::$module::$declaration {
-                product: $product,
-                declared_version: $declared,
-            },
-            &liannu::$module::$options::default(),
-        )
-        .map_err($err)?;
-        liannu::$module::analyze(&input).to_canonical_json()
-    }};
-    // 基本形态：request + declaration{product, declared_version} + 默认 options
-    // （mongo / redis / memcached）。
-    ($module:ident, $declaration:ident, $options:ident, $err:expr, $request:expr, $product:expr, $declared:expr) => {{
-        let input = liannu::$module::parse_input(
-            $request,
-            liannu::$module::$declaration {
-                product: $product,
-                declared_version: $declared,
-            },
-            &liannu::$module::$options::default(),
-        )
-        .map_err($err)?;
-        liannu::$module::analyze(&input).to_canonical_json()
-    }};
-    // es 形态：追加 targets 索引 inventory（位置在 declaration 之后、options 之前）。
-    ($module:ident, $declaration:ident, $options:ident, $err:expr, $request:expr, $product:expr, $declared:expr, $targets:expr) => {{
-        let input = liannu::$module::parse_input(
-            $request,
-            liannu::$module::$declaration {
-                product: $product,
-                declared_version: $declared,
-            },
-            $targets,
-            &liannu::$module::$options::default(),
-        )
-        .map_err($err)?;
-        liannu::$module::analyze(&input).to_canonical_json()
+    ($kind:expr, $max:expr, $err:expr, $request:expr, $product:expr, $declared:expr, $targets:expr, $endpoint:expr) => {{
+        // String / &String / &str 三种调用面统一借 AsRef 归一（&str 的
+        // as_str 是不稳定 API，不能直接用）。
+        let __req: &str = $request.as_ref();
+        let __prod: &str = $product.as_ref();
+        let __decl: &str = $declared.as_ref();
+        let __ep: &str = $endpoint.as_ref();
+        liannu::envelope::analyze_model($kind, __req, (__prod, __decl), $targets, __ep, $max)
+            .map_err($err)?
+            .to_canonical_json()
     }};
 }
 
 /// 同步自由函数的错误映射（napi 导出返回 Result<_, ErrorCode>）。
 fn model_input_error(e: liannu::envelope::EnvelopeError) -> Error<ErrorCode> {
-    liannu_error("input", e.to_string())
+    liannu_error(liannu::ERROR_CODE_INPUT, e.to_string())
 }
 
 /// MongoDB（032）：规范 JSON 文本形态。
@@ -134,13 +113,14 @@ pub fn mongo_text(
     declared_version: String,
 ) -> Result<String, ErrorCode> {
     Ok(model_text!(
-        mongo,
-        MongoDeclaration,
-        MongoOptions,
+        liannu::ModelKind::Mongodb,
+        liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
         model_input_error,
         &request,
         product,
-        declared_version
+        declared_version,
+        &[],
+        ""
     ))
 }
 
@@ -152,7 +132,8 @@ pub fn mongo(
     declared_version: String,
 ) -> Result<serde_json::Value, ErrorCode> {
     let text = mongo_text(request, product, declared_version)?;
-    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+    serde_json::from_str(&text)
+        .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 }
 
 /// Elasticsearch（033）：规范 JSON 文本形态；targets 为索引目标 inventory。
@@ -164,14 +145,14 @@ pub fn es_text(
     targets: Option<Vec<String>>,
 ) -> Result<String, ErrorCode> {
     Ok(model_text!(
-        es,
-        EsDeclaration,
-        EsOptions,
+        liannu::ModelKind::Elasticsearch,
+        liannu::es::DEFAULT_MAX_INPUT_BYTES,
         model_input_error,
         &request,
         product,
         declared_version,
-        targets.unwrap_or_default()
+        &targets.unwrap_or_default(),
+        ""
     ))
 }
 
@@ -184,7 +165,8 @@ pub fn es(
     targets: Option<Vec<String>>,
 ) -> Result<serde_json::Value, ErrorCode> {
     let text = es_text(request, product, declared_version, targets)?;
-    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+    serde_json::from_str(&text)
+        .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 }
 
 /// Redis（034）：规范 JSON 文本形态。
@@ -195,13 +177,14 @@ pub fn redis_text(
     declared_version: String,
 ) -> Result<String, ErrorCode> {
     Ok(model_text!(
-        redis,
-        RedisDeclaration,
-        RedisOptions,
+        liannu::ModelKind::Redis,
+        liannu::redis::DEFAULT_MAX_INPUT_BYTES,
         model_input_error,
         &request,
         product,
-        declared_version
+        declared_version,
+        &[],
+        ""
     ))
 }
 
@@ -213,7 +196,8 @@ pub fn redis(
     declared_version: String,
 ) -> Result<serde_json::Value, ErrorCode> {
     let text = redis_text(request, product, declared_version)?;
-    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+    serde_json::from_str(&text)
+        .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 }
 
 /// Milvus（035）：带端点身份的模型分析（文本形态）。
@@ -225,14 +209,14 @@ pub fn milvus_text(
     declared_version: String,
 ) -> Result<String, ErrorCode> {
     Ok(model_text!(
-        milvus,
-        MilvusDeclaration,
-        MilvusOptions,
+        liannu::ModelKind::Milvus,
+        liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
         model_input_error,
-        endpoint & endpoint,
         &request,
         product,
-        declared_version
+        declared_version,
+        &[],
+        &endpoint
     ))
 }
 /// Milvus（035）：契约对象形态。
@@ -244,7 +228,8 @@ pub fn milvus(
     declared_version: String,
 ) -> Result<serde_json::Value, ErrorCode> {
     let text = milvus_text(request, endpoint, product, declared_version)?;
-    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+    serde_json::from_str(&text)
+        .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 }
 
 /// Memcached（043）：命令数组的规范 JSON 文本形态。
@@ -255,13 +240,14 @@ pub fn memcached_text(
     declared_version: String,
 ) -> Result<String, ErrorCode> {
     Ok(model_text!(
-        memcached,
-        MemcachedDeclaration,
-        MemcachedOptions,
+        liannu::ModelKind::Memcached,
+        liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
         model_input_error,
         &request,
         product,
-        declared_version
+        declared_version,
+        &[],
+        ""
     ))
 }
 
@@ -273,7 +259,8 @@ pub fn memcached(
     declared_version: String,
 ) -> Result<serde_json::Value, ErrorCode> {
     let text = memcached_text(request, product, declared_version)?;
-    serde_json::from_str(&text).map_err(|e| liannu_error("internal", e.to_string()))
+    serde_json::from_str(&text)
+        .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 }
 
 #[napi]
@@ -298,7 +285,7 @@ impl Engine {
             Some(n) if n > 0.0 && n.fract() == 0.0 => Some(n as usize),
             Some(n) => {
                 return Err(liannu_error(
-                    "input",
+                    liannu::ERROR_CODE_INPUT,
                     format!("max_length must be a positive integer, got {n}"),
                 ))
             }
@@ -310,8 +297,8 @@ impl Engine {
         if let Some(v) = max_length {
             options.max_length = v;
         }
-        let inner =
-            KernelEngine::new(d, options.clone()).map_err(|e| liannu_error("input", e.message))?;
+        let inner = KernelEngine::new(d, options.clone())
+            .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, e.message))?;
         Ok(Self {
             inner,
             dialect: d,
@@ -339,13 +326,16 @@ impl Engine {
         policy: &Policy,
         filter: String,
     ) -> Result<String, ErrorCode> {
-        let row_filter = liannu::parse_filter(&filter).map_err(|e| liannu_error("input", e))?;
+        let row_filter =
+            liannu::parse_filter(&filter).map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, e))?;
         self.inner
             .guard(&sql, &policy.inner, &row_filter)
             .map(|g| g.to_canonical_json())
             .map_err(|e| match e {
-                liannu::GuardError::Input(i) => liannu_error("input", i.message),
-                liannu::GuardError::Engine(x) => liannu_error("internal", x.message),
+                liannu::GuardError::Input(i) => liannu_error(liannu::ERROR_CODE_INPUT, i.message),
+                liannu::GuardError::Engine(x) => {
+                    liannu_error(liannu::ERROR_CODE_INTERNAL, x.message)
+                }
             })
     }
 
@@ -391,7 +381,7 @@ impl Engine {
     pub fn lint_text(&self, sql: String, policy: &Policy) -> Result<String, ErrorCode> {
         let analysis = self.inner.analyze(&sql, &policy.inner, None);
         serde_json::to_string(&analysis.advisory)
-            .map_err(|e| liannu_error("internal", e.to_string()))
+            .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
     }
 
     /// 规范审核：JS 对象。
@@ -411,7 +401,8 @@ impl Engine {
         let catalog = catalog_from_value(catalog)?;
         let analysis = self.inner.analyze(&sql, &policy.inner, catalog.as_ref());
         let report = liannu::interpret::interpret(&analysis);
-        serde_json::to_string(&report).map_err(|e| liannu_error("internal", e.to_string()))
+        serde_json::to_string(&report)
+            .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
     }
 
     /// 语义解释报告：JS 对象。
@@ -429,17 +420,28 @@ impl Engine {
     #[napi(js_name = "workload_text")]
     pub fn workload_text(&self, input: serde_json::Value) -> Result<String, ErrorCode> {
         let text = if input.is_null() {
-            return Err(liannu_error("input", "workload input is required"));
+            return Err(liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                "workload input is required",
+            ));
         } else if let serde_json::Value::String(text) = &input {
             text.clone()
         } else {
             serde_json::to_string(&input).map_err(|e| {
-                liannu_error("input", format!("workload input is not serializable: {e}"))
+                liannu_error(
+                    liannu::ERROR_CODE_INPUT,
+                    format!("workload input is not serializable: {e}"),
+                )
             })?
         };
         let parsed =
             liannu::workload::parse_input(&text, &liannu::workload::WorkloadOptions::default())
-                .map_err(|e| liannu_error("input", format!("workload input is not valid: {e}")))?;
+                .map_err(|e| {
+                    liannu_error(
+                        liannu::ERROR_CODE_INPUT,
+                        format!("workload input is not valid: {e}"),
+                    )
+                })?;
         let report = liannu::workload::analyze(&parsed, &|sql, dialect| {
             self.inner.sql_fingerprint(dialect, sql)
         });
@@ -457,13 +459,24 @@ impl Engine {
     #[napi(js_name = "explain_text")]
     pub fn explain_text(&self, plan_input: serde_json::Value) -> Result<String, ErrorCode> {
         let input: liannu::explain::PlanInput = if plan_input.is_null() {
-            return Err(liannu_error("input", "plan input is required"));
+            return Err(liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                "plan input is required",
+            ));
         } else if let serde_json::Value::String(text) = &plan_input {
-            serde_json::from_str(text)
-                .map_err(|e| liannu_error("input", format!("plan input is not valid JSON: {e}")))?
+            serde_json::from_str(text).map_err(|e| {
+                liannu_error(
+                    liannu::ERROR_CODE_INPUT,
+                    format!("plan input is not valid JSON: {e}"),
+                )
+            })?
         } else {
-            serde_json::from_value(plan_input)
-                .map_err(|e| liannu_error("input", format!("plan input is not valid: {e}")))?
+            serde_json::from_value(plan_input).map_err(|e| {
+                liannu_error(
+                    liannu::ERROR_CODE_INPUT,
+                    format!("plan input is not valid: {e}"),
+                )
+            })?
         };
         let report = liannu::explain::explain(&input, &liannu::explain::PlanOptions::default());
         Ok(report.to_canonical_json())
@@ -486,7 +499,7 @@ impl Engine {
         let catalog = catalog_from_value(catalog)?;
         let analysis = self.inner.analyze(&sql, &policy.inner, catalog.as_ref());
         serde_json::to_string(&analysis.lineage)
-            .map_err(|e| liannu_error("internal", e.to_string()))
+            .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
     }
 
     /// 血缘输出：JS 对象。
@@ -533,15 +546,23 @@ impl Policy {
         let value = if doc.is_null() {
             serde_json::json!({})
         } else if let serde_json::Value::String(text) = &doc {
-            serde_json::from_str(text)
-                .map_err(|e| liannu_error("input", format!("policy doc is not valid JSON: {e}")))?
+            serde_json::from_str(text).map_err(|e| {
+                liannu_error(
+                    liannu::ERROR_CODE_INPUT,
+                    format!("policy doc is not valid JSON: {e}"),
+                )
+            })?
         } else {
             doc
         };
-        let doc: PolicyDoc = serde_json::from_value(value)
-            .map_err(|e| liannu_error("input", format!("policy doc has invalid fields: {e}")))?;
-        let inner =
-            KernelPolicy::new(doc.clone(), d).map_err(|e| liannu_error("policy", e.message))?;
+        let doc: PolicyDoc = serde_json::from_value(value).map_err(|e| {
+            liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                format!("policy doc has invalid fields: {e}"),
+            )
+        })?;
+        let inner = KernelPolicy::new(doc.clone(), d)
+            .map_err(|e| liannu_error(liannu::ERROR_CODE_POLICY, e.message))?;
         Ok(Self {
             inner,
             doc,
@@ -561,11 +582,19 @@ fn format_report_inner(
         FormatOptions::default()
     } else if let serde_json::Value::String(text) = &options {
         // JSON 文本形态：与 wasm 绑定同构。
-        serde_json::from_str(text)
-            .map_err(|e| liannu_error("input", format!("format options are not valid JSON: {e}")))?
+        serde_json::from_str(text).map_err(|e| {
+            liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                format!("format options are not valid JSON: {e}"),
+            )
+        })?
     } else {
-        serde_json::from_value(options)
-            .map_err(|e| liannu_error("input", format!("format options are not valid: {e}")))?
+        serde_json::from_value(options).map_err(|e| {
+            liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                format!("format options are not valid: {e}"),
+            )
+        })?
     };
     Ok(liannu::format_report(sql, d, &opts))
 }
@@ -578,7 +607,8 @@ pub fn format_text(
     options: serde_json::Value,
 ) -> Result<String, ErrorCode> {
     let report = format_report_inner(&sql, &dialect, options)?;
-    serde_json::to_string(&report).map_err(|e| liannu_error("internal", e.to_string()))
+    serde_json::to_string(&report)
+        .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 }
 
 /// 格式化：结果报告的 JS 对象。
@@ -644,14 +674,18 @@ struct TaskInput {
 impl TaskInput {
     fn engine(&self) -> napi::Result<KernelEngine> {
         KernelEngine::new(self.dialect, self.options.clone())
-            .map_err(|e| task_error("input", e.message))
+            .map_err(|e| task_error(liannu::ERROR_CODE_INPUT, e.message))
     }
     fn policy(&self) -> napi::Result<KernelPolicy> {
         let Some((doc, dialect)) = &self.policy else {
             // 只有不消费策略的任务才会是 None；带策略的任务缺策略属绑定层内部错误。
-            return Err(task_error("internal", "policy is required for this task"));
+            return Err(task_error(
+                liannu::ERROR_CODE_INTERNAL,
+                "policy is required for this task",
+            ));
         };
-        KernelPolicy::new(doc.clone(), *dialect).map_err(|e| task_error("policy", e.message))
+        KernelPolicy::new(doc.clone(), *dialect)
+            .map_err(|e| task_error(liannu::ERROR_CODE_POLICY, e.message))
     }
     fn catalog(&self) -> napi::Result<Option<Catalog>> {
         if self.catalog.is_null() {
@@ -659,7 +693,12 @@ impl TaskInput {
         }
         serde_json::from_value(self.catalog.clone())
             .map(Some)
-            .map_err(|e| task_error("input", format!("catalog is not valid: {e}")))
+            .map_err(|e| {
+                task_error(
+                    liannu::ERROR_CODE_INPUT,
+                    format!("catalog is not valid: {e}"),
+                )
+            })
     }
 }
 
@@ -714,13 +753,14 @@ define_task!(CheckTask, |input, engine, policy, catalog| {
     Ok(engine.check(&input.sql, &policy).to_canonical_json())
 });
 define_task!(GuardTask, |input, engine, policy, catalog| {
-    let row_filter = liannu::parse_filter(&input.filter).map_err(|e| task_error("input", e))?;
+    let row_filter =
+        liannu::parse_filter(&input.filter).map_err(|e| task_error(liannu::ERROR_CODE_INPUT, e))?;
     engine
         .guard(&input.sql, &policy, &row_filter)
         .map(|g| g.to_canonical_json())
         .map_err(|e| match e {
-            liannu::GuardError::Input(i) => task_error("input", i.message),
-            liannu::GuardError::Engine(x) => task_error("internal", x.message),
+            liannu::GuardError::Input(i) => task_error(liannu::ERROR_CODE_INPUT, i.message),
+            liannu::GuardError::Engine(x) => task_error(liannu::ERROR_CODE_INTERNAL, x.message),
         })
 });
 define_task!(AnalyzeTask, |input, engine, policy, catalog| {
@@ -730,16 +770,17 @@ define_task!(AnalyzeTask, |input, engine, policy, catalog| {
 });
 define_task!(LintTask, |input, engine, policy, catalog| {
     serde_json::to_string(&engine.analyze(&input.sql, &policy, None).advisory)
-        .map_err(|e| task_error("internal", e.to_string()))
+        .map_err(|e| task_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 });
 define_task!(InterpretTask, |input, engine, policy, catalog| {
     let analysis = engine.analyze(&input.sql, &policy, catalog.as_ref());
     serde_json::to_string(&liannu::interpret::interpret(&analysis))
-        .map_err(|e| task_error("internal", e.to_string()))
+        .map_err(|e| task_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 });
 define_task!(LineageTask, |input, engine, policy, catalog| {
     let analysis = engine.analyze(&input.sql, &policy, catalog.as_ref());
-    serde_json::to_string(&analysis.lineage).map_err(|e| task_error("internal", e.to_string()))
+    serde_json::to_string(&analysis.lineage)
+        .map_err(|e| task_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
 });
 define_task!(CatalogTask, no_policy, |input, engine, catalog| {
     match liannu::catalog::build_from_ddl(&input.sql, engine.dialect().name()) {
@@ -874,13 +915,24 @@ impl Engine {
         plan_input: serde_json::Value,
     ) -> Result<AsyncTask<PlanExplainTask>, ErrorCode> {
         let input: liannu::explain::PlanInput = if plan_input.is_null() {
-            return Err(liannu_error("input", "plan input is required"));
+            return Err(liannu_error(
+                liannu::ERROR_CODE_INPUT,
+                "plan input is required",
+            ));
         } else if let serde_json::Value::String(text) = &plan_input {
-            serde_json::from_str(text)
-                .map_err(|e| liannu_error("input", format!("plan input is not valid JSON: {e}")))?
+            serde_json::from_str(text).map_err(|e| {
+                liannu_error(
+                    liannu::ERROR_CODE_INPUT,
+                    format!("plan input is not valid JSON: {e}"),
+                )
+            })?
         } else {
-            serde_json::from_value(plan_input)
-                .map_err(|e| liannu_error("input", format!("plan input is not valid: {e}")))?
+            serde_json::from_value(plan_input).map_err(|e| {
+                liannu_error(
+                    liannu::ERROR_CODE_INPUT,
+                    format!("plan input is not valid: {e}"),
+                )
+            })?
         };
         Ok(AsyncTask::new(PlanExplainTask(input)))
     }
@@ -931,7 +983,8 @@ impl Task for FormatTask {
     fn compute(&mut self) -> napi::Result<String> {
         let report = format_report_inner(&self.sql, self.dialect.name(), self.options.clone())
             .map_err(|e| task_error(e.status.as_ref(), e.reason))?;
-        serde_json::to_string(&report).map_err(|e| task_error("internal", e.to_string()))
+        serde_json::to_string(&report)
+            .map_err(|e| task_error(liannu::ERROR_CODE_INTERNAL, e.to_string()))
     }
 
     fn resolve(&mut self, _env: Env, output: String) -> napi::Result<String> {
@@ -997,20 +1050,23 @@ impl Task for ModelTask {
     fn compute(&mut self) -> napi::Result<String> {
         // 与同步自由函数共用 model_text! 的同一段内核调用表达；错误统一 input 口径
         // （[code] 前缀形态与 task_error 一致）。
-        let err = |e: liannu::envelope::EnvelopeError| task_error("input", e.to_string());
+        let err = |e: liannu::envelope::EnvelopeError| {
+            task_error(liannu::ERROR_CODE_INPUT, e.to_string())
+        };
         Ok(match &self.0 {
             ModelTaskInput::Mongo {
                 request,
                 product,
                 declared_version,
             } => model_text!(
-                mongo,
-                MongoDeclaration,
-                MongoOptions,
+                liannu::ModelKind::Mongodb,
+                liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
                 err,
                 request,
-                product.clone(),
-                declared_version.clone()
+                product,
+                declared_version,
+                &[],
+                ""
             ),
             ModelTaskInput::Es {
                 request,
@@ -1018,27 +1074,28 @@ impl Task for ModelTask {
                 declared_version,
                 targets,
             } => model_text!(
-                es,
-                EsDeclaration,
-                EsOptions,
+                liannu::ModelKind::Elasticsearch,
+                liannu::es::DEFAULT_MAX_INPUT_BYTES,
                 err,
                 request,
-                product.clone(),
-                declared_version.clone(),
-                targets.clone()
+                product,
+                declared_version,
+                &targets,
+                ""
             ),
             ModelTaskInput::Redis {
                 request,
                 product,
                 declared_version,
             } => model_text!(
-                redis,
-                RedisDeclaration,
-                RedisOptions,
+                liannu::ModelKind::Redis,
+                liannu::redis::DEFAULT_MAX_INPUT_BYTES,
                 err,
                 request,
-                product.clone(),
-                declared_version.clone()
+                product,
+                declared_version,
+                &[],
+                ""
             ),
             ModelTaskInput::Milvus {
                 request,
@@ -1046,27 +1103,28 @@ impl Task for ModelTask {
                 product,
                 declared_version,
             } => model_text!(
-                milvus,
-                MilvusDeclaration,
-                MilvusOptions,
+                liannu::ModelKind::Milvus,
+                liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
                 err,
-                endpoint endpoint,
                 request,
-                product.clone(),
-                declared_version.clone()
+                product,
+                declared_version,
+                &[],
+                endpoint
             ),
             ModelTaskInput::Memcached {
                 request,
                 product,
                 declared_version,
             } => model_text!(
-                memcached,
-                MemcachedDeclaration,
-                MemcachedOptions,
+                liannu::ModelKind::Memcached,
+                liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
                 err,
                 request,
-                product.clone(),
-                declared_version.clone()
+                product,
+                declared_version,
+                &[],
+                ""
             ),
         })
     }
@@ -1143,4 +1201,21 @@ pub fn memcached_async(
         product,
         declared_version,
     }))
+}
+
+#[cfg(test)]
+mod error_code_guard {
+    /// 评审 2026-12-27 B-4 护栏：错误码词表单点在内核 `liannu::ERROR_CODE_*`，
+    /// 本 crate 源码（实现段）不得再出现引号包裹的错误码字面量。
+    #[test]
+    fn error_code_vocabulary_comes_from_core_constants_only() {
+        let text = include_str!("lib.rs");
+        let implementation = text.split("#[cfg(test)]").next().expect("impl section");
+        for word in ["\"input\"", "\"policy\"", "\"internal\""] {
+            assert!(
+                !implementation.contains(word),
+                "错误码字面量 {word} 应改用 liannu::ERROR_CODE_* 常量"
+            );
+        }
+    }
 }

@@ -30,6 +30,14 @@ public final class LiannuTypes {
         long version
     ) {}
 
+    public record WorkspaceConfig(
+        String dialect,
+        java.util.Map<String, Object> dialects,
+        java.util.Map<String, Object> format,
+        java.util.Map<String, Object> lint,
+        String policy_file
+    ) {}
+
     public record DefaultPolicyDoc(
         String dialect,
         PolicyDoc policy,
@@ -327,6 +335,14 @@ public final class LiannuTypes {
         String message
     ) {}
 
+    public enum EsInvalidCode {
+        Malformed,
+        TooLarge,
+        UnknownField,
+        UnknownQueryType,
+        UnknownAggType,
+    }
+
     public enum Evidence {
         A,
         B,
@@ -446,6 +462,12 @@ public final class LiannuTypes {
         String message
     ) {}
 
+    public enum MemcachedInvalidCode {
+        Malformed,
+        TooLarge,
+        ArityMismatch,
+    }
+
     public record Metrics(
         long aggregate_functions,
         long case_count,
@@ -489,6 +511,13 @@ public final class LiannuTypes {
         String message
     ) {}
 
+    public enum MilvusInvalidCode {
+        Malformed,
+        TooLarge,
+        UnknownEndpoint,
+        UnknownField,
+    }
+
     public enum ModelKind {
         mongodb,
         elasticsearch,
@@ -517,6 +546,12 @@ public final class LiannuTypes {
         MongoCode code,
         String message
     ) {}
+
+    public enum MongoInvalidCode {
+        Malformed,
+        TooLarge,
+        UnknownTypeTag,
+    }
 
     public enum Newline {
         lf,
@@ -671,6 +706,12 @@ public final class LiannuTypes {
         String message
     ) {}
 
+    public enum RedisInvalidCode {
+        Malformed,
+        TooLarge,
+        ArityMismatch,
+    }
+
     public record RelatedEvidence(
         String association_kind,
         String reference_id,
@@ -684,7 +725,6 @@ public final class LiannuTypes {
         String contract_version,
         Dialect dialect,
         Evidence dialect_evidence,
-        Tier dialect_tier,
         String engine_version,
         java.util.List<Finding> findings,
         TableRef main_table,
@@ -846,11 +886,6 @@ public final class LiannuTypes {
         String name,
         String schema
     ) {}
-
-    public enum Tier {
-        certified,
-        experimental,
-    }
 
     public record TimeWindow(
         long end,

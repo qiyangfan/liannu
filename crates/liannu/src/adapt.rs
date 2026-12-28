@@ -375,11 +375,20 @@ impl<'a> ModelBuilder<'a> {
     }
 
     /// CTE 名判定（简写补记口径）：已消费的定义体别名 + 尚未消费的宿主 WITH
-    /// 别名（pending 队列），与 TableFactor 钩子处的 is_cte_name 在产物侧
-    /// 对齐。
+    /// 别名（pending 队列）。比较语义与 TableFactor 钩子处的 is_cte_name 单源
+    /// 同一函数（identifier_matches，方言感知）：集合体简写与普通表引用对同一
+    /// 逻辑 CTE 名必须归同一类——曾经这里用 text/quoted 逐字比较，Postgres 未加
+    /// 引号折叠下 `UNION TABLE FOO` 引用小写定义体被归成基表（评审 2026-12-27）。
     fn is_shorthand_cte_name(&self, ident: &Ident) -> bool {
-        let same = |c: &Ident| c.text == ident.text && c.quoted == ident.quoted;
-        self.ctes.iter().any(same) || self.pending_cte_bodies.iter().any(|(_, a)| same(a))
+        let mode = self.pack.identifier_matching.table_mode();
+        let hit = |text: &str, quoted: bool| {
+            crate::dialect::pack::identifier_matches(text, quoted, &ident.text, ident.quoted, mode)
+        };
+        self.ctes.iter().any(|c| hit(&c.text, c.quoted))
+            || self
+                .pending_cte_bodies
+                .iter()
+                .any(|(_, a)| hit(&a.text, a.quoted))
     }
 
     /// 集合运算分支里的写节点：分支不走 pre_visit_query（只有 Query 才走），
@@ -815,9 +824,10 @@ fn write_audit(stmt: &Statement) -> crate::model::StatementAudit {
                         Some("on_duplicate_key_update")
                     }
                     sqlparser::ast::OnInsert::OnConflict(_) => Some("on_conflict"),
-                    // 解析器新增的 upsert 形态：按 on_conflict 同类的「冲突处理」
-                    // 形态报告，不猜测具体语义
-                    _ => Some("on_conflict"),
+                    // 解析器新增的 upsert 形态：拿不准就 None（与 select_shape 的
+                    // 「无法归一的形态不猜测」同口径）。谎报成 on_conflict 会让
+                    // PERF.028 的 params 失真——少报好于错报。
+                    _ => None,
                 };
             }
         }
@@ -965,9 +975,8 @@ fn collect_projection_subqueries(select: &Select, out: &mut Vec<usize>) {
 }
 
 fn collect_expr_subqueries(expr: &Expr, out: &mut Vec<usize>) {
-    if let Expr::Subquery(query) = expr {
-        out.push(query.as_ref() as *const Query as usize);
-    }
+    // 根表达式也是 visitor 的访问对象（Expr::visit 先回调 pre_visit_expr），
+    // 不再手工预推根节点——曾经根是 Subquery 时同一指针被推两次。
     let _ = expr.visit(&mut SubqueryPtrCollector(out));
 }
 
@@ -1935,6 +1944,42 @@ mod tests {
                 .iter()
                 .find(|table| table.name.text.eq_ignore_ascii_case(&main.name.text))
                 .expect("table reference");
+            assert_eq!(table.kind == TableKind::Cte, expect_cte, "{sql}: {table:?}");
+        }
+    }
+
+    #[test]
+    fn shorthand_table_classification_uses_dialect_identifier_matching() {
+        // 集合体 TABLE 简写（SetExpr::Table）与 FROM 表引用对同一 CTE 名必须
+        // 归同一类：比较语义单源 identifier_matches（方言感知）。旧实现在这里
+        // 用 text/quoted 逐字比较——Postgres 未加引号折叠下 `UNION TABLE FOO`
+        // 引用小写定义体被归成基表（评审 2026-12-27 P1-4）。
+        let cases = [
+            // 未加引号引用小写定义体：Postgres 折叠 → CTE。
+            (
+                Dialect::Postgres,
+                "WITH foo AS (SELECT 1) SELECT 1 UNION TABLE FOO",
+                true,
+            ),
+            // 定义体带引号、引用不带：引号轴独立维度，不折叠 → 基表。
+            (
+                Dialect::Postgres,
+                r#"WITH "FOO" AS (SELECT 1) SELECT 1 UNION TABLE FOO"#,
+                false,
+            ),
+        ];
+        for (dialect, sql, expect_cte) in cases {
+            let stmt = Parser::parse_sql(crate::parse::parser_for(dialect), sql)
+                .expect("parses")
+                .into_iter()
+                .next()
+                .expect("one statement");
+            let model = build_model(&stmt, dialect.pack());
+            let table = model
+                .tables
+                .iter()
+                .find(|t| t.name.text == "FOO")
+                .expect("shorthand table reference");
             assert_eq!(table.kind == TableKind::Cte, expect_cte, "{sql}: {table:?}");
         }
     }

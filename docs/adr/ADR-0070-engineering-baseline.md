@@ -326,3 +326,94 @@ docs/）已齐，成稿需 owner 主导叙事，代理可按需起草单篇，�
 - 保留 `PASS_SUM == 0` 失败条件：拒绝，它无法区分格式不兼容与合法的全跳过 major bump。
 - 常驻检查 main 分支：拒绝，发布前主分支允许有意的大版本破坏；门禁仍只在版本 tag 或手动触发时运行。
 
+
+## ADR-0099 CTE 可见性单源化与比较语义统一
+
+状态：已接受　日期：2026-12-27
+
+## 决策
+
+CTE 可见性判定为引擎单一事实：adapt 层的作用域产物是唯一权威，resolve / profile
+按需消费其超集，不再各贴一份同构实现。名字比较语义全仓单源 `identifier_matches`
+（方言感知）：CTE 名判定、简写补记、主表来源、血缘回填等所有「名字是否指同一
+CTE」的位置一律走它，禁止出现 text/quoted 逐字比较或无条件 ASCII 折叠的第三种
+口径。本轮已修复简写补记路径的逐字比较（`UNION TABLE FOO` 在 Postgres 未加引号
+折叠下被归成基表，对抗用例入库 adapt.rs）；resolve / profile / cte_projection_text
+的比较点按同口径逐步收敛，随对 corpus 回放的逐字节甄别推进。
+
+## 理由
+
+五轮评审（N2/N3 → 三次缺陷 → 四次缺陷 → 五次缺陷）全部打在 CTE 可见性一个机制
+上，根因是同一概念多套并行实现与三种比较语义并存——注释声称对齐而实现不齐。
+收敛到单一事实源与单一比较函数后，新增方言只需方言包数据，机制回归面从「六处
+同步」缩为「一处」。
+
+## 备选方案
+
+- 为 CTE 可见性建 trait 抽象层：拒绝——问题不是缺抽象而是事实多源，间接层只会
+  掩盖第二份实现。
+- 全部位置立即改为同构调用：分步——resolve 需更细语义（歧义状态）保留其超集，
+  比较函数先单源；结构性归并待对应域的下次迭代顺手完成，避免一次大改动碰
+  冻结语料。
+
+## ADR-0100 lineage 登记为第六个树消费边界模块
+
+状态：已接受　日期：2026-12-27
+
+## 决策
+
+`lineage.rs` 正式列入 ADR-0072 的「树消费边界模块」白名单（engine / format /
+catalog / profile / resolve / lineage 六模块），AGENTS.md、ADR 与
+architecture.rs 门禁注释三处同步登记。选登记而非归位：lineage 沿作用域树做
+列级追踪，与 resolve/profile 同属消费 AST 的边界职责，把 AST 触点搬进 parse/
+只会把血缘逻辑劈成两半；登记同时把「新树消费模块必须三处同步」写进门禁注释。
+
+## 理由
+
+e90b9c8 把 lineage_stage 从 engine.rs 挪入独立文件时，AGENTS.md、ADR-0072 与
+门禁扫描注释三处都没跟上——文档口径与机器门禁脱节，下一个新模块照抄先例会让
+白名单静默膨胀。登记是把事实显式化，归位是把逻辑劈开；前者成本一行、后者引入
+新的耦合。
+
+## 备选方案
+
+- 把 lineage 的 AST 触点归位 parse/：拒绝——血缘按作用域树追踪列级来源，与
+  parse/ 的「适配与词法」职责不同域，劈开会破坏「一次解析处处一致」的十矢复用。
+- 维持现状不改文档：拒绝——三份清单与代码不一致本身就是违纪，机器门禁的
+  豁免边界必须可审计。
+
+## ADR-0101 PyPI 发布工作流落地与门禁清单单源化
+
+状态：已接受　日期：2026-12-28
+
+## 决策
+
+release-engineering 规格的「Python 轮子」一项落地为 `.github/workflows/release.yml`：
+推 v* tag 触发，maturin-action（v1.51.0）六路轮子矩阵（linux x86_64/aarch64 glibc、
+musl 同两架构、macOS universal2 一只轮子覆盖双架构、windows x86_64）+ sdist 并行构建，
+装轮子烟测（全量 pytest 门禁）后经 PyPI trusted publishing（OIDC，无长期令牌，PEP 740
+attestation 自动附带）上传；上传作业挂需人工批准的 environment `pypi`，且钉在版本 tag
+上（非 tag 触发一律不上传）。同时把 ci.yml 的四个门禁作业（gates/coverage/min-rust/
+semver-checks）原样抽为可复用工作流 gates.yml，ci.yml 与 release.yml 都调用它——
+门禁清单只此一份。semver-checks 的 tag 触发语义不变（ADR-0098 的「tag-only 发布门禁
+可达」改由 release.yml 的调用继承 github.ref 承接），ci.yml 不再订阅 tags 事件以免
+同一 tag 把门禁跑两遍。
+
+## 理由
+
+ci 与 release 各抄一份门禁清单必然漂移（e90b9c8 三份清单没跟上是同族前科）；抽成
+workflow_call 后两处行为由同一定义保证。macOS 不用双作业而是 universal2：x86_64
+原生运行器在公共仓的供给不稳，universal2 单轮子双架构同时满足规格的 arm64+x86_64
+矩阵且省一路构建。musl 轮子只构建不烟测：musllinux 轮子装不进 glibc 运行器，而烟测
+环境再造一套 Alpine 容器的波动面大于收益，方向仍是 fail-closed（烟测覆盖四路主流）。
+
+## 备选方案
+
+- ci/release 各自维护门禁清单：拒绝——同族漂移前科在案，两份清单的长期维护成本高于
+  一次性抽取。
+- release.yml 经 API 轮询等 ci.yml 跑完再上传（不抽可复用工作流）：拒绝——轮询有
+  竞态（run 未注册时查不到），且规格要求的是发布流水线自身先跑门禁，不是等另一条
+  流水线。
+- main 分支保护的必过检查名从 `gates/coverage/min-rust/semver-checks` 变为
+  `gates / gates` 等调用方前缀形态：与本次提交同步改保护规则，属迁移成本而非缺陷；
+  enforce_admins 关闭，owner 可随时兜底。

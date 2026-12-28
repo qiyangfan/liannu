@@ -145,9 +145,9 @@ fn check_model(
         Ok(report) => report,
         Err(e) => return Ok(tool_error_result(format!("invalid declaration: {e}"))),
     };
-    if report.verdict() == liannu::Verdict::Error
-        && serde_json::from_str::<serde_json::Value>(request).is_err()
-    {
+    // isError 判据消费内核分类产物（is_input_malformed）——入口不再对同一段
+    // 请求字节重跑 serde 解析复推内核已完成分类（评审 2026-12-27 A-6）。
+    if report.is_input_json_malformed() {
         return Ok(tool_error_result(format!("invalid {label} request JSON")));
     }
     structured_result(

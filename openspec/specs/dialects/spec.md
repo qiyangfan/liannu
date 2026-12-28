@@ -8,25 +8,25 @@
 
 ### Requirement: 报告标明方言与档位
 
-每份报告 SHALL 含 dialect、dialect_tier 与 dialect_evidence 三个字段；dialect 取值为已登记的方言名，dialect_tier 对全部已登记方言 SHALL 为 `certified`，dialect_evidence 取值为 `A` 或 `B`。
+每份报告 SHALL 含 dialect 与 dialect_evidence 两个字段；dialect 取值为已登记的方言名，dialect_evidence 取值为 `A` 或 `B`。（曾有的 `dialect_tier` 弃用字段已随报告契约 3.0.0 移除——002 弃用政策保留期已过。）
 
 #### Scenario: 有官方裁判的方言报告
 
 - **GIVEN** 方言为 `postgres`
 - **WHEN** 判定任意输入
-- **THEN** 报告的 dialect 为 `postgres`，dialect_tier 为 `certified`，dialect_evidence 为 `A`
+- **THEN** 报告的 dialect 为 `postgres`，dialect_evidence 为 `A`
 
 #### Scenario: 认证档报告
 
 - **GIVEN** 方言为 `postgres`
 - **WHEN** 判定任意输入
-- **THEN** 报告的 dialect 为 `postgres`，dialect_tier 为 `certified`
+- **THEN** 报告的 dialect 为 `postgres`
 
 #### Scenario: 实验档报告
 
 - **GIVEN** 方言为 `oracle` 且已声明允许实验档
 - **WHEN** 判定任意输入
-- **THEN** 报告的 dialect_tier 为 `experimental`
+- **THEN** 方言按未登记处理（实验档已废弃；报告不再有 tier 字段）
 
 #### Scenario: 没有官方裁判的方言报告
 
@@ -36,13 +36,13 @@
 
 ### Requirement: 判定规则不随方言分叉
 
-策略关闭方言默认清单时，对只含标准写法的同一组输入与同一策略，各已登记方言的判定结果除 dialect、dialect_tier 与 dialect_evidence 三个字段外 SHALL 逐字节相同。
+策略关闭方言默认清单时，对只含标准写法的同一组输入与同一策略，各已登记方言的判定结果除 dialect 与 dialect_evidence 两个字段外 SHALL 逐字节相同。
 
 #### Scenario: 方言无关查询在各方言上一致
 
 - **GIVEN** 一组只用标准写法的查询（含一条放行、一条写语句、一条命中禁止函数、一条跨 schema、一条带行锁子句），同一策略（关闭方言默认），方言分别为全部 14 种已登记方言
 - **WHEN** 逐个方言回放该组查询
-- **THEN** 各方言的输出除 dialect、dialect_tier 与 dialect_evidence 外逐字节相同
+- **THEN** 各方言的输出除 dialect 与 dialect_evidence 外逐字节相同
 
 ### Requirement: 十四种方言全部默认可用
 

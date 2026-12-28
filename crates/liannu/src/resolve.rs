@@ -855,7 +855,11 @@ fn entry_display_name(entry: &SourceEntry) -> Option<String> {
 
 /// 表达式的输出列名与直通信息（`SELECT a` → (a, (表?, a?, true))）。
 /// 输出列定名：名字、定义侧引号标记（023 列类引号轴）、来源三元组（血缘用）。
-fn expr_output_name(expr: &Expr) -> (String, bool, (Option<String>, Option<String>, bool)) {
+/// 投影项的表达式定名（pass ③ 与血缘共用；评审 2026-12-27 C-1：lineage
+/// 曾各持一份 expr_name 副本，罕见变体 ExprWithAliases 两侧 match 臂已分叉）。
+pub(crate) fn expr_output_name(
+    expr: &Expr,
+) -> (String, bool, (Option<String>, Option<String>, bool)) {
     match expr {
         Expr::Identifier(id) => (
             id.value.clone(),

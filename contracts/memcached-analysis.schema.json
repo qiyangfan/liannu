@@ -35,7 +35,7 @@
   ],
   "$defs": {
     "MemcachedCode": {
-      "description": "模型发现码。",
+      "description": "稳定输入错误码。\n模型发现码。",
       "type": "string",
       "enum": [
         "INPUT_MALFORMED",

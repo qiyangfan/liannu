@@ -55,12 +55,6 @@ pub struct MemcachedCommandEntry {
 }
 
 /// 稳定输入错误码。
-pub mod code {
-    pub const INPUT_MALFORMED: &str = "MEMCACHED_INPUT_MALFORMED";
-    pub const INPUT_TOO_LARGE: &str = "MEMCACHED_INPUT_TOO_LARGE";
-    pub const ARITY_MISMATCH: &str = "MEMCACHED_ARITY_MISMATCH";
-}
-
 /// 模型发现码。
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, schemars::JsonSchema,
@@ -102,9 +96,27 @@ pub struct MemcachedPayload {
 /// 已解析的请求形态；内容错误保留为模型内 ERROR 请求。
 #[derive(Debug, Clone, schemars::JsonSchema)]
 pub enum MemcachedRequest {
-    Command { name: String, args: Vec<String> },
-    Unsupported { name: String },
-    Invalid { code: &'static str, message: String },
+    Command {
+        name: String,
+        args: Vec<String>,
+    },
+    Unsupported {
+        name: String,
+    },
+    Invalid {
+        code: MemcachedInvalidCode,
+        message: String,
+    },
+}
+
+/// Invalid 通道的稳定码（封闭枚举）：analyze 边界的映射由编译器穷尽——
+/// 曾经 `&'static str` 通道靠手写映射臂回接 code:: 串，通配兜底会把未来
+/// 新码静默标成 INPUT_MALFORMED（方向安全但码错，评审 2026-12-27 A-3）。
+#[derive(Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+pub enum MemcachedInvalidCode {
+    Malformed,
+    TooLarge,
+    ArityMismatch,
 }
 
 /// Memcached 分析输入。
@@ -148,33 +160,41 @@ pub fn parse_input(
         declared_version,
     } = declaration;
     crate::envelope::validate_declaration(&product, &declared_version)?;
-    let invalid = |code: &'static str, message: String| {
+    let invalid = |code: MemcachedInvalidCode, message: String| {
         Ok(MemcachedInput {
             product: product.clone(),
             declared_version: declared_version.clone(),
             request: MemcachedRequest::Invalid { code, message },
         })
     };
-    let value =
-        match crate::envelope::gate_input(raw, options.max_input_bytes, "invalid command json") {
-            Ok(value) => value,
-            Err(crate::envelope::InputGateError::TooLarge(message)) => {
-                return invalid(code::INPUT_TOO_LARGE, message)
-            }
-            Err(crate::envelope::InputGateError::Malformed(message)) => {
-                return invalid(code::INPUT_MALFORMED, message)
-            }
-        };
+    let value = match crate::envelope::gate_input(
+        raw,
+        options.max_input_bytes,
+        "invalid command json",
+        |_| Ok(()),
+    ) {
+        Ok(value) => value,
+        Err(crate::envelope::InputGateError::TooLarge(message)) => {
+            return invalid(MemcachedInvalidCode::TooLarge, message)
+        }
+        Err(crate::envelope::InputGateError::Malformed(message)) => {
+            return invalid(MemcachedInvalidCode::Malformed, message)
+        }
+        Err(crate::envelope::InputGateError::Model(_)) => {
+            // 中段钩子是 |_| Ok(())：本模型无前置检查，该臂不可达。
+            unreachable!("no-op middle hook never fails")
+        }
+    };
     let Some(items) = value.as_array() else {
         return invalid(
-            code::INPUT_MALFORMED,
+            MemcachedInvalidCode::Malformed,
             "command input must be a json array of strings; inline and object forms are rejected"
                 .to_string(),
         );
     };
     if items.is_empty() {
         return invalid(
-            code::INPUT_MALFORMED,
+            MemcachedInvalidCode::Malformed,
             "command array must not be empty".to_string(),
         );
     }
@@ -183,7 +203,7 @@ pub fn parse_input(
     for item in items {
         let Some(text) = item.as_str() else {
             return invalid(
-                code::INPUT_MALFORMED,
+                MemcachedInvalidCode::Malformed,
                 "every command array element must be a string".to_string(),
             );
         };
@@ -192,7 +212,7 @@ pub fn parse_input(
     let head = parts.remove(0);
     if head.is_empty() || head.chars().any(char::is_whitespace) {
         return invalid(
-            code::INPUT_MALFORMED,
+            MemcachedInvalidCode::Malformed,
             "command name must be one non-empty protocol token".to_string(),
         );
     }
@@ -241,12 +261,15 @@ pub fn parse_input(
     })
 }
 
-fn validate_command(entry: &CommandEntry, args: &[String]) -> Result<(), (&'static str, String)> {
+fn validate_command(
+    entry: &CommandEntry,
+    args: &[String],
+) -> Result<(), (MemcachedInvalidCode, String)> {
     let arity_matches =
         args.len() >= entry.min_args && entry.max_args.is_none_or(|maximum| args.len() <= maximum);
     if !arity_matches {
         return Err((
-            code::ARITY_MISMATCH,
+            MemcachedInvalidCode::ArityMismatch,
             format!(
                 "command {} expects {}..{} arguments; received {}",
                 entry.name,
@@ -264,7 +287,7 @@ fn validate_command(entry: &CommandEntry, args: &[String]) -> Result<(), (&'stat
         && args.last().map(String::as_str) != Some("noreply")
     {
         return Err((
-            code::INPUT_MALFORMED,
+            MemcachedInvalidCode::Malformed,
             format!(
                 "command {} only accepts noreply as its optional trailing argument",
                 entry.name
@@ -278,7 +301,7 @@ fn validate_command(entry: &CommandEntry, args: &[String]) -> Result<(), (&'stat
             .is_some_and(|value| value.parse::<i128>().is_ok())
         {
             return Err((
-                code::INPUT_MALFORMED,
+                MemcachedInvalidCode::Malformed,
                 format!(
                     "command {} argument {} must be an integer",
                     entry.name,
@@ -294,7 +317,7 @@ fn validate_command(entry: &CommandEntry, args: &[String]) -> Result<(), (&'stat
             .is_some_and(f64::is_finite);
         if !valid {
             return Err((
-                code::INPUT_MALFORMED,
+                MemcachedInvalidCode::Malformed,
                 format!(
                     "command {} argument {} must be a finite number",
                     entry.name,
@@ -314,7 +337,7 @@ fn validate_command(entry: &CommandEntry, args: &[String]) -> Result<(), (&'stat
                     .any(|character| character.is_control() || character.is_whitespace())
             {
                 return Err((
-                    code::INPUT_MALFORMED,
+                    MemcachedInvalidCode::Malformed,
                     format!(
                         "command {} contains a key that violates the 250-byte key limit",
                         entry.name
@@ -328,31 +351,31 @@ fn validate_command(entry: &CommandEntry, args: &[String]) -> Result<(), (&'stat
         "flush_all" => validate_flush_all(args)?,
         "lru mode" if !matches!(args.first().map(String::as_str), Some("flat" | "segmented")) => {
             return Err((
-                code::INPUT_MALFORMED,
+                MemcachedInvalidCode::Malformed,
                 "lru mode expects flat or segmented".to_string(),
             ));
         }
         "lru_crawler crawl" if !valid_class_list(&args[0], false) => {
             return Err((
-                code::INPUT_MALFORMED,
+                MemcachedInvalidCode::Malformed,
                 "lru_crawler crawl expects class ids or all".to_string(),
             ));
         }
         "lru_crawler metadump" | "lru_crawler mgdump" if !valid_class_list(&args[0], true) => {
             return Err((
-                code::INPUT_MALFORMED,
+                MemcachedInvalidCode::Malformed,
                 "lru_crawler dump expects class ids, all, or hash".to_string(),
             ));
         }
         "shutdown" if args.first().is_some_and(|value| value != "graceful") => {
             return Err((
-                code::INPUT_MALFORMED,
+                MemcachedInvalidCode::Malformed,
                 "shutdown only accepts graceful as an argument".to_string(),
             ));
         }
         "slabs automove" if !matches!(args.first().map(String::as_str), Some("0" | "1" | "2")) => {
             return Err((
-                code::INPUT_MALFORMED,
+                MemcachedInvalidCode::Malformed,
                 "slabs automove expects 0, 1, or 2".to_string(),
             ));
         }
@@ -372,7 +395,7 @@ fn validate_command(entry: &CommandEntry, args: &[String]) -> Result<(), (&'stat
             }) =>
         {
             return Err((
-                code::INPUT_MALFORMED,
+                MemcachedInvalidCode::Malformed,
                 "watch contains an unregistered watcher".to_string(),
             ));
         }
@@ -381,7 +404,7 @@ fn validate_command(entry: &CommandEntry, args: &[String]) -> Result<(), (&'stat
     Ok(())
 }
 
-fn validate_flush_all(args: &[String]) -> Result<(), (&'static str, String)> {
+fn validate_flush_all(args: &[String]) -> Result<(), (MemcachedInvalidCode, String)> {
     let valid = match args {
         [] => true,
         [noreply] if noreply == "noreply" => true,
@@ -393,7 +416,7 @@ fn validate_flush_all(args: &[String]) -> Result<(), (&'static str, String)> {
         Ok(())
     } else {
         Err((
-            code::INPUT_MALFORMED,
+            MemcachedInvalidCode::Malformed,
             "flush_all expects [delay] [noreply] in protocol order".to_string(),
         ))
     }
@@ -420,9 +443,9 @@ pub fn analyze(input: &MemcachedInput) -> ModelEnvelope {
             None,
             vec![MemcachedFinding {
                 code: match *error_code {
-                    code::INPUT_TOO_LARGE => MemcachedCode::InputTooLarge,
-                    code::ARITY_MISMATCH => MemcachedCode::ArityMismatch,
-                    _ => MemcachedCode::InputMalformed,
+                    MemcachedInvalidCode::TooLarge => MemcachedCode::InputTooLarge,
+                    MemcachedInvalidCode::ArityMismatch => MemcachedCode::ArityMismatch,
+                    MemcachedInvalidCode::Malformed => MemcachedCode::InputMalformed,
                 },
                 message: message.clone(),
             }],
@@ -653,7 +676,7 @@ mod tests {
         .expect("declaration");
         assert!(matches!(
             input.request,
-            MemcachedRequest::Invalid { code, .. } if code == code::INPUT_TOO_LARGE
+            MemcachedRequest::Invalid { ref code, .. } if matches!(code, MemcachedInvalidCode::TooLarge)
         ));
         let envelope = analyze(&input);
         assert_eq!(envelope.verdict, Verdict::Error);

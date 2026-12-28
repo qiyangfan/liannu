@@ -304,7 +304,9 @@ fn sanitize_name(name: &str) -> String {
 
 /// 不进 JS 绑定 TS 面的契约：mapper 报告（014）只服务于 Rust 库与 CLI，
 /// wasm/node 包不暴露 mapper 接口，其类型不进 .d.ts（JSON Schema 契约仍在）。
-const NON_BINDING_SCHEMAS: &[&str] = &["mapper"];
+// mapper 是独立能力域的契约；config（009 配置文件结构）是 CLI/编辑器消费面，
+// 不进 JS 绑定类型面（gen_contracts 生成、contracts_sync 守卫已覆盖它）。
+const NON_BINDING_SCHEMAS: &[&str] = &["mapper", "config"];
 
 /// 生成完整 .d.ts 文本（确定性：文件按名排序、$defs 按名排序）。
 pub fn generate_dts() -> String {
