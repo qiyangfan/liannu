@@ -126,22 +126,10 @@ fn structured_result(summary: String, json: String) -> Result<CallToolResult, Mc
 /// 统一门面解析分析 → 「请求 JSON 本身解析失败」归工具层用法错误（与 SQL 工具
 /// 的参数校验同层），其余坏输入走内核 ERROR 外壳 → 结构化回包。
 fn check_model(
-    model: liannu::ModelKind,
-    request: &str,
-    product: &str,
-    declared_version: &str,
-    targets: &[String],
-    endpoint: &str,
+    request: liannu::ModelAnalysisRequest<'_>,
     label: &str,
 ) -> Result<CallToolResult, McpError> {
-    let report = match liannu::envelope::analyze_model(
-        model,
-        request,
-        (product, declared_version),
-        targets,
-        endpoint,
-        liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
-    ) {
+    let report = match liannu::envelope::analyze_model_request(request) {
         Ok(report) => report,
         Err(e) => return Ok(tool_error_result(format!("invalid declaration: {e}"))),
     };
@@ -557,12 +545,12 @@ impl McpServer {
     ) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
         check_model(
-            liannu::ModelKind::Mongodb,
-            &p.request,
-            &p.product,
-            &p.declared_version,
-            &[],
-            "",
+            liannu::ModelAnalysisRequest::Mongodb(liannu::ModelAnalysisInput {
+                raw: &p.request,
+                product: &p.product,
+                declared_version: &p.declared_version,
+                max_input_bytes: liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
+            }),
             "MongoDB",
         )
     }
@@ -576,12 +564,15 @@ impl McpServer {
     fn check_es(&self, Parameters(p): Parameters<EsParams>) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
         check_model(
-            liannu::ModelKind::Elasticsearch,
-            &p.request,
-            &p.product,
-            &p.declared_version,
-            &p.targets.clone().unwrap_or_default(),
-            "",
+            liannu::ModelAnalysisRequest::Elasticsearch {
+                input: liannu::ModelAnalysisInput {
+                    raw: &p.request,
+                    product: &p.product,
+                    declared_version: &p.declared_version,
+                    max_input_bytes: liannu::es::DEFAULT_MAX_INPUT_BYTES,
+                },
+                targets: p.targets.as_deref().unwrap_or_default(),
+            },
             "Elasticsearch",
         )
     }
@@ -598,12 +589,12 @@ impl McpServer {
     ) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
         check_model(
-            liannu::ModelKind::Redis,
-            &p.request,
-            &p.product,
-            &p.declared_version,
-            &[],
-            "",
+            liannu::ModelAnalysisRequest::Redis(liannu::ModelAnalysisInput {
+                raw: &p.request,
+                product: &p.product,
+                declared_version: &p.declared_version,
+                max_input_bytes: liannu::redis::DEFAULT_MAX_INPUT_BYTES,
+            }),
             "Redis",
         )
     }
@@ -620,12 +611,12 @@ impl McpServer {
     ) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
         check_model(
-            liannu::ModelKind::Memcached,
-            &p.request,
-            &p.product,
-            &p.declared_version,
-            &[],
-            "",
+            liannu::ModelAnalysisRequest::Memcached(liannu::ModelAnalysisInput {
+                raw: &p.request,
+                product: &p.product,
+                declared_version: &p.declared_version,
+                max_input_bytes: liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
+            }),
             "Memcached",
         )
     }
@@ -642,12 +633,15 @@ impl McpServer {
     ) -> Result<CallToolResult, McpError> {
         let _permit = try_tool!(self.acquire());
         check_model(
-            liannu::ModelKind::Milvus,
-            &p.request,
-            &p.product,
-            &p.declared_version,
-            &[],
-            &p.endpoint,
+            liannu::ModelAnalysisRequest::Milvus {
+                input: liannu::ModelAnalysisInput {
+                    raw: &p.request,
+                    product: &p.product,
+                    declared_version: &p.declared_version,
+                    max_input_bytes: liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
+                },
+                endpoint: &p.endpoint,
+            },
             "Milvus",
         )
     }

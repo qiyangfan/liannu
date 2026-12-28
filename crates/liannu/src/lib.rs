@@ -72,8 +72,8 @@ pub use dialect::{dialects_json, Dialect, Evidence, Tier};
 pub use engine::{engine_table, Engine, EngineOptions};
 pub use envelope::{
     build as build_envelope, duplicate_json_key, parse_envelope, EnvelopeBuild, EnvelopeError,
-    EvidenceCategory, ModelEnvelope, ModelKind, SamplingCompleteness, TimeWindow, TimeWindowUnit,
-    CONTRACT_VERSION as MODEL_ENVELOPE_VERSION,
+    EvidenceCategory, ModelAnalysisInput, ModelAnalysisRequest, ModelEnvelope, ModelKind,
+    SamplingCompleteness, TimeWindow, TimeWindowUnit, CONTRACT_VERSION as MODEL_ENVELOPE_VERSION,
 };
 pub use error::{EngineError, GuardError, InputError, PolicyError};
 pub use mapper_report::{

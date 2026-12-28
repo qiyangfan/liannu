@@ -446,15 +446,15 @@ pub fn mongo_text(
     product: String,
     declared_version: String,
 ) -> Result<String, js_sys::Error> {
-    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
-    liannu::envelope::analyze_model(
-        liannu::ModelKind::Mongodb,
-        &request,
-        (&product, &declared_version),
-        &[],
-        "",
-        liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
-    )
+    // 模型管线单点消费内核 analyze_model_request（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Mongodb(
+        liannu::ModelAnalysisInput {
+            raw: &request,
+            product: &product,
+            declared_version: &declared_version,
+            max_input_bytes: liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
+        },
+    ))
     .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
     .map(|env| env.to_canonical_json())
 }
@@ -477,15 +477,16 @@ pub fn es_text(
     declared_version: String,
     targets: Option<Vec<String>>,
 ) -> Result<String, js_sys::Error> {
-    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
-    liannu::envelope::analyze_model(
-        liannu::ModelKind::Elasticsearch,
-        &request,
-        (&product, &declared_version),
-        &targets.unwrap_or_default(),
-        "",
-        liannu::es::DEFAULT_MAX_INPUT_BYTES,
-    )
+    // 模型管线单点消费内核 analyze_model_request（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Elasticsearch {
+        input: liannu::ModelAnalysisInput {
+            raw: &request,
+            product: &product,
+            declared_version: &declared_version,
+            max_input_bytes: liannu::es::DEFAULT_MAX_INPUT_BYTES,
+        },
+        targets: targets.as_deref().unwrap_or_default(),
+    })
     .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
     .map(|env| env.to_canonical_json())
 }
@@ -508,15 +509,15 @@ pub fn redis_text(
     product: String,
     declared_version: String,
 ) -> Result<String, js_sys::Error> {
-    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
-    liannu::envelope::analyze_model(
-        liannu::ModelKind::Redis,
-        &request,
-        (&product, &declared_version),
-        &[],
-        "",
-        liannu::redis::DEFAULT_MAX_INPUT_BYTES,
-    )
+    // 模型管线单点消费内核 analyze_model_request（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Redis(
+        liannu::ModelAnalysisInput {
+            raw: &request,
+            product: &product,
+            declared_version: &declared_version,
+            max_input_bytes: liannu::redis::DEFAULT_MAX_INPUT_BYTES,
+        },
+    ))
     .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
     .map(|env| env.to_canonical_json())
 }
@@ -539,15 +540,16 @@ pub fn milvus_text(
     product: String,
     declared_version: String,
 ) -> Result<String, js_sys::Error> {
-    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
-    liannu::envelope::analyze_model(
-        liannu::ModelKind::Milvus,
-        &request,
-        (&product, &declared_version),
-        &[],
-        &endpoint,
-        liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
-    )
+    // 模型管线单点消费内核 analyze_model_request（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Milvus {
+        input: liannu::ModelAnalysisInput {
+            raw: &request,
+            product: &product,
+            declared_version: &declared_version,
+            max_input_bytes: liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
+        },
+        endpoint: &endpoint,
+    })
     .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
     .map(|env| env.to_canonical_json())
 }
@@ -580,15 +582,15 @@ pub fn memcached_text(
     product: String,
     declared_version: String,
 ) -> Result<String, js_sys::Error> {
-    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）。
-    liannu::envelope::analyze_model(
-        liannu::ModelKind::Memcached,
-        &request,
-        (&product, &declared_version),
-        &[],
-        "",
-        liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
-    )
+    // 模型管线单点消费内核 analyze_model_request（评审 2026-12-27 A-1）。
+    liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Memcached(
+        liannu::ModelAnalysisInput {
+            raw: &request,
+            product: &product,
+            declared_version: &declared_version,
+            max_input_bytes: liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
+        },
+    ))
     .map_err(|e| liannu_error(liannu::ERROR_CODE_INPUT, &e.to_string()))
     .map(|env| env.to_canonical_json())
 }

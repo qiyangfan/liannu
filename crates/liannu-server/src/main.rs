@@ -647,35 +647,33 @@ macro_rules! model_handler {
                 $endpoint,
                 &body,
                 |endpoint, request, product, version, targets| {
-                    // 模型管线单点消费内核 analyze_model（评审 2026-12-27 A-1）：
-                    // 曾经这里重抄五份 parse_input → analyze——e90b9c8 收敛
-                    // CLI/MCP/Python 时改了本文件却漏掉这处，HTTP 成了唯一
-                    // 旧形态残留，加第六模型要同步两处分派。
-                    let kind = match $endpoint {
-                        Some("mongo") => liannu::ModelKind::Mongodb,
-                        Some("es") => liannu::ModelKind::Elasticsearch,
-                        Some("redis") => liannu::ModelKind::Redis,
-                        Some("memcached") => liannu::ModelKind::Memcached,
+                    // 静态路由直接构造模型专用请求，内核统一完成解析与分析。
+                    let input = liannu::ModelAnalysisInput {
+                        raw: request,
+                        product,
+                        declared_version: version,
+                        max_input_bytes: match $endpoint {
+                            Some("mongo") => liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
+                            Some("es") => liannu::es::DEFAULT_MAX_INPUT_BYTES,
+                            Some("redis") => liannu::redis::DEFAULT_MAX_INPUT_BYTES,
+                            Some("memcached") => liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
+                            Some(_) => unreachable!("model route is fixed at registration"),
+                            None => liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
+                        },
+                    };
+                    let model_request = match $endpoint {
+                        Some("mongo") => liannu::ModelAnalysisRequest::Mongodb(input),
+                        Some("es") => liannu::ModelAnalysisRequest::Elasticsearch {
+                            input,
+                            targets: &targets,
+                        },
+                        Some("redis") => liannu::ModelAnalysisRequest::Redis(input),
+                        Some("memcached") => liannu::ModelAnalysisRequest::Memcached(input),
                         Some(_) => unreachable!("model route is fixed at registration"),
-                        None => liannu::ModelKind::Milvus,
+                        None => liannu::ModelAnalysisRequest::Milvus { input, endpoint },
                     };
-                    // 限额取各模型的 DEFAULT_MAX_INPUT_BYTES（与 CLI 同口径）。
-                    let max_input_bytes = match kind {
-                        liannu::ModelKind::Mongodb => liannu::mongo::DEFAULT_MAX_INPUT_BYTES,
-                        liannu::ModelKind::Elasticsearch => liannu::es::DEFAULT_MAX_INPUT_BYTES,
-                        liannu::ModelKind::Redis => liannu::redis::DEFAULT_MAX_INPUT_BYTES,
-                        liannu::ModelKind::Milvus => liannu::milvus::DEFAULT_MAX_INPUT_BYTES,
-                        liannu::ModelKind::Memcached => liannu::memcached::DEFAULT_MAX_INPUT_BYTES,
-                    };
-                    liannu::envelope::analyze_model(
-                        kind,
-                        request,
-                        (product, version),
-                        &targets,
-                        endpoint,
-                        max_input_bytes,
-                    )
-                    .map(|env| env.to_canonical_json())
+                    liannu::envelope::analyze_model_request(model_request)
+                        .map(|env| env.to_canonical_json())
                 },
             ) {
                 Ok(result) => cli_json_body(StatusCode::OK, result),

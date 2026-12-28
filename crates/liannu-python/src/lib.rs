@@ -343,10 +343,8 @@ fn dialects() -> String {
     liannu_cli::dialects_json()
 }
 
-/// 五模型统一的分析体（评审 2026-12-27 A-5）：「克隆三串 → detach →
-/// analyze_model → 双层 map_err」的同构样板曾经照抄五份；收敛到这一个
-/// 私有函数后，#[pyfunction] 壳只保留签名差异位（targets 仅 es、endpoint
-/// 仅 milvus，无关参数传空值，内核文档口径为忽略）。
+/// 五模型统一的分析体（评审 2026-12-27 A-5）：克隆文本后在工作线程内构造
+/// 对应模型的类型化请求，再转调内核入口；每个 Python 函数仍保留自己的参数签名。
 #[allow(clippy::too_many_arguments)]
 fn analyze_model_text(
     py: Python<'_>,
@@ -362,15 +360,24 @@ fn analyze_model_text(
     let product = product.to_string();
     let declared_version = declared_version.to_string();
     py.detach(move || -> Result<String, String> {
-        let report = liannu::envelope::analyze_model(
-            kind,
-            &request,
-            (&product, &declared_version),
-            &targets,
-            endpoint,
+        let input = liannu::ModelAnalysisInput {
+            raw: &request,
+            product: &product,
+            declared_version: &declared_version,
             max_input_bytes,
-        )
-        .map_err(|e| e.to_string())?;
+        };
+        let model_request = match kind {
+            liannu::ModelKind::Mongodb => liannu::ModelAnalysisRequest::Mongodb(input),
+            liannu::ModelKind::Elasticsearch => liannu::ModelAnalysisRequest::Elasticsearch {
+                input,
+                targets: &targets,
+            },
+            liannu::ModelKind::Redis => liannu::ModelAnalysisRequest::Redis(input),
+            liannu::ModelKind::Milvus => liannu::ModelAnalysisRequest::Milvus { input, endpoint },
+            liannu::ModelKind::Memcached => liannu::ModelAnalysisRequest::Memcached(input),
+        };
+        let report =
+            liannu::envelope::analyze_model_request(model_request).map_err(|e| e.to_string())?;
         Ok(report.to_canonical_json())
     })
     .map_err(InputError::new_err)

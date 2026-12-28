@@ -675,13 +675,99 @@ pub fn parse_envelope(raw: &str) -> Result<ModelEnvelope, EnvelopeError> {
 // 统一分析门面（031–043 五模型同构入口的单点收敛）
 // ---------------------------------------------------------------------------
 
-/// 五模型统一分析入口：按 [`ModelKind`] 分派到各家 `parse_input` + `analyze`。
-///
-/// 此前 CLI、MCP、Python 门面各自把「解析 → 分析 → 规格化 JSON」抄成一份；
-/// 新增模型或多一层校验时要同步改多处。收敛后入口层只剩参数装配。
-/// 参数按模型取用：`targets` 仅 Elasticsearch 消费，`endpoint` 仅 Milvus 消费，
-/// `max_input_bytes` 覆盖各家默认上限（不需要覆盖时传对应 `DEFAULT_MAX_INPUT_BYTES`），
-/// 无关参数被忽略。
+/// 模型分析共用输入。模型专用参数由 `ModelAnalysisRequest` 的变体承载。
+#[derive(Debug, Clone, Copy)]
+pub struct ModelAnalysisInput<'a> {
+    pub raw: &'a str,
+    pub product: &'a str,
+    pub declared_version: &'a str,
+    pub max_input_bytes: usize,
+}
+
+/// 模型分析请求：专用参数只能和对应模型一起构造。
+#[derive(Debug, Clone, Copy)]
+pub enum ModelAnalysisRequest<'a> {
+    Mongodb(ModelAnalysisInput<'a>),
+    Elasticsearch {
+        input: ModelAnalysisInput<'a>,
+        targets: &'a [String],
+    },
+    Redis(ModelAnalysisInput<'a>),
+    Milvus {
+        input: ModelAnalysisInput<'a>,
+        endpoint: &'a str,
+    },
+    Memcached(ModelAnalysisInput<'a>),
+}
+
+/// 五模型统一分析入口：按请求变体分派到各家 `parse_input` + `analyze`。
+pub fn analyze_model_request(
+    request: ModelAnalysisRequest<'_>,
+) -> Result<ModelEnvelope, EnvelopeError> {
+    match request {
+        ModelAnalysisRequest::Mongodb(input) => crate::mongo::parse_input(
+            input.raw,
+            crate::mongo::MongoDeclaration {
+                product: input.product.to_string(),
+                declared_version: input.declared_version.to_string(),
+            },
+            &crate::mongo::MongoOptions {
+                max_input_bytes: input.max_input_bytes,
+            },
+        )
+        .map(|parsed| crate::mongo::analyze(&parsed)),
+        ModelAnalysisRequest::Elasticsearch { input, targets } => crate::es::parse_input(
+            input.raw,
+            crate::es::EsDeclaration {
+                product: input.product.to_string(),
+                declared_version: input.declared_version.to_string(),
+            },
+            targets.to_vec(),
+            &crate::es::EsOptions {
+                max_input_bytes: input.max_input_bytes,
+            },
+        )
+        .map(|parsed| crate::es::analyze(&parsed)),
+        ModelAnalysisRequest::Redis(input) => crate::redis::parse_input(
+            input.raw,
+            crate::redis::RedisDeclaration {
+                product: input.product.to_string(),
+                declared_version: input.declared_version.to_string(),
+            },
+            &crate::redis::RedisOptions {
+                max_input_bytes: input.max_input_bytes,
+            },
+        )
+        .map(|parsed| crate::redis::analyze(&parsed)),
+        ModelAnalysisRequest::Milvus { input, endpoint } => crate::milvus::parse_input(
+            endpoint,
+            input.raw,
+            crate::milvus::MilvusDeclaration {
+                product: input.product.to_string(),
+                declared_version: input.declared_version.to_string(),
+            },
+            &crate::milvus::MilvusOptions {
+                max_input_bytes: input.max_input_bytes,
+            },
+        )
+        .map(|parsed| crate::milvus::analyze(&parsed)),
+        ModelAnalysisRequest::Memcached(input) => crate::memcached::parse_input(
+            input.raw,
+            crate::memcached::MemcachedDeclaration {
+                product: input.product.to_string(),
+                declared_version: input.declared_version.to_string(),
+            },
+            &crate::memcached::MemcachedOptions {
+                max_input_bytes: input.max_input_bytes,
+            },
+        )
+        .map(|parsed| crate::memcached::analyze(&parsed)),
+    }
+}
+
+/// Compatibility entry for callers using the original model-plus-parameter API.
+/// Prefer `analyze_model_request` so irrelevant model parameters cannot be passed.
+#[deprecated(note = "use analyze_model_request with a model-specific request variant")]
 pub fn analyze_model(
     model: ModelKind,
     raw: &str,
@@ -690,56 +776,20 @@ pub fn analyze_model(
     endpoint: &str,
     max_input_bytes: usize,
 ) -> Result<ModelEnvelope, EnvelopeError> {
-    let (product, declared_version) = (declaration.0.to_string(), declaration.1.to_string());
-    match model {
-        ModelKind::Mongodb => crate::mongo::parse_input(
-            raw,
-            crate::mongo::MongoDeclaration {
-                product,
-                declared_version,
-            },
-            &crate::mongo::MongoOptions { max_input_bytes },
-        )
-        .map(|input| crate::mongo::analyze(&input)),
-        ModelKind::Elasticsearch => crate::es::parse_input(
-            raw,
-            crate::es::EsDeclaration {
-                product,
-                declared_version,
-            },
-            targets.to_vec(),
-            &crate::es::EsOptions { max_input_bytes },
-        )
-        .map(|input| crate::es::analyze(&input)),
-        ModelKind::Redis => crate::redis::parse_input(
-            raw,
-            crate::redis::RedisDeclaration {
-                product,
-                declared_version,
-            },
-            &crate::redis::RedisOptions { max_input_bytes },
-        )
-        .map(|input| crate::redis::analyze(&input)),
-        ModelKind::Milvus => crate::milvus::parse_input(
-            endpoint,
-            raw,
-            crate::milvus::MilvusDeclaration {
-                product,
-                declared_version,
-            },
-            &crate::milvus::MilvusOptions { max_input_bytes },
-        )
-        .map(|input| crate::milvus::analyze(&input)),
-        ModelKind::Memcached => crate::memcached::parse_input(
-            raw,
-            crate::memcached::MemcachedDeclaration {
-                product,
-                declared_version,
-            },
-            &crate::memcached::MemcachedOptions { max_input_bytes },
-        )
-        .map(|input| crate::memcached::analyze(&input)),
-    }
+    let input = ModelAnalysisInput {
+        raw,
+        product: declaration.0,
+        declared_version: declaration.1,
+        max_input_bytes,
+    };
+    let request = match model {
+        ModelKind::Mongodb => ModelAnalysisRequest::Mongodb(input),
+        ModelKind::Elasticsearch => ModelAnalysisRequest::Elasticsearch { input, targets },
+        ModelKind::Redis => ModelAnalysisRequest::Redis(input),
+        ModelKind::Milvus => ModelAnalysisRequest::Milvus { input, endpoint },
+        ModelKind::Memcached => ModelAnalysisRequest::Memcached(input),
+    };
+    analyze_model_request(request)
 }
 
 #[cfg(test)]
@@ -1041,24 +1091,71 @@ mod tests {
 
 #[cfg(test)]
 mod input_malformed_guard {
-    use super::ModelKind;
+    use super::{ModelAnalysisInput, ModelAnalysisRequest};
     // 评审 2026-12-27 A-6 判据钉子：五模型的闸门级畸形（请求体不是合法 JSON）
     // 对每一模型都须被单点判据识别。
 
     #[test]
     fn every_model_flags_malformed_input() {
-        for (kind, raw) in [
-            (ModelKind::Mongodb, "not json"),
-            (ModelKind::Elasticsearch, "not json"),
-            (ModelKind::Redis, "not json"),
-            (ModelKind::Milvus, "not json"),
-            (ModelKind::Memcached, "not json"),
-        ] {
-            let report = crate::envelope::analyze_model(kind, raw, ("t", "1"), &[], "search", 1024)
+        let requests = [
+            (
+                ModelAnalysisRequest::Mongodb(ModelAnalysisInput {
+                    raw: "not json",
+                    product: "t",
+                    declared_version: "1",
+                    max_input_bytes: 1024,
+                }),
+                "mongodb",
+            ),
+            (
+                ModelAnalysisRequest::Elasticsearch {
+                    input: ModelAnalysisInput {
+                        raw: "not json",
+                        product: "t",
+                        declared_version: "1",
+                        max_input_bytes: 1024,
+                    },
+                    targets: &[],
+                },
+                "elasticsearch",
+            ),
+            (
+                ModelAnalysisRequest::Redis(ModelAnalysisInput {
+                    raw: "not json",
+                    product: "t",
+                    declared_version: "1",
+                    max_input_bytes: 1024,
+                }),
+                "redis",
+            ),
+            (
+                ModelAnalysisRequest::Milvus {
+                    input: ModelAnalysisInput {
+                        raw: "not json",
+                        product: "t",
+                        declared_version: "1",
+                        max_input_bytes: 1024,
+                    },
+                    endpoint: "search",
+                },
+                "milvus",
+            ),
+            (
+                ModelAnalysisRequest::Memcached(ModelAnalysisInput {
+                    raw: "not json",
+                    product: "t",
+                    declared_version: "1",
+                    max_input_bytes: 1024,
+                }),
+                "memcached",
+            ),
+        ];
+        for (request, kind) in requests {
+            let report = crate::envelope::analyze_model_request(request)
                 .expect("malformed input yields an envelope");
             assert!(
                 report.is_input_json_malformed(),
-                "{kind:?}: 闸门级畸形应被单点判据识别"
+                "{kind}: 闸门级畸形应被单点判据识别"
             );
         }
     }

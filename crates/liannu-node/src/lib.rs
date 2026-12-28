@@ -95,25 +95,34 @@ fn has_unsafe_decimal_coefficient(value: &serde_json::Value) -> bool {
     }
 }
 
-/// 引擎：构造后不可变。异步任务在 libuv 线程池里重建引擎（Engine 不可 Clone，
-/// 但构造廉价；方言与档位是 Copy，原样带进任务）。
-///
-/// 五个非 SQL 模型（032-035、043）的统一收敛点：同步自由函数与异步任务共用
-/// 同一段内核 `analyze_model` 装配（评审 2026-12-27 A-1：曾经按 token 形状
-/// 分派三份 parse_input 分支——milvus 调用点还得写 `endpoint & endpoint` 的
-/// 怪异标记防 expr 吞并，正确性寄挂在分支排列上；现在只剩 Facade 单点）。
-/// `$err` 是调用方的错误映射表达（同步侧映射 ErrorCode，异步侧映射
-/// napi::Error）；端点与 targets 对不消费它们的模型被内核忽略（envelope
-/// 文档口径）。
+/// 同步自由函数与异步任务共用的绑定适配器：把语言绑定持有的字符串转换为
+/// 借用的模型请求，再调用内核的类型化入口。
 macro_rules! model_text {
     ($kind:expr, $max:expr, $err:expr, $request:expr, $product:expr, $declared:expr, $targets:expr, $endpoint:expr) => {{
-        // String / &String / &str 三种调用面统一借 AsRef 归一（&str 的
-        // as_str 是不稳定 API，不能直接用）。
         let __req: &str = $request.as_ref();
         let __prod: &str = $product.as_ref();
         let __decl: &str = $declared.as_ref();
         let __ep: &str = $endpoint.as_ref();
-        liannu::envelope::analyze_model($kind, __req, (__prod, __decl), $targets, __ep, $max)
+        let __input = liannu::ModelAnalysisInput {
+            raw: __req,
+            product: __prod,
+            declared_version: __decl,
+            max_input_bytes: $max,
+        };
+        let __model_request = match $kind {
+            liannu::ModelKind::Mongodb => liannu::ModelAnalysisRequest::Mongodb(__input),
+            liannu::ModelKind::Elasticsearch => liannu::ModelAnalysisRequest::Elasticsearch {
+                input: __input,
+                targets: $targets,
+            },
+            liannu::ModelKind::Redis => liannu::ModelAnalysisRequest::Redis(__input),
+            liannu::ModelKind::Milvus => liannu::ModelAnalysisRequest::Milvus {
+                input: __input,
+                endpoint: __ep,
+            },
+            liannu::ModelKind::Memcached => liannu::ModelAnalysisRequest::Memcached(__input),
+        };
+        liannu::envelope::analyze_model_request(__model_request)
             .map_err($err)?
             .to_canonical_json()
     }};

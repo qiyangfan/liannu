@@ -1225,14 +1225,14 @@ fn run_mongo(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::envelope::analyze_model(
-                liannu::ModelKind::Mongodb,
-                raw,
-                (&declaration.product, &declaration.declared_version),
-                &[],
-                "",
-                max_input_bytes,
-            )
+            liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Mongodb(
+                liannu::ModelAnalysisInput {
+                    raw,
+                    product: &declaration.product,
+                    declared_version: &declaration.declared_version,
+                    max_input_bytes,
+                },
+            ))
         },
     )
 }
@@ -1262,14 +1262,15 @@ fn run_es(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::envelope::analyze_model(
-                liannu::ModelKind::Elasticsearch,
-                raw,
-                (&declaration.product, &declaration.declared_version),
-                &targets,
-                "",
-                max_input_bytes,
-            )
+            liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Elasticsearch {
+                input: liannu::ModelAnalysisInput {
+                    raw,
+                    product: &declaration.product,
+                    declared_version: &declaration.declared_version,
+                    max_input_bytes,
+                },
+                targets: &targets,
+            })
         },
     )
 }
@@ -1297,14 +1298,14 @@ fn run_redis(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::envelope::analyze_model(
-                liannu::ModelKind::Redis,
-                raw,
-                (&declaration.product, &declaration.declared_version),
-                &[],
-                "",
-                max_input_bytes,
-            )
+            liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Redis(
+                liannu::ModelAnalysisInput {
+                    raw,
+                    product: &declaration.product,
+                    declared_version: &declaration.declared_version,
+                    max_input_bytes,
+                },
+            ))
         },
     )
 }
@@ -1334,14 +1335,15 @@ fn run_milvus(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::envelope::analyze_model(
-                liannu::ModelKind::Milvus,
-                raw,
-                (&declaration.product, &declaration.declared_version),
-                &[],
+            liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Milvus {
+                input: liannu::ModelAnalysisInput {
+                    raw,
+                    product: &declaration.product,
+                    declared_version: &declaration.declared_version,
+                    max_input_bytes,
+                },
                 endpoint,
-                max_input_bytes,
-            )
+            })
         },
     )
 }
@@ -1369,14 +1371,14 @@ fn run_memcached(
         out,
         err,
         |raw, max_input_bytes| {
-            liannu::envelope::analyze_model(
-                liannu::ModelKind::Memcached,
-                raw,
-                (&declaration.product, &declaration.declared_version),
-                &[],
-                "",
-                max_input_bytes,
-            )
+            liannu::envelope::analyze_model_request(liannu::ModelAnalysisRequest::Memcached(
+                liannu::ModelAnalysisInput {
+                    raw,
+                    product: &declaration.product,
+                    declared_version: &declaration.declared_version,
+                    max_input_bytes,
+                },
+            ))
         },
     )
 }
