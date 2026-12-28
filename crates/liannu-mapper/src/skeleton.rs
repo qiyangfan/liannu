@@ -338,18 +338,22 @@ fn emit_text(
         }
     }
     // 单遍输出：顶层 token（hash 与未嵌套 dollar）→ 合成 `?`；其余字符原样。
-    let mut by_start: BTreeMap<usize, (u32, u32)> = BTreeMap::new();
+    // 跳读必须用 token 自带的字符索引段（end_idx 含闭 `}`，下一位置 = end_idx + 1），
+    // 不得按字节偏移反查索引：include 展开后片段里的字符偏移来自 property 所在
+    // 文件（tokens.rs 的 file 注记），数值可能与片段内其他字符的偏移相同，反查会
+    // 落在 token 真实终点之前使 i 回退、emit 循环永不终止（对抗语料 include-offset）。
+    let mut by_start: BTreeMap<usize, (u32, u32, usize)> = BTreeMap::new();
     for h in &sc.hashes {
-        by_start.insert(h.start_idx, (h.start, h.end));
+        by_start.insert(h.start_idx, (h.start, h.end, h.end_idx + 1));
     }
     for d in &sc.dollars {
         if !d.nested {
-            by_start.insert(d.start_idx, (d.start, d.end));
+            by_start.insert(d.start_idx, (d.start, d.end, d.end_idx + 1));
         }
     }
     let mut i = 0usize;
     while i < buf.chars.len() {
-        if let Some((anchor_start, anchor_end)) = by_start.get(&i) {
+        if let Some((anchor_start, anchor_end, next_idx)) = by_start.get(&i) {
             out.push((
                 '?',
                 SrcChar::Synth {
@@ -358,13 +362,7 @@ fn emit_text(
                 },
             ));
             // 跳过 token 的其余字符（嵌套 `${}` 的字符在外壳内，一并跳过）。
-            let end_idx = buf
-                .chars
-                .iter()
-                .position(|(_, o)| *o == *anchor_end)
-                .map(|p| p + 1)
-                .unwrap_or(i + 1);
-            i = end_idx;
+            i = *next_idx;
         } else {
             let (c, o) = buf.chars[i];
             out.push((

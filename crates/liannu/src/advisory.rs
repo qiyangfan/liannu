@@ -2655,16 +2655,21 @@ pub(crate) fn run_advisories(
         ..Default::default()
     };
     let mut skipped = Vec::new();
-    // 内容扫描只跑一次（线性时间）；按规则编号一次分区，各 CNT 规则只取自己
-    // 那一段（旧实现逐规则 take/rebuild 是 O(规则数×问题数) 的补丁形态）。
+    // 三路产出按规则编号一次分区（评审 2026-12-27 C-4）：内容扫描分区是既有
+    // 口径；语义发现与修法草稿曾经是 run_sem/merge_drafts 的线性全扫——同一
+    // 文件里同一反模式两种修法并存。稳定排序保留同规则内的原始相对序。
+    let mut semantic_sorted: Vec<crate::semantic::SemanticFinding> = semantic.to_vec();
+    semantic_sorted.sort_by(|a, b| a.rule.cmp(b.rule));
+    let mut drafts_sorted: Vec<Advisory> = drafts.to_vec();
+    drafts_sorted.sort_by(|a, b| a.rule.cmp(b.rule));
     let mut content_findings: Vec<Advisory> = Vec::new();
     content_scan(sql, 0, &mut content_findings);
     content_findings.sort_by(|a, b| a.rule.cmp(b.rule));
     let ctx = RuleRunCtx {
         dialect,
         statements,
-        semantic,
-        drafts,
+        semantic: &semantic_sorted,
+        drafts: &drafts_sorted,
         catalog,
         options,
         profile,
@@ -2717,19 +2722,22 @@ fn run_sem(
     out: &mut Vec<Advisory>,
     _skipped: &mut Vec<SkippedRule>,
 ) {
-    for finding in ctx.semantic {
-        if finding.rule == meta.id {
-            out.push(Advisory {
-                rule: finding.rule,
-                level: ctx.options.level_of(meta),
-                message: finding.message.clone(),
-                statement: finding.statement,
-                location: finding.location,
-                params: finding.params.clone(),
-                suggestion: finding.suggestion.clone(),
-                fix: None,
-            });
-        }
+    // 与 run_cnt 同款分区取段：semantic 已按规则编号排序（run_advisories）。
+    let start = ctx.semantic.partition_point(|f| f.rule < meta.id);
+    for finding in ctx.semantic[start..]
+        .iter()
+        .take_while(|f| f.rule == meta.id)
+    {
+        out.push(Advisory {
+            rule: finding.rule,
+            level: ctx.options.level_of(meta),
+            message: finding.message.clone(),
+            statement: finding.statement,
+            location: finding.location,
+            params: finding.params.clone(),
+            suggestion: finding.suggestion.clone(),
+            fix: None,
+        });
     }
     merge_drafts(ctx.drafts, meta, ctx.options, out);
 }
@@ -2793,10 +2801,9 @@ fn merge_drafts(
     options: &AdvisoryOptions,
     out: &mut Vec<Advisory>,
 ) {
-    for draft in drafts {
-        if draft.rule != meta.id {
-            continue;
-        }
+    // drafts 已按规则编号排序（run_advisories）：分区取段替代线性全扫。
+    let start = drafts.partition_point(|a| a.rule < meta.id);
+    for draft in drafts[start..].iter().take_while(|a| a.rule == meta.id) {
         let mut merged = draft.clone();
         merged.level = options.level_of(meta);
         out.push(merged);

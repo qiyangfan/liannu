@@ -20,6 +20,15 @@
     "request"
   ],
   "$defs": {
+    "MemcachedInvalidCode": {
+      "description": "Invalid 通道的稳定码（封闭枚举）：analyze 边界的映射由编译器穷尽——\n曾经 `&'static str` 通道靠手写映射臂回接 code:: 串，通配兜底会把未来\n新码静默标成 INPUT_MALFORMED（方向安全但码错，评审 2026-12-27 A-3）。",
+      "type": "string",
+      "enum": [
+        "Malformed",
+        "TooLarge",
+        "ArityMismatch"
+      ]
+    },
     "MemcachedRequest": {
       "description": "已解析的请求形态；内容错误保留为模型内 ERROR 请求。",
       "oneOf": [
@@ -77,7 +86,7 @@
               "type": "object",
               "properties": {
                 "code": {
-                  "type": "string"
+                  "$ref": "#/$defs/MemcachedInvalidCode"
                 },
                 "message": {
                   "type": "string"

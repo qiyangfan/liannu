@@ -6,9 +6,13 @@
 
 - Rust formatter 的公开 `Newline` 新增 `Auto`，`Doc` 新增 `SoftLineOrEmpty`；穷尽匹配这些枚举的调用方需要更新。`FormatOptions` JSON 中 `Newline::CrLf` 的值从 `cr_lf` 改为 `crlf`。
 - `liannu-cli::Cli` / `Command` 现在以单一公开模型覆盖完整命令面。`Command` 新增命令变体与参数字段，直接构造或穷尽匹配的调用方需要更新。
+- 移除报告 JSON 的弃用字段 `dialect_tier`（恒 `certified`，002 弃用政策保留期已过；证据等级由 `dialect_evidence` 承载）。SQL 判定与 mapper 报告契约版本升到 3.0.0；穷尽匹配 `Report`/`MapperReport` 字段或按名消费 `dialect_tier` 的调用方需要更新。
+- 移除 `RowPredicate::render` 与 `CompareOp::sql`（4.0.0 评审修复）：文本渲染器是零生产调用的双轨实现，其 Decimal/Boolean/Null 内联形态与「值不进 SQL 文本」不变量矛盾；行级谓词的 SQL 形态唯一出口是 AST 注入（值一律走绑定占位符）。构造行级谓词的调用方不受影响。
+- 配置文件键面按 009 规格场景重排（change 047）：嵌套 `lint`（`disable`/`thresholds`）与 `format`（八个排版选项）段；平铺 `keyword_case`/`line_width`/`disabled_rules` 与无消费方的 `profile` 键移除；配置解析单点进核心库 `WorkspaceConfig::parse`（YAML/JSON 按文件名，重复键与未登记键一律拒绝）。4.0.0 未发布，配置文件既有用户面为零。
 
 ### 新增
 
+- 配置文件补齐 009 归档规格（评审 2026-12-27 E-1 / change 047）：`.liannu.yaml`（规格主形态）与 `.liannu.json` 就近发现、级联合并（标量近者优先、映射逐键合并，工作区根按 `--root`/Git 根/主目录推定且不越过主目录）；`liannu lint` 消费配置方言（旗标 > 首行声明 > 路径规则 > 默认方言，未知方言按用法错误）与 `lint.disable`/`lint.thresholds`；`liannu format` 消费 `format` 段；新子命令 `liannu schema config` 导出 `config.schema.json`（gen_contracts 由类型生成、contracts_sync 守卫，VS Code 扩展 jsonValidation 关联、打包时随 vsix 携带）。
 - 新增 MongoDB、Elasticsearch、Redis、Milvus 请求的静态分析入口，四种模型共用证据外壳，并接入 Rust、CLI、Python、Node、WASM、MCP 与 HTTP。
 - HTTP 增加 guard、lint、format 与 lineage 路由；guard 支持内联 policy/catalog/principal，lint 支持目录输入与迁移审核，format 支持 UTF-8 字节范围。
 - formatter 调整 CTE 内部查询的断行行为：子句使用自适应软换行，紧凑时可同行，空间不足时换行。
@@ -25,6 +29,7 @@
 
 ## 3.0.2（2026-12-23）
 
+- 全量评审修复批（2026-12-27）：mapper include 展开下按偏移反查索引的骨架物化死循环修复（对抗语料入库）；LSP 策略装载走内核统一入口并预检（坏策略文件不再崩溃服务器、重复键不再静默吞）；C ABI 旧四入口收编统一骨架（错误文案两族合一）；CTE 名比较单源方言感知匹配（`UNION TABLE FOO` 大小写漂移）；release 通道 CTE 星号兜底死赋值删除；Python/CLI 默认限额改取内核单点；五模型入口（HTTP/Node/WASM）统一接内核 `analyze_model`；Invalid 通道改封闭枚举（编译器穷尽映射）；Python 门面外壳校验下沉内核；JS 绑定错误码常量单点；五模型回放测试收敛共享 harness；redis 登记表补三道护栏（有序性/冻结快照锚定/破坏性名单）。
 
 ### 新增
 

@@ -51,7 +51,9 @@ int32_t liannu_check(const struct LiannuEngine *engine,
                      char **out_report);
 
 /**
- * panic 兜底入口（008 任务 2.1）：与 `liannu_check` 同语义（两者均 catch_unwind）。
+ * panic 兜底入口（008 任务 2.1）：与 `liannu_check` 逐字等价的别名。
+ * 019 之后两个入口都经 catch_unwind，本符号仅为 ABI 兼容保留（Deprecated）；
+ * 新代码一律用 `liannu_check`。符号与签名按「只加不减」纪律保留至下一主版本。
  *
  * # Safety
  *

@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WorkspaceConfig",
+  "description": "`.liannu.yaml` / `.liannu.json` 的共用结构（键面即 009 规格场景所钉）。",
+  "type": "object",
+  "properties": {
+    "dialect": {
+      "description": "默认方言（首行声明与路径规则都定不了时的兜底）。",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dialects": {
+      "description": "按路径前缀匹配的方言规则：键是路径前缀、值是方言名（最长前缀胜出，\n见 `dialect_for_path`；方言名未登记按配置错误处理）。",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "format": {
+      "description": "排版选项段（005 的八个选项；`liannu format` 与 LSP 文档格式化消费，\n缺了的键回落到 005 契约默认值）。",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "comma_position": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "trailing",
+            "leading",
+            null
+          ]
+        },
+        "indent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "indent_style": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "space",
+            "tab",
+            null
+          ]
+        },
+        "keyword_case": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "upper",
+            "lower",
+            "preserve",
+            null
+          ]
+        },
+        "layout": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "adaptive",
+            "expanded",
+            null
+          ]
+        },
+        "line_width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "lines_between_statements": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "newline": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "lf",
+            "crlf",
+            "auto",
+            null
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "lint": {
+      "description": "审核设置段（`liannu lint` 消费）。",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "disable": {
+          "description": "停用的审核规则编号（精确匹配）。用 Option 保留「显式空表清空继承清单」\n与「未声明键继承父配置」的区别（合并规则：列表按存在性整体替换）。",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "thresholds": {
+          "description": "性能阈值覆盖（枚举键的序列化名即 PERF 编号；未知编号在反序列化即拒，\n017 D4）。",
+          "type": "object",
+          "properties": {
+            "PERF.005": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "PERF.010": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "PERF.020": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "PERF.032": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "PERF.036": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "PERF.038": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "policy_file": {
+      "description": "策略文件路径（声明性记录；check/guard 不因它改变判定——规格）。",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

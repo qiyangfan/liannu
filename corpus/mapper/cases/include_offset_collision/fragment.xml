@@ -1,0 +1,3 @@
+<mapper namespace="b">
+                                                          <sql id="f">${p} #{x}</sql>
+</mapper>

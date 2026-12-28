@@ -13,7 +13,8 @@
 
 use std::time::{Duration, Instant};
 
-use liannu_lsp::{config::WorkspaceConfig, Core, Output};
+use liannu_lsp::config::WorkspaceConfig;
+use liannu_lsp::{config, Core, Output};
 use lsp_server::{Connection, Message, Notification, Request as LspRequest, Response};
 
 /// 防抖窗口（规格字面：修改后防抖 200 毫秒再计算）。
@@ -223,7 +224,7 @@ fn read_config(path: &str) -> Result<(WorkspaceConfig, liannu::PolicyDoc), Strin
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let cfg = WorkspaceConfig::parse(&text, &file_name)?;
+    let cfg = config::parse(&text, &file_name)?;
     let mut policy_doc = liannu::PolicyDoc::default();
     if let Some(policy_file) = &cfg.policy_file {
         let base = std::path::Path::new(path)
@@ -232,7 +233,13 @@ fn read_config(path: &str) -> Result<(WorkspaceConfig, liannu::PolicyDoc), Strin
         let full = base.join(policy_file);
         let ptext = std::fs::read_to_string(&full)
             .map_err(|e| format!("cannot read policy file {}: {e}", full.display()))?;
-        let doc = serde_json::from_str::<liannu::PolicyDoc>(&ptext)
+        // 装载面走内核统一入口（重复键拒绝）+ 构造即校验预检：校验链与方言无关，
+        // 任选一个登记方言预跑即可。serde 直通会让「serde 能过、Policy::new 必炸」
+        // 的文档进入协议核（policy_for 曾经 expect 兜底 → 坏策略文件崩溃整个 LSP），
+        // 重复键则被 last-wins 静默吞掉——两个方向都违反 fail-closed（红线 2）。
+        let doc = liannu::PolicyDoc::from_json(&ptext)
+            .map_err(|e| format!("policy file {} is invalid: {e}", full.display()))?;
+        liannu::Policy::new(doc.clone(), liannu::Dialect::Postgres)
             .map_err(|e| format!("policy file {} is invalid: {e}", full.display()))?;
         policy_doc = doc;
     }

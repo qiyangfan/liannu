@@ -45,7 +45,7 @@
   ],
   "$defs": {
     "RedisCode": {
-      "description": "拦截码（封闭码表；`DESTRUCTIVE_COMMAND` 为自命名类别——官方无 DESTRUCTIVE\nflag，`@dangerous` 是 ACL 类别）。",
+      "description": "稳定输入错误码。\n拦截码（封闭码表；`DESTRUCTIVE_COMMAND` 为自命名类别——官方无 DESTRUCTIVE\nflag，`@dangerous` 是 ACL 类别）。",
       "type": "string",
       "enum": [
         "INPUT_MALFORMED",

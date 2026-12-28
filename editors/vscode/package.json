@@ -96,11 +96,20 @@
           "group": "liannu@3"
         }
       ]
-    }
+    },
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          ".liannu.json",
+          ".liannu.yaml"
+        ],
+        "url": "./config.schema.json"
+      }
+    ]
   },
   "scripts": {
     "compile": "tsc -p .",
-    "package": "npm run compile && vsce package"
+    "package": "npm run compile && node -e \"require('fs').copyFileSync('../../contracts/config.schema.json', 'config.schema.json')\" && vsce package"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

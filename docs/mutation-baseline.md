@@ -301,5 +301,7 @@ fuzz format_preserves 冒烟 268,273 次 / 301s 零崩溃零产物（加固后�
 - **ci.yml semver-checks 三细节**：复核后均不构成缺陷——工具链 rust-toolchain.toml
   已钉 1.98.1（rustup 安装确定性）、runner 一次性无残留面、v2.0.0 tag 在档
   使 3.0.0 引导 `git describe` 可用；真实问题（rustdoc JSON v60 skip-all
-  空转）唯一修法 = 上游升版后钉版本一行，已登记 HANDOFF 待办。
+  空转）已由 ADR-0098（2026-12-23）裁决收口：保留 0.52.0（上游已支持
+  format 60/61），移除「PASS_SUM == 0 即失败」守卫，门禁触发器补 tags，
+  不走「上游升版后钉版本」路线——本节旧结论以 ADR-0098 为准。
 

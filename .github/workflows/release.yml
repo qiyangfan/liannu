@@ -1,0 +1,176 @@
+name: release
+
+# PyPI 发布流水线（release-engineering 规格「Python 轮子」一项的落地）：
+# 推 v* tag 触发，六路轮子 + sdist 并行构建；门禁（gates.yml，同一份清单）全绿、
+# tag 与版本登记核对一致、且人工批准 environment pypi 之后才上传。
+# 上传走 PyPI trusted publishing（OIDC），全程不持有任何 PyPI 令牌；上传的产物
+# 由 PyPI 自动附带 PEP 740 构建来源证明（attestations）。
+#
+# 首次启用前的两处一次性人工配置（release-order-and-authorization「上传作业需要
+# 人工批准」+「十八个对外动作逐个授权」；缺任何一处 publish 必红，不会误发）：
+#   1. GitHub 仓库 Settings → Environments → 新建 pypi：
+#      勾选 Required reviewers，并加 Deployment branches and tags 限定 refs/tags/v*；
+#   2. PyPI 项目 liannu → Publish → 添加 GitHub trusted publisher：
+#      owner=qiyangfan  repo=liannu  workflow=release.yml  environment=pypi。
+
+on:
+  push:
+    tags: ['v*']
+  # 手动触发只构建与烟测（preflight/publish 都钉在版本 tag 上），用于发版前演练
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一 tag 的发布串行，防重放
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# 动作全量钉 commit SHA（对齐 longzhong 六仓基线）。
+jobs:
+  # 「整仓统一版本号」：tag 必须与三处版本登记一致——workspace Cargo.toml、根
+  # pyproject.toml（wheel 版本的唯一来源）、server.json（顶层与 packages 各一处）
+  preflight:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: tag 与版本登记一致
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          grep -Fxq "version = \"$TAG\"" Cargo.toml
+          grep -Fxq "version = \"$TAG\"" pyproject.toml
+          [ "$(grep -c "\"version\": \"$TAG\"" server.json)" -eq 2 ]
+
+  # 发布门禁：与 ci 同一份可复用清单；tag 触发时 semver-checks 会一并运行
+  gates:
+    uses: ./.github/workflows/gates.yml
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: 生成 sdist
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          command: sdist
+          args: --out dist
+          maturin-version: v1.17.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdist
+          path: dist
+          if-no-files-found: error
+
+  wheel:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # manylinux: auto → manylinux2014 容器（glibc 2.17 基线，兼容面最宽）
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            manylinux: auto
+            smoke: true
+          # arm 原生运行器 + 原生 manylinux 容器，不走交叉
+          - name: linux-aarch64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            manylinux: auto
+            smoke: true
+          # musl 交叉构建（glibc 运行器上的 musl-cross 容器）
+          - name: linux-x86_64-musl
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            manylinux: musllinux_1_2
+            # musllinux 轮子装不进 glibc 运行器的 Python，烟测只覆盖 glibc/mac/win
+            smoke: false
+          - name: linux-aarch64-musl
+            os: ubuntu-24.04
+            target: aarch64-unknown-linux-musl
+            manylinux: musllinux_1_2
+            smoke: false
+          # 一只 universal2 轮子同时覆盖 macOS arm64 与 x86_64
+          - name: macos-universal2
+            os: macos-15
+            target: universal2-apple-darwin
+            manylinux: ''
+            smoke: true
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            manylinux: ''
+            smoke: true
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # 工具链版本不在此指定：maturin-action 会读仓内 rust-toolchain.toml（唯一版本来源，ADR-0070）
+      - name: 构建轮子
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          maturin-version: v1.17.1
+          args: --release --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.name }}
+          path: dist
+          if-no-files-found: error
+      - if: matrix.smoke
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      # 烟测：装上刚构建的轮子跑全量 Python 门禁，证明轮子本身（而非仓内源码）可用
+      - name: 轮子烟测（安装 + Python 门禁）
+        if: matrix.smoke
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install pytest
+          python -m pip install --no-index --find-links dist liannu
+          # 确认 import 走的是 site-packages 里的轮子，不是仓内 python/ 源码
+          python -c "import liannu._liannu as m; print(m.__file__)" | grep -i site-packages
+          liannu --version
+          python -m pytest -q python/tests
+
+  # 上传作业：挂人工批准的 environment（release-order-and-authorization「上传作业
+  # 需要人工批准」）；非 tag 触发（如每晚调度、手动演练）一律不上传。
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [preflight, gates, sdist, wheel]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      # trusted publishing 的 OIDC 身份换取短期上传凭据，无长期令牌
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: 上传前核对（六轮 + 一 sdist，文件名全部含 tag 版本）
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          find dist -maxdepth 1 -type f -print
+          [ "$(find dist -maxdepth 1 -type f | wc -l)" -eq 7 ]
+          for f in dist/*; do
+            case "$f" in
+              *"$TAG"*) ;;
+              *) echo "版本与 tag 不一致: $f" >&2; exit 1 ;;
+            esac
+          done
+      - name: 上传 PyPI（trusted publishing）
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
+          attestations: true

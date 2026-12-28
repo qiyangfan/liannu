@@ -58,6 +58,51 @@ fn policy_schema_matches_types() {
 }
 
 #[test]
+fn config_schema_matches_types() {
+    // 009 任务 7.x：配置文件结构定义公开。生成口径单点在核心库
+    // `liannu::config::schema_text`（liannu schema config、gen_contracts 与
+    // 本守卫同源）；入库文件与它逐字节一致。
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts/config.schema.json");
+    let committed = std::fs::read_to_string(&path).expect("config schema");
+    assert_eq!(
+        liannu::config::schema_text(),
+        committed,
+        "config.schema.json 与生成口径不一致（运行 gen_contracts 重新生成）"
+    );
+}
+
+#[test]
+fn config_schema_format_section_has_eight_options() {
+    // 009 规格「结构定义公开」场景：format 一节下恰有 005 约定的八个排版选项。
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts");
+    let text = std::fs::read_to_string(dir.join("config.schema.json")).expect("schema");
+    let schema: serde_json::Value = serde_json::from_str(&text).expect("valid schema");
+    let format = &schema["properties"]["format"];
+    let mut keys: Vec<&str> = format["properties"]
+        .as_object()
+        .expect("format section inlined under properties")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "comma_position",
+            "indent",
+            "indent_style",
+            "keyword_case",
+            "layout",
+            "line_width",
+            "lines_between_statements",
+            "newline"
+        ]
+    );
+    assert_eq!(format["additionalProperties"], serde_json::json!(false));
+}
+
+#[test]
 fn mapper_schema_matches_types() {
     let schema = SchemaGenerator::default().into_root_schema_for::<liannu::MapperReport>();
     committed("mapper", &schema);

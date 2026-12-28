@@ -52,10 +52,10 @@ MCP 注册表条目：`io.github.qiyangfan/liannu`（`liannu mcp` 子命令，st
 
 ```sh
 $ liannu check --dialect postgres "SELECT pg_sleep(10)"
-{"contract_version":"2.0.0",...,"verdict":"BLOCKED","code":"FORBIDDEN_FUNC",...}
+{"contract_version":"3.0.0",...,"verdict":"BLOCKED","code":"FORBIDDEN_FUNC",...}
 
 $ liannu check --dialect mysql "SELECT * FROM t"
-{"contract_version":"2.0.0",...,"verdict":"PASS",...}
+{"contract_version":"3.0.0",...,"verdict":"PASS",...}
 
 $ liannu dialects
 ```
@@ -88,7 +88,7 @@ block/error finding**——Java 调用点、注解 Mapper、Provider 与其他�
 
 ```sh
 $ liannu mapper --dialect mysql corpus/mapper/cases/dollar_forms.xml
-{"contract_version":"2.0.0","engine_version":"4.0.0","dialect":"mysql","dialect_tier":"certified",
+{"contract_version":"3.0.0","engine_version":"4.0.0","dialect":"mysql",
  "dialect_evidence":"A","verdict":"BLOCKED","reason":"`${ew.customSqlSegment}` is substituted
  verbatim from a MyBatis-Plus Wrapper segment ...",...}
 ```

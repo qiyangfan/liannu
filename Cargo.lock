@@ -1051,6 +1051,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "serde_yaml_ng",
  "sqlparser",
 ]
 
@@ -1087,7 +1088,6 @@ dependencies = [
  "lsp-server",
  "serde",
  "serde_json",
- "serde_yaml_ng",
  "sqlparser",
 ]
 
