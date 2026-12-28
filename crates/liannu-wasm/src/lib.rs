@@ -45,11 +45,22 @@ fn unknown_dialect(dialect: &str) -> js_sys::Error {
 }
 
 /// 内核已产出的规范 JSON 解析回 JS 对象（内核文本必然合法，解析失败即内部错误）。
+/// 必须 JSON.parse 直解，不绕 serde_wasm_bindgen：serde_json 核心库开了
+/// arbitrary_precision，`Value::Number` 经非 serde-json 序列化器会写成私有标签
+/// Map，且 `Value::Object` 在 serde_wasm_bindgen 下是 JS `Map` 而非 plain
+/// object——typed 面的 `Reflect.get` 会拿到 undefined（CI 实证）。JS 契约面要
+/// 的是 JSON.parse 的普通对象形态，数值 token 由 JS 数字语义接住。
 fn canonical_to_js(text: &str) -> Result<JsValue, js_sys::Error> {
-    let value: serde_json::Value =
-        serde_json::from_str(text).expect("kernel canonical json must parse");
-    serde_wasm_bindgen::to_value(&value)
-        .map_err(|e| liannu_error(liannu::ERROR_CODE_INTERNAL, &e.to_string()))
+    js_sys::JSON::parse(text).map_err(|e| {
+        let detail = js_sys::Error::from(e)
+            .message()
+            .as_string()
+            .unwrap_or_default();
+        liannu_error(
+            liannu::ERROR_CODE_INTERNAL,
+            &format!("canonical json parse failed: {detail}"),
+        )
+    })
 }
 
 /// 目录参数：JSON 文本、JS 对象或 null（无目录）。
