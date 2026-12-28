@@ -22,7 +22,7 @@ jobs:
       - name: Build cdylib
         run: cargo build --locked --release -p liannu-c
       - name: Set up JDK ${{ matrix.java }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           # corretto：不依赖 Adoptium API（temurin 的版本解析入口，2026-12-25 因
           # 安全事件下线连挂两轮 CI；zulu 同批 macos 作业仍零步骤 cancelled）
