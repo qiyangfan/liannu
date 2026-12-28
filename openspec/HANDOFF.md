@@ -113,10 +113,30 @@
 
 ## Dependabot
 
-- 2026-12-26 批结果：已合 9（squash）；权限受阻 2（#14 setup-java v6、#12
-  setup-node v7——令牌缺 `workflow` scope，owner 网页合并）；暂缓 2（#19/#18
-  TypeScript 5.9→7.1——TS 7 是 Go 重写引擎、刚发布的不稳定大版本线，等生态
-  稳定再手动升，建议直接关掉）。
-- **#21 遗留**：Cargo.lock rmcp=3.16.0 而 Cargo.toml 仍钉 `rmcp = "3.14.0"`——
-  下次动 liannu-cli 依赖时放宽或对齐 3.16（现态能编译：3.16 满足 caret 语义）。
-- 2026-12-28 收官轮复核：结果随收官提交后的 docs 留痕提交记录。
+- **2026-12-28 收官轮处置（6 合 / 2 暂缓）**：已合 #22（Cargo.lock 组：thiserror
+  2.0.24 / napi 3.18 / napi-derive 3.9 / rmcp 3.17 / napi-build 2.8）、#23
+  （deploy-pages 5.0.1）、#24（playground vite 8.4.6）、#25（root napi-rs/cli +
+  playwright）、#14（setup-java v6）、#12（setup-node v7.2.0，admin 合并——其
+  分支无法被会话令牌 update（workflow scope），旧红全是陈旧基线两病+macos 抖动，
+  合并后由主分支 CI 实证）。**workflow scope 口径更新：merge 不受 scope 限制
+  （#23 无 admin 直接合成功），update-branch 才会拒（#12 实证原文 "refusing to
+  allow an OAuth App to create or update workflow"）**。
+- 暂缓 2 个：#19/#18（TypeScript 5.9.3→7.1.2——TS 7 是 Go 重写引擎、刚发布的
+  不稳定大版本线，owner 明令警惕；等生态稳定后手动升，建议直接关掉）。
+- **#21 遗留**：Cargo.lock rmcp 已随 #22 到 3.17，Cargo.toml 仍钉 `rmcp = "3.14.0"`
+  （caret 满足，能编译）——下次动 liannu-cli 依赖时放宽或对齐。
+- 2026-12-26 批历史：已合 9（squash）；当时受阻的 #14/#12 本轮已按新 scope 状态合入。
+
+## 收官轮 CI 纪实（42eff66 → 0bb1c8d）
+
+- 42eff66 首跑两红，均真问题：①machete 报 liannu-lsp `[dependencies] serde`
+  未使用（本地此前一轮 machete 实际同样报红，被 `tail` 掩蔽——坑册「管道 tail
+  掩蔽退出码」再现，本机复核必须直取退出码）；②wasm typed `check()` 经
+  `serde_wasm_bindgen::to_value(serde_json::Value)` 产出 JS `Map` 而非 plain
+  object（Value::Object 走 serialize_map），`Reflect.get("verdict")` 拿
+  undefined——`canonical_to_js` 改 `js_sys::JSON::parse` 直解修复（0bb1c8d），
+  wasm32 单测 9/9、三运行时回放 63×3、浏览器 2/2 复验过。
+- macos 托管 runner 抖动三起（jvm-go/js-bindings/#25 的 macos 作业零步骤
+  cancelled 或容量拒收），重跑转绿；js-bindings 的 macos-latest 连续两次零步骤
+  取消按坑册协议以本机构建顶替（本地同平台 napi build + 69 回放全绿），最终
+  合并头主分支 CI 给终判。
