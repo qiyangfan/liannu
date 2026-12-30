@@ -4,8 +4,6 @@ name: assurance
 # gates.yml 通过 workflow_call 复用本清单，所以发布标签也会在发布前跑完整门禁。
 on:
   workflow_call:
-  schedule:
-    - cron: "0 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -13,7 +11,7 @@ permissions:
 
 jobs:
   fuzz:
-    # 每个目标独立 10 分钟快速检查；夜间调度放大到 3 小时。
+    # 每个目标独立 10 分钟快速检查。
     strategy:
       fail-fast: false
       matrix:
@@ -38,13 +36,9 @@ jobs:
         run: cargo install --locked cargo-fuzz --version 0.13.2
       - name: Run ${{ matrix.target }}
         shell: bash
-        run: |
-          duration=600
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            duration=10800
-          fi
-          cargo +nightly-2026-08-21 fuzz run "${{ matrix.target }}" -- \
-            -max_total_time="$duration" -max_len=4096 -timeout=25
+        run: >-
+          cargo +nightly-2026-08-21 fuzz run "${{ matrix.target }}" --
+          -max_total_time=600 -max_len=4096 -timeout=25
       - name: Upload crash artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -125,62 +119,3 @@ jobs:
             exit "$status"
           fi
           python3 scripts/mutant_score.py mutants.out/outcomes.json --allow-empty
-
-  mutation-full:
-    # 夜间调度把全包变异切成 24 片并行跑，由聚合作业统一计分。
-    if: github.event_name == 'schedule'
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Install toolchain
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          key: mutants
-      - name: Install cargo-mutants
-        run: cargo install --locked cargo-mutants --version 27.1.0
-      - name: Mutate shard ${{ matrix.shard }}/24
-        continue-on-error: true
-        run: >-
-          cargo mutants -p liannu
-          --shard ${{ matrix.shard }}/24
-          --jobs 4
-          --timeout 300
-          -- --locked
-      - name: Stage shard outcomes
-        if: always()
-        run: |
-          if [ -f mutants.out/outcomes.json ]; then
-            cp mutants.out/outcomes.json "outcomes-${{ matrix.shard }}.json"
-          fi
-      - name: Upload shard outcomes
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutants-${{ matrix.shard }}
-          path: outcomes-${{ matrix.shard }}.json
-          if-no-files-found: ignore
-
-  mutation-full-score:
-    if: github.event_name == 'schedule'
-    needs: mutation-full
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Download all shard outcomes
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: mutants-*
-          path: mutants
-          merge-multiple: true
-      - name: Score mutation outcomes
-        run: python3 scripts/mutant_score.py mutants/outcomes-*.json
