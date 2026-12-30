@@ -55,6 +55,42 @@ jobs:
   jvm-go-bindings:
     uses: ./.github/workflows/jvm-go-bindings.yml
 
+  java-native:
+    name: Java native library (${{ matrix.platform }})
+    needs: [gates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-aarch64
+            os: macos-15
+            library: target/release/libliannu_c.dylib
+          - platform: macos-x86_64
+            os: macos-15-intel
+            library: target/release/libliannu_c.dylib
+          - platform: linux-x86_64
+            os: ubuntu-24.04
+            library: target/release/libliannu_c.so
+          - platform: linux-aarch64
+            os: ubuntu-24.04-arm
+            library: target/release/libliannu_c.so
+          - platform: windows-x86_64
+            os: windows-latest
+            library: target/release/liannu_c.dll
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup install
+      - name: Build native library
+        run: cargo build --locked --release -p liannu-c
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-native-${{ matrix.platform }}
+          path: ${{ matrix.library }}
+          if-no-files-found: error
+
   sdist:
     runs-on: ubuntu-latest
     steps:

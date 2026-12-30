@@ -1,5 +1,7 @@
 package io.github.qiyangfan.liannu;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.MemoryLayout;
@@ -7,13 +9,16 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
  * FFM 下行绑定（019）：符号查找、句柄与字符串的进出约定。
  *
- * <p>库加载：环境变量 {@code LIANNU_NATIVE_LIB} 指向 liannu_c 动态库（开发/CI
- * 指向 {@code target/release/} 下的 cdylib；分平台 jar 的装载形态见 ADR-0049）。
- * 未开启原生访问时（JDK 24+）JVM 给出标准警告或拒绝——文档与测试都带
+ * <p>库加载：若设置 {@code LIANNU_NATIVE_LIB}，优先使用该文件（开发/CI 指向
+ * {@code target/release/} 下的 cdylib）；否则从当前平台的可选 native jar 中解出
+ * 动态库。未开启原生访问时（JDK 24+）JVM 给出标准警告或拒绝——文档与测试都带
  * {@code --enable-native-access=ALL-UNNAMED}。
  */
 final class Native {
@@ -33,13 +38,52 @@ final class Native {
             .orElseThrow(() -> new IllegalStateException("canonical layouts missing an int"));
 
     static {
+        LIB = loadLibrary();
+    }
+
+    private static SymbolLookup loadLibrary() {
         String path = System.getenv("LIANNU_NATIVE_LIB");
-        if (path == null || path.isBlank()) {
-            throw new IllegalStateException(
-                    "LIANNU_NATIVE_LIB is not set; point it at the liannu_c dynamic library "
-                    + "(see docs/adr/ADR-0044-language-bindings.md ADR-0049)");
+        if (path != null && !path.isBlank()) {
+            return SymbolLookup.libraryLookup(path, Arena.global());
         }
-        LIB = SymbolLookup.libraryLookup(path, Arena.global());
+
+        String platform = platformId();
+        String fileName = System.mapLibraryName("liannu_c");
+        String resource = "META-INF/native/" + platform + "/" + fileName;
+        ClassLoader loader = Native.class.getClassLoader();
+        try (InputStream input = loader.getResourceAsStream(resource)) {
+            if (input == null) {
+                throw new IllegalStateException("No bundled liannu native library for " + platform
+                        + "; add the io.github.qiyangfan:liannu-java-native-" + platform
+                        + " dependency or set LIANNU_NATIVE_LIB");
+            }
+            Path extracted = Files.createTempFile("liannu-" + platform + "-", "-" + fileName);
+            extracted.toFile().deleteOnExit();
+            Files.copy(input, extracted, StandardCopyOption.REPLACE_EXISTING);
+            return SymbolLookup.libraryLookup(extracted, Arena.global());
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not load bundled liannu native library for "
+                    + platform, e);
+        }
+    }
+
+    private static String platformId() {
+        String osName = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        String os = switch (osName) {
+            case String value when value.contains("mac") || value.contains("darwin") -> "macos";
+            case String value when value.contains("linux") -> "linux";
+            case String value when value.contains("windows") -> "windows";
+            default -> throw new IllegalStateException("Unsupported liannu native platform: "
+                    + osName + "/" + System.getProperty("os.arch", "unknown"));
+        };
+        String archName = System.getProperty("os.arch", "").toLowerCase(java.util.Locale.ROOT);
+        String arch = switch (archName) {
+            case "aarch64", "arm64" -> "aarch64";
+            case "amd64", "x86_64", "x64" -> "x86_64";
+            default -> throw new IllegalStateException("Unsupported liannu native platform: "
+                    + os + "/" + archName);
+        };
+        return os + "-" + arch;
     }
 
     private Native() {}

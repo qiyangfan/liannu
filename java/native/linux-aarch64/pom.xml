@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.qiyangfan</groupId>
+    <artifactId>liannu-java-native-parent</artifactId>
+    <version>4.0.0</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+  <artifactId>liannu-java-native-linux-aarch64</artifactId>
+  <name>liannu-java native runtime (Linux ARM64)</name>
+  <properties>
+    <native.platform>linux-aarch64</native.platform>
+    <native.library.filename>libliannu_c.so</native.library.filename>
+    <native.library.directory>${native.library.root}/java-native-${native.platform}</native.library.directory>
+  </properties>
+  <build>
+    <sourceDirectory>../src/main/java</sourceDirectory>
+    <resources>
+      <resource>
+        <directory>${native.library.directory}</directory>
+        <targetPath>META-INF/native/${native.platform}</targetPath>
+        <includes><include>${native.library.filename}</include></includes>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -1,15 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- liannu-java（019）：FFM 绑定。最低 JDK 22（java.lang.foreign 正式）；不用预览特性。
-     原生库经环境变量 LIANNU_NATIVE_LIB 提供（开发/CI 指向 target/release 的 cdylib）；
-     分平台 jar 的发布形态见 ADR-0049，Maven Central 上传须 owner 账号（不在本变更）。 -->
+<!-- liannu-java（019）：FFM 绑定。最低 JDK 22（java.lang.foreign 正式）；不用预览特性。 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.qiyangfan</groupId>
   <artifactId>liannu-java</artifactId>
-   <version>4.0.0</version>
+  <version>4.0.0</version>
   <packaging>jar</packaging>
+  <name>liannu-java</name>
+  <description>Java FFM bindings for the liannu SQL safety engine</description>
+  <url>https://github.com/qiyangfan/liannu</url>
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>qiyangfan</id>
+      <name>qiyangfan</name>
+      <url>https://github.com/qiyangfan</url>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/qiyangfan/liannu.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/qiyangfan/liannu.git</developerConnection>
+    <url>https://github.com/qiyangfan/liannu</url>
+    <tag>v4.0.0</tag>
+  </scm>
 
   <properties>
     <maven.compiler.release>22</maven.compiler.release>
@@ -32,6 +53,57 @@
       <properties>
         <liannu.native.lib>${project.basedir}/../target/release/liannu_c.dll</liannu.native.lib>
       </properties>
+    </profile>
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals><goal>jar-no-fork</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.12.0</version>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals><goal>jar</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.7</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals><goal>sign</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>false</autoPublish>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
     </profile>
   </profiles>
 
@@ -72,4 +144,5 @@
       </plugin>
     </plugins>
   </build>
+
 </project>

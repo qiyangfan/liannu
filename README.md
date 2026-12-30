@@ -105,7 +105,23 @@ uv pip install liannu   # 已上架 PyPI
 
 Node 与浏览器（npm 七包已上架，`@qiuyefei` scope）：
 
-Java（JDK 22+，FFM 直连 C 接口；源码构建见 `java/`）：
+Java（JDK 22+，FFM 直连 C 接口）：
+
+```xml
+<dependency>
+  <groupId>io.github.qiyangfan</groupId>
+  <artifactId>liannu-java</artifactId>
+  <version>4.0.0</version>
+</dependency>
+<dependency>
+  <groupId>io.github.qiyangfan</groupId>
+  <artifactId>liannu-java-native-macos-aarch64</artifactId>
+  <version>4.0.0</version>
+</dependency>
+```
+
+第二个依赖按当前系统选择：`macos-aarch64`、`macos-x86_64`、`linux-aarch64`、
+`linux-x86_64` 或 `windows-x86_64`。开发时也可设置 `LIANNU_NATIVE_LIB` 指向本机动态库。
 
 ```java
 try (var engine = new io.github.qiyangfan.liannu.Engine("postgres");
