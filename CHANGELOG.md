@@ -1,6 +1,6 @@
 # 变更日志
 
-## 4.0.0（未发布）
+## 4.0.0（2026-12-30 发布）
 
 ### 破坏性变更
 
@@ -201,6 +201,8 @@
 - C 接口加式扩展：策略/目录/限额句柄与带句柄操作变体，`liannu_abi_version`
   保持 2；c-abi 规格对账到真实接口面（ADR-0083）。
 - 类型声明生成器 `gen_java_types`/`gen_go_types` 入库，同步守卫逐字节。
+- Go 4.0.0 模块路径按 Go 主版本规则更新为
+  `github.com/qiyangfan/liannu/go/v4`；升级 Go 绑定的调用方需同步修改 import 路径。
 
 ### 019：工作负载分析（workload-analysis/1）
 

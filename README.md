@@ -20,7 +20,7 @@
 
 ## 当前状态
 
-**当前源码版本为 4.0.0（尚未发布）；最新发布版为 3.0.2（2026-12-23）。** 已发布安装包见 [GitHub Releases](https://github.com/qiyangfan/liannu/releases)；
+**当前发布版本为 4.0.0（2026-12-30）。** 安装包见 [GitHub Releases](https://github.com/qiyangfan/liannu/releases)；
 PyPI 可直接 `uv pip install liannu`，crates.io 可直接 `cargo install liannu-cli`。
 
 ```text
@@ -114,7 +114,7 @@ try (var engine = new io.github.qiyangfan.liannu.Engine("postgres");
 }
 ```
 
-Go（1.24+，cgo；模块 `github.com/qiyangfan/liannu/go`，需 CGO_ENABLED=1 与
+Go（1.24+，cgo；v4 模块 `github.com/qiyangfan/liannu/go/v4`，需 CGO_ENABLED=1 与
 liannu_c 动态库）：
 
 ```go

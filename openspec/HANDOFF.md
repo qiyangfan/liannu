@@ -7,7 +7,7 @@
 - `origin/main` 最近已核对为 `4cd3174`。本次修复在独立工作树 `/Users/solvela/workspace/longzhong/liannu-wt/model-analysis-request-typed`，分支 `wt/model-analysis-request-typed`；代码修复为 `80390bb`，同分支含本轮审查、handoff 和授权/CI 留痕。
 - 主工作区此前被另一个会话占用；本任务没有写入主工作区。
 - OpenSpec CLI 当前报告没有活动 change。结构审查已存入 `openspec/reviews/2026-12-28-structural-review.md`；没有虚构待归档 change。
-- 4.0.0 已实施但尚未发布。
+- 4.0.0 已于 2026-12-30 发布。
 
 ## 本轮完成
 
