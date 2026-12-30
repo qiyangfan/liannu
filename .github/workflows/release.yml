@@ -16,8 +16,17 @@ name: release
 on:
   push:
     tags: ['v*']
-  # 手动触发只构建与烟测（preflight/publish 都钉在版本 tag 上），用于发版前演练
+  # 手动触发默认只构建与烟测；提供已完成的 tag run ID 和版本号时，重跑门禁后上传该 run 的工件。
   workflow_dispatch:
+    inputs:
+      publish_run_id:
+        description: Completed tag release workflow run ID whose Python artifacts should be published
+        required: false
+        type: string
+      release_version:
+        description: Version recorded by the selected tag workflow run
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -32,15 +41,23 @@ jobs:
   # 「整仓统一版本号」：tag 必须与三处版本登记一致——workspace Cargo.toml、根
   # pyproject.toml（wheel 版本的唯一来源）、server.json（顶层与 packages 各一处）
   preflight:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_run_id != '' && inputs.release_version != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: tag 与版本登记一致
+        env:
+          PUBLISH_RUN_ID: ${{ inputs.publish_run_id }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            [[ "$PUBLISH_RUN_ID" =~ ^[0-9]+$ ]]
+            TAG="$RELEASE_VERSION"
+          else
+            TAG="${GITHUB_REF_NAME#v}"
+          fi
           grep -Fxq "version = \"$TAG\"" Cargo.toml
           grep -Fxq "version = \"$TAG\"" pyproject.toml
           [ "$(grep -c "\"version\": \"$TAG\"" server.json)" -eq 2 ]
@@ -185,24 +202,42 @@ jobs:
           liannu --version
           python -m pytest -q python/tests
 
-  # 上传作业：挂人工批准的 environment（release-order-and-authorization「上传作业
-  # 需要人工批准」）；非 tag 触发（如每晚调度、手动演练）一律不上传。
+  # 上传作业：tag 发布，或手动指定已完成的 tag run 与版本；两种情况都挂人工批准的 pypi environment。
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_run_id != '' && inputs.release_version != '')
     needs: [preflight, gates, js-bindings, jvm-go-bindings, sdist, wheel]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
+      actions: read
+      contents: read
       # trusted publishing 的 OIDC 身份换取短期上传凭据，无长期令牌
       id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: sdist
+          path: dist
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.publish_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheel-*
           path: dist
           merge-multiple: true
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.publish_run_id || github.run_id }}
+          github-token: ${{ github.token }}
       - name: 上传前核对（六轮 + 一 sdist，文件名全部含 tag 版本）
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            TAG="$RELEASE_VERSION"
+          else
+            TAG="${GITHUB_REF_NAME#v}"
+          fi
           find dist -maxdepth 1 -type f -print
           [ "$(find dist -maxdepth 1 -type f | wc -l)" -eq 7 ]
           for f in dist/*; do
